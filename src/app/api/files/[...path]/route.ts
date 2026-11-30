@@ -60,11 +60,22 @@ export async function GET(
     const contentType = MIME_MAP[ext] || "application/octet-stream";
     const fileBuffer = fs.readFileSync(targetPath);
 
+    const searchParams = new URL(_req.url).searchParams;
+    const isDownload = searchParams.get("download") === "1" || searchParams.get("download") === "true";
+    const requestedName = searchParams.get("filename")?.trim();
+    const baseName = path.basename(targetPath);
+    const safeRequested = requestedName
+      ? requestedName.replace(/[^a-zA-Z0-9._-]/g, "_")
+      : baseName;
+    const finalFileName =
+      ext && !safeRequested.toLowerCase().endsWith(ext) ? `${safeRequested}${ext}` : safeRequested;
+    const dispositionType = isDownload ? "attachment" : "inline";
+
     return new NextResponse(fileBuffer, {
       status: 200,
       headers: {
         "Content-Type": contentType,
-        "Content-Disposition": `inline; filename="${path.basename(targetPath)}"`,
+        "Content-Disposition": `${dispositionType}; filename="${finalFileName}"`,
         "Cache-Control": "private, no-store, max-age=0",
         "X-Content-Type-Options": "nosniff",
       },

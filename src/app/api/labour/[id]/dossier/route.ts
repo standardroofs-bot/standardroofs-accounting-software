@@ -173,13 +173,21 @@ export async function GET(
         { label: "Aadhaar_Card", url: worker.aadhaarDocUrl },
         { label: "PAN_Card", url: worker.panDocUrl },
         { label: "Driving_License", url: worker.drivingLicenseDocUrl },
+        { label: "Bank_Passbook_Cancelled_Cheque", url: worker.bankPassbookDoc },
+        { label: "10th_Marksheet", url: worker.edu10thDoc },
+        { label: "12th_Marksheet", url: worker.edu12thDoc },
+        { label: "Degree_Diploma_Certificate", url: worker.eduDegreeDoc },
+        { label: "Experience_Relieving_Letter", url: worker.experienceLetterDoc },
       ];
+      const seenUrls = new Set(structuredDocs.map((d) => d.url).filter(Boolean));
       if (worker.kycDocumentsJson) {
         try {
           const parsed = JSON.parse(worker.kycDocumentsJson);
           if (Array.isArray(parsed)) {
             for (const d of parsed) {
-              structuredDocs.push({ label: d.label || d.fileName || "Document", url: d.url });
+              if (d.url && !seenUrls.has(d.url)) {
+                structuredDocs.push({ label: d.label || d.fileName || "Document", url: d.url });
+              }
             }
           }
         } catch {}

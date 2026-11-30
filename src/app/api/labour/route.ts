@@ -29,6 +29,11 @@ async function computeOrgKycMetrics(companyId: string) {
         aadhaarDocUrl: true,
         panDocUrl: true,
         drivingLicenseDocUrl: true,
+        bankPassbookDoc: true,
+        edu10thDoc: true,
+        edu12thDoc: true,
+        eduDegreeDoc: true,
+        experienceLetterDoc: true,
         photoUrl: true,
       },
     }),
@@ -67,7 +72,17 @@ async function computeOrgKycMetrics(companyId: string) {
   for (const e of activeEmployees) {
     const hasId = Boolean(e.aadhaarNumber || e.panNumber || e.drivingLicenseNumber);
     const hasBank = Boolean((e.bankAccountNo || e.bankAccountNumber) && (e.bankIfsc || e.ifscCode));
-    const hasSoft = Boolean(e.aadhaarDocUrl || e.panDocUrl || e.drivingLicenseDocUrl || e.photoUrl);
+    const hasSoft = Boolean(
+      e.aadhaarDocUrl ||
+        e.panDocUrl ||
+        e.drivingLicenseDocUrl ||
+        e.bankPassbookDoc ||
+        e.edu10thDoc ||
+        e.edu12thDoc ||
+        e.eduDegreeDoc ||
+        e.experienceLetterDoc ||
+        e.photoUrl
+    );
 
     if (e.category === "OFFICE_STAFF" && e.companyUnit === "INVI_CREATION") {
       addDocsToBucket(buckets.inviOffice, hasId, hasBank, hasSoft);
@@ -328,6 +343,11 @@ export async function POST(request: Request) {
       panDocUrl,
       drivingLicenseNumber,
       drivingLicenseDocUrl,
+      bankPassbookDoc,
+      edu10thDoc,
+      edu12thDoc,
+      eduDegreeDoc,
+      experienceLetterDoc,
       bankAccountName,
       bankName,
       bankAccountNo,
@@ -485,6 +505,11 @@ export async function POST(request: Request) {
         panDocUrl: panDocUrl || null,
         drivingLicenseNumber: drivingLicenseNumber || null,
         drivingLicenseDocUrl: drivingLicenseDocUrl || null,
+        bankPassbookDoc: bankPassbookDoc || null,
+        edu10thDoc: edu10thDoc || null,
+        edu12thDoc: edu12thDoc || null,
+        eduDegreeDoc: eduDegreeDoc || null,
+        experienceLetterDoc: experienceLetterDoc || null,
         bankAccountName: bankAccountName || name.trim(),
         bankName: bankName || null,
         bankAccountNo: cleanAccNo,
@@ -544,6 +569,11 @@ export async function PUT(request: Request) {
       panDocUrl,
       drivingLicenseNumber,
       drivingLicenseDocUrl,
+      bankPassbookDoc,
+      edu10thDoc,
+      edu12thDoc,
+      eduDegreeDoc,
+      experienceLetterDoc,
       bankAccountName,
       bankName,
       bankAccountNo,
@@ -656,7 +686,12 @@ export async function PUT(request: Request) {
         panNumber: cleanPan,
         panDocUrl: panDocUrl !== undefined ? panDocUrl : undefined,
         drivingLicenseNumber: drivingLicenseNumber !== undefined ? drivingLicenseNumber : undefined,
-        drivingLicenseDocUrl: drivingLicenseDocUrl !== undefined ? drivingLicenseDocUrl : undefined,
+        drivingLicenseDocUrl: drivingLicenseDocUrl !== undefined ? drivingLicenseDocUrl || null : undefined,
+        bankPassbookDoc: bankPassbookDoc !== undefined ? bankPassbookDoc || null : undefined,
+        edu10thDoc: edu10thDoc !== undefined ? edu10thDoc || null : undefined,
+        edu12thDoc: edu12thDoc !== undefined ? edu12thDoc || null : undefined,
+        eduDegreeDoc: eduDegreeDoc !== undefined ? eduDegreeDoc || null : undefined,
+        experienceLetterDoc: experienceLetterDoc !== undefined ? experienceLetterDoc || null : undefined,
         bankAccountName: bankAccountName !== undefined ? bankAccountName : undefined,
         bankName: bankName !== undefined ? bankName : undefined,
         bankAccountNo: cleanAccNo,

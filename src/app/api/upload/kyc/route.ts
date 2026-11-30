@@ -74,14 +74,24 @@ export async function POST(request: Request) {
     // If employeeId is provided, optionally link directly to the database column
     if (employeeId) {
       const updateData: Record<string, string> = {};
-      if (documentType === "photo") {
+      if (documentType === "photo" || documentType === "photoUrl") {
         updateData.photoUrl = publicUrl;
-      } else if (documentType === "pan") {
+      } else if (documentType === "pan" || documentType === "panDocUrl") {
         updateData.panDocUrl = publicUrl;
-      } else if (documentType === "aadhaar") {
+      } else if (documentType === "aadhaar" || documentType === "aadhaarDocUrl") {
         updateData.aadhaarDocUrl = publicUrl;
-      } else if (documentType === "driving_license" || documentType === "dl") {
+      } else if (documentType === "driving_license" || documentType === "dl" || documentType === "drivingLicenseDocUrl") {
         updateData.drivingLicenseDocUrl = publicUrl;
+      } else if (documentType === "bankPassbookDoc" || documentType === "bank_passbook") {
+        updateData.bankPassbookDoc = publicUrl;
+      } else if (documentType === "edu10thDoc" || documentType === "edu_10th") {
+        updateData.edu10thDoc = publicUrl;
+      } else if (documentType === "edu12thDoc" || documentType === "edu_12th") {
+        updateData.edu12thDoc = publicUrl;
+      } else if (documentType === "eduDegreeDoc" || documentType === "edu_degree") {
+        updateData.eduDegreeDoc = publicUrl;
+      } else if (documentType === "experienceLetterDoc" || documentType === "experience_letter") {
+        updateData.experienceLetterDoc = publicUrl;
       }
 
       if (Object.keys(updateData).length > 0) {

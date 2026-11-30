@@ -875,6 +875,11 @@ model EmployeeOrLabour {
   aadhaarDocUrl      String?
   drivingLicenseNumber String?
   drivingLicenseDocUrl String?
+  bankPassbookDoc      String?
+  edu10thDoc           String?
+  edu12thDoc           String?
+  eduDegreeDoc         String?
+  experienceLetterDoc  String?
   kycDocumentsJson   String?            // JSON array of soft-copy vault documents [{id,label,url,fileName,ext,uploadedAt}]
   tenthDetails       String?
   twelfthDetails     String?

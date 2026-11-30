@@ -30,6 +30,7 @@ import {
 import { exportToExcel } from "@/lib/exportUtils";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
 import EmployeeSalaryHistoryModal from "@/components/payroll/EmployeeSalaryHistoryModal";
+import { buildFileDownloadUrl, extractUploadedFileName } from "@/lib/uiFormatters";
 
 export interface WorkerKycData {
   id: string;
@@ -47,6 +48,11 @@ export interface WorkerKycData {
   aadhaarDocUrl?: string | null;
   drivingLicenseNumber?: string | null;
   drivingLicenseDocUrl?: string | null;
+  bankPassbookDoc?: string | null;
+  edu10thDoc?: string | null;
+  edu12thDoc?: string | null;
+  eduDegreeDoc?: string | null;
+  experienceLetterDoc?: string | null;
   kycDocumentsJson?: string | null;
   bankAccountName?: string | null;
   bankName?: string | null;
@@ -165,7 +171,19 @@ export default function WorkerKycProfileDrawer({
   }
 
   // Handle direct document upload from drawer
-  const handleQuickUpload = async (docType: "photo" | "pan" | "aadhaar" | "driving_license", file: File) => {
+  const handleQuickUpload = async (
+    docType:
+      | "photo"
+      | "pan"
+      | "aadhaar"
+      | "driving_license"
+      | "bankPassbookDoc"
+      | "edu10thDoc"
+      | "edu12thDoc"
+      | "eduDegreeDoc"
+      | "experienceLetterDoc",
+    file: File
+  ) => {
     try {
       setUploadingDoc(docType);
       const fd = new FormData();
@@ -190,6 +208,108 @@ export default function WorkerKycProfileDrawer({
     } finally {
       setUploadingDoc(null);
     }
+  };
+
+  const handleRemoveStructuredDoc = async (
+    field: "aadhaarDocUrl" | "panDocUrl" | "drivingLicenseDocUrl" | "bankPassbookDoc" | "edu10thDoc" | "edu12thDoc" | "eduDegreeDoc" | "experienceLetterDoc"
+  ) => {
+    try {
+      setUploadingDoc(field);
+      const res = await fetch(`/api/labour/${worker.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: worker.name,
+          [field]: null,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        onRefresh();
+      } else {
+        alert(data.error || "Failed to remove document.");
+      }
+    } catch {
+      alert("Error removing file.");
+    } finally {
+      setUploadingDoc(null);
+    }
+  };
+
+  const empFilePrefix = `${worker.employeeCode || "EMP"}_${(worker.name || "Employee").replace(/\s+/g, "_")}`;
+
+  const renderDocActions = (
+    docType:
+      | "aadhaar"
+      | "pan"
+      | "driving_license"
+      | "bankPassbookDoc"
+      | "edu10thDoc"
+      | "edu12thDoc"
+      | "eduDegreeDoc"
+      | "experienceLetterDoc",
+    dbField:
+      | "aadhaarDocUrl"
+      | "panDocUrl"
+      | "drivingLicenseDocUrl"
+      | "bankPassbookDoc"
+      | "edu10thDoc"
+      | "edu12thDoc"
+      | "eduDegreeDoc"
+      | "experienceLetterDoc",
+    url: string | null | undefined,
+    downloadLabel: string
+  ) => {
+    const cleanDownload = `${empFilePrefix}_${downloadLabel}`;
+    return (
+      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+        {url && (
+          <>
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold transition flex items-center gap-1"
+            >
+              <ExternalLink size={12} />
+              <span>View</span>
+            </a>
+            <a
+              href={buildFileDownloadUrl(url, cleanDownload)}
+              download={cleanDownload}
+              className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold transition flex items-center gap-1"
+            >
+              <Download size={12} />
+              <span>Download</span>
+            </a>
+          </>
+        )}
+        <label className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 text-slate-700 dark:text-slate-300 text-[11px] font-bold transition cursor-pointer flex items-center gap-1">
+          <Upload size={12} />
+          <span>{uploadingDoc === docType ? "Uploading..." : url ? "Replace" : "Upload"}</span>
+          <input
+            type="file"
+            accept=".png,.jpg,.jpeg,.webp,.pdf"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) handleQuickUpload(docType, f);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        {url && (
+          <button
+            type="button"
+            onClick={() => handleRemoveStructuredDoc(dbField)}
+            className="p-1.5 rounded-xl text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+            title="Remove document"
+          >
+            <X size={13} />
+          </button>
+        )}
+      </div>
+    );
   };
 
   // Print Branded A4 KYC Dossier
@@ -604,37 +724,11 @@ export default function WorkerKycProfileDrawer({
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    {worker.aadhaarDocUrl ? (
-                      <a
-                        href={worker.aadhaarDocUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition flex items-center gap-1"
-                      >
-                        <ExternalLink size={12} />
-                        <span>View Document</span>
-                      </a>
-                    ) : (
-                      <label className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer flex items-center gap-1">
-                        <Upload size={12} />
-                        <span>Upload File</span>
-                        <input
-                          type="file"
-                          accept=".png,.jpg,.jpeg,.webp,.pdf"
-                          className="hidden"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) handleQuickUpload("aadhaar", f);
-                          }}
-                        />
-                      </label>
-                    )}
-                  </div>
+                  {renderDocActions("aadhaar", "aadhaarDocUrl", worker.aadhaarDocUrl, "Aadhaar")}
                 </div>
 
                 {/* PAN Card */}
-                <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-3">
+                <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
                       <CreditCard size={16} className="text-blue-600" />
@@ -654,37 +748,11 @@ export default function WorkerKycProfileDrawer({
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    {worker.panDocUrl ? (
-                      <a
-                        href={worker.panDocUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition flex items-center gap-1"
-                      >
-                        <ExternalLink size={12} />
-                        <span>View Document</span>
-                      </a>
-                    ) : (
-                      <label className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer flex items-center gap-1">
-                        <Upload size={12} />
-                        <span>Upload File</span>
-                        <input
-                          type="file"
-                          accept=".png,.jpg,.jpeg,.webp,.pdf"
-                          className="hidden"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) handleQuickUpload("pan", f);
-                          }}
-                        />
-                      </label>
-                    )}
-                  </div>
+                  {renderDocActions("pan", "panDocUrl", worker.panDocUrl, "PAN")}
                 </div>
 
                 {/* Driving License */}
-                <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-3">
+                <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
                       <Truck size={16} className="text-amber-600" />
@@ -704,33 +772,88 @@ export default function WorkerKycProfileDrawer({
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    {worker.drivingLicenseDocUrl ? (
-                      <a
-                        href={worker.drivingLicenseDocUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition flex items-center gap-1"
-                      >
-                        <ExternalLink size={12} />
-                        <span>View Document</span>
-                      </a>
-                    ) : (
-                      <label className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer flex items-center gap-1">
-                        <Upload size={12} />
-                        <span>Upload File</span>
-                        <input
-                          type="file"
-                          accept=".png,.jpg,.jpeg,.webp,.pdf"
-                          className="hidden"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) handleQuickUpload("driving_license", f);
-                          }}
-                        />
-                      </label>
-                    )}
+                  {renderDocActions("driving_license", "drivingLicenseDocUrl", worker.drivingLicenseDocUrl, "Driving_License")}
+                </div>
+              </div>
+
+              {/* BANK PROOF DOCUMENT */}
+              <div className="space-y-2.5 pt-2 border-t border-slate-200">
+                <h4 className="text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                  Bank Proof Document
+                </h4>
+                <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <Building2 size={16} className="text-emerald-600 shrink-0" />
+                      <strong className="text-xs text-slate-900 dark:text-slate-100">
+                        Bank Passbook Front Page / Cancelled Cheque
+                      </strong>
+                    </div>
+                    <span className="font-mono text-[11px] text-slate-500 block mt-1 truncate">
+                      {worker.bankPassbookDoc
+                        ? extractUploadedFileName(worker.bankPassbookDoc, "Bank_Passbook")
+                        : "Not Uploaded"}
+                    </span>
                   </div>
+                  {renderDocActions("bankPassbookDoc", "bankPassbookDoc", worker.bankPassbookDoc, "Bank_Passbook")}
+                </div>
+              </div>
+
+              {/* EDUCATION & EXPERIENCE CERTIFICATES */}
+              <div className="space-y-2.5 pt-2 border-t border-slate-200">
+                <h4 className="text-xs font-black uppercase tracking-wider text-purple-700 dark:text-purple-400">
+                  Education &amp; Experience Certificates
+                </h4>
+                <div className="space-y-2">
+                  {[
+                    {
+                      title: "10th Standard Marksheet",
+                      detail: worker.tenthDetails || "SSLC / Matriculation Certificate",
+                      docType: "edu10thDoc" as const,
+                      url: worker.edu10thDoc,
+                      dlLabel: "10th_Marksheet",
+                    },
+                    {
+                      title: "12th Standard Marksheet",
+                      detail: worker.twelfthDetails || "HSC / Higher Secondary Certificate",
+                      docType: "edu12thDoc" as const,
+                      url: worker.edu12thDoc,
+                      dlLabel: "12th_Marksheet",
+                    },
+                    {
+                      title: "Degree / Diploma Certificate",
+                      detail: worker.graduationDetails || "College Graduation / Technical Diploma",
+                      docType: "eduDegreeDoc" as const,
+                      url: worker.eduDegreeDoc,
+                      dlLabel: "Degree_Certificate",
+                    },
+                    {
+                      title: "Experience / Relieving Letter (Optional)",
+                      detail:
+                        experienceList.length > 0
+                          ? experienceList.map((e: any) => e?.company).filter(Boolean).join(", ")
+                          : "Previous Employer Certificate",
+                      docType: "experienceLetterDoc" as const,
+                      url: worker.experienceLetterDoc,
+                      dlLabel: "Experience_Letter",
+                    },
+                  ].map((cert) => (
+                    <div
+                      key={cert.docType}
+                      className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <GraduationCap size={15} className="text-purple-600 shrink-0" />
+                          <strong className="text-xs text-slate-900 dark:text-slate-100">{cert.title}</strong>
+                        </div>
+                        <span className="text-[11px] text-slate-500 block mt-0.5 truncate max-w-[260px]">
+                          {cert.url ? extractUploadedFileName(cert.url, cert.dlLabel) : cert.detail}
+                        </span>
+                      </div>
+                      {renderDocActions(cert.docType, cert.docType, cert.url, cert.dlLabel)}
+                    </div>
+                  ))}
                 </div>
               </div>
 
@@ -980,6 +1103,20 @@ export default function WorkerKycProfileDrawer({
                 </div>
               </div>
 
+              <div className="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 dark:bg-slate-800/40 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                    Bank Passbook / Cancelled Cheque
+                  </div>
+                  <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
+                    {worker.bankPassbookDoc
+                      ? extractUploadedFileName(worker.bankPassbookDoc, "Bank_Passbook")
+                      : "No bank proof uploaded yet"}
+                  </div>
+                </div>
+                {renderDocActions("bankPassbookDoc", "bankPassbookDoc", worker.bankPassbookDoc, "Bank_Passbook")}
+              </div>
+
               <button
                 type="button"
                 onClick={() => {
@@ -1004,34 +1141,52 @@ export default function WorkerKycProfileDrawer({
                 Formal Academic Qualifications
               </h4>
 
-              <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1">
+              <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
                 <div className="flex items-center justify-between">
                   <strong className="text-slate-900 dark:text-slate-100">10th Standard / Matriculation (SSLC)</strong>
                   <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-bold text-[10px]">Secondary</span>
                 </div>
                 <p className="text-slate-600 dark:text-slate-400">
-                  {worker.tenthDetails || "School: Erode Government High School &middot; State Board &middot; Passed"}
+                  {worker.tenthDetails || "School: Erode Government High School · State Board · Passed"}
                 </p>
+                <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-mono text-slate-500">
+                    {worker.edu10thDoc ? extractUploadedFileName(worker.edu10thDoc, "10th_Marksheet") : "No 10th marksheet uploaded"}
+                  </span>
+                  {renderDocActions("edu10thDoc", "edu10thDoc", worker.edu10thDoc, "10th_Marksheet")}
+                </div>
               </div>
 
-              <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1">
+              <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
                 <div className="flex items-center justify-between">
                   <strong className="text-slate-900 dark:text-slate-100">12th Standard / Higher Secondary (HSC)</strong>
                   <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-bold text-[10px]">Higher Sec</span>
                 </div>
                 <p className="text-slate-600 dark:text-slate-400">
-                  {worker.twelfthDetails || "School: Erode Higher Secondary School &middot; Passed"}
+                  {worker.twelfthDetails || "School: Erode Higher Secondary School · Passed"}
                 </p>
+                <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-mono text-slate-500">
+                    {worker.edu12thDoc ? extractUploadedFileName(worker.edu12thDoc, "12th_Marksheet") : "No 12th marksheet uploaded"}
+                  </span>
+                  {renderDocActions("edu12thDoc", "edu12thDoc", worker.edu12thDoc, "12th_Marksheet")}
+                </div>
               </div>
 
-              <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1">
+              <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
                 <div className="flex items-center justify-between">
                   <strong className="text-slate-900 dark:text-slate-100">Undergraduate / College Graduation</strong>
                   <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 font-bold text-[10px]">Degree</span>
                 </div>
                 <p className="text-slate-600 dark:text-slate-400">
-                  {worker.graduationDetails || "Degree / Diploma in Engineering / Science / Commerce &middot; Completed"}
+                  {worker.graduationDetails || "Degree / Diploma in Engineering / Science / Commerce · Completed"}
                 </p>
+                <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-mono text-slate-500">
+                    {worker.eduDegreeDoc ? extractUploadedFileName(worker.eduDegreeDoc, "Degree_Certificate") : "No degree certificate uploaded"}
+                  </span>
+                  {renderDocActions("eduDegreeDoc", "eduDegreeDoc", worker.eduDegreeDoc, "Degree_Certificate")}
+                </div>
               </div>
             </div>
           )}
@@ -1066,6 +1221,20 @@ export default function WorkerKycProfileDrawer({
                   Standard Roofs Books Verified Employee &middot; No previous external companies recorded
                 </div>
               )}
+
+              <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                    Experience / Relieving Letter (Optional)
+                  </div>
+                  <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
+                    {worker.experienceLetterDoc
+                      ? extractUploadedFileName(worker.experienceLetterDoc, "Experience_Letter")
+                      : "Not uploaded"}
+                  </div>
+                </div>
+                {renderDocActions("experienceLetterDoc", "experienceLetterDoc", worker.experienceLetterDoc, "Experience_Letter")}
+              </div>
             </div>
           )}
 

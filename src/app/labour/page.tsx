@@ -51,7 +51,13 @@ import LabourSmartImportModal from "@/components/labour/LabourSmartImportModal";
 import { exportToExcel } from "@/lib/exportUtils";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
 import { InitialsAvatar } from "@/components/ui/ErpPrimitives";
-import { toTitleCase, getTwoLetterInitials, getRichGradientAvatar } from "@/lib/uiFormatters";
+import {
+  toTitleCase,
+  getTwoLetterInitials,
+  getRichGradientAvatar,
+  buildFileDownloadUrl,
+  extractUploadedFileName,
+} from "@/lib/uiFormatters";
 
 type SegmentType = "SR_OFFICE" | "INVI_OFFICE" | "TAMIL" | "HINDI" | "CONTRACTOR";
 
@@ -78,9 +84,132 @@ function getWorkerDocSteps(w: any) {
   const bankIfsc = w.bankIfsc || w.ifscCode || "";
   const hasId = Boolean(w.aadhaarNumber || w.panNumber || w.drivingLicenseNumber);
   const hasBank = Boolean(bankAcct && bankIfsc);
-  const hasSoftCopy = Boolean(w.aadhaarDocUrl || w.panDocUrl || w.drivingLicenseDocUrl || w.photoUrl);
+  const hasSoftCopy = Boolean(
+    w.aadhaarDocUrl ||
+      w.panDocUrl ||
+      w.drivingLicenseDocUrl ||
+      w.bankPassbookDoc ||
+      w.edu10thDoc ||
+      w.edu12thDoc ||
+      w.eduDegreeDoc ||
+      w.experienceLetterDoc ||
+      w.photoUrl
+  );
   const completedSteps = [hasId, hasBank, hasSoftCopy].filter(Boolean).length;
   return { bankAcct, hasId, hasBank, hasSoftCopy, completedSteps };
+}
+
+function parseExperienceSummary(raw?: string | null): string {
+  if (!raw) return "";
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (Array.isArray(parsed)) {
+      return parsed
+        .map((e: any) =>
+          [e?.company, e?.role && e.role !== "Prior Experience" ? e.role : "", e?.fromYear ? `${e.fromYear}${e.toYear ? `–${e.toYear}` : ""}` : ""]
+            .filter(Boolean)
+            .join(" • ")
+        )
+        .filter(Boolean)
+        .join("; ");
+    }
+  } catch {}
+  return trimmed;
+}
+
+function SeparateDocumentCard({
+  title,
+  subtitle,
+  url,
+  downloadName,
+  uploading,
+  onUpload,
+  onRemove,
+}: {
+  title: string;
+  subtitle?: string;
+  url: string;
+  downloadName: string;
+  uploading: boolean;
+  onUpload: (file: File) => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <FileText className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+          <span className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate">{title}</span>
+          {url ? (
+            <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold shrink-0">
+              Uploaded
+            </span>
+          ) : (
+            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-medium shrink-0">
+              Not Uploaded
+            </span>
+          )}
+        </div>
+        {url ? (
+          <div className="text-[10.5px] text-slate-500 font-mono truncate mt-0.5" title={extractUploadedFileName(url, title)}>
+            {extractUploadedFileName(url, title)}
+          </div>
+        ) : subtitle ? (
+          <div className="text-[10.5px] text-slate-400 mt-0.5">{subtitle}</div>
+        ) : null}
+      </div>
+
+      <div className="flex items-center gap-1.5 shrink-0">
+        {url && (
+          <>
+            <a
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+              className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold transition inline-flex items-center gap-1"
+            >
+              <ExternalLink className="w-3 h-3" />
+              <span>View</span>
+            </a>
+            <a
+              href={buildFileDownloadUrl(url, downloadName)}
+              download={downloadName}
+              className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold transition inline-flex items-center gap-1"
+            >
+              <Download className="w-3 h-3" />
+              <span>Download</span>
+            </a>
+          </>
+        )}
+        <label className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-[11px] font-bold cursor-pointer inline-flex items-center gap-1 transition">
+          <Upload className="w-3 h-3" />
+          <span>{uploading ? "Uploading..." : url ? "Replace" : "Upload File (PDF/JPG/PNG)"}</span>
+          <input
+            type="file"
+            accept=".pdf,.png,.jpg,.jpeg,.webp"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onUpload(f);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        {url && (
+          <button
+            type="button"
+            onClick={onRemove}
+            className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+            title="Remove file"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function KycProgressRing({ completed, total = 3 }: { completed: number; total?: number }) {
@@ -213,6 +342,11 @@ export default function LabourWorkforceMasterPage() {
     panDocUrl: "",
     drivingLicenseNumber: "",
     drivingLicenseDocUrl: "",
+    bankPassbookDoc: "",
+    edu10thDoc: "",
+    edu12thDoc: "",
+    eduDegreeDoc: "",
+    experienceLetterDoc: "",
     bankAccountName: "",
     bankName: "",
     bankAccountNo: "",
@@ -226,6 +360,7 @@ export default function LabourWorkforceMasterPage() {
     twelfthDetails: "",
     graduationDetails: "",
     experienceJson: "",
+    priorExperienceText: "",
   });
 
   const [modalKycTab, setModalKycTab] = useState<"profile" | "kyc" | "bank" | "education">("profile");
@@ -260,7 +395,11 @@ export default function LabourWorkforceMasterPage() {
       const res = await fetch(`${url}${params.toString()}`);
       const data = await res.json();
       if (data.success) {
-        setWorkers(data.labourers || []);
+        const latestWorkers = data.labourers || [];
+        setWorkers(latestWorkers);
+        setSelectedWorkerForKyc((prev) =>
+          prev ? latestWorkers.find((x: any) => x.id === prev.id) || prev : null
+        );
         if (data.segmentCounts) {
           setSegmentCounts(data.segmentCounts);
         }
@@ -339,6 +478,11 @@ export default function LabourWorkforceMasterPage() {
       panDocUrl: "",
       drivingLicenseNumber: "",
       drivingLicenseDocUrl: "",
+      bankPassbookDoc: "",
+      edu10thDoc: "",
+      edu12thDoc: "",
+      eduDegreeDoc: "",
+      experienceLetterDoc: "",
       bankAccountName: "",
       bankName: "",
       bankAccountNo: "",
@@ -352,6 +496,7 @@ export default function LabourWorkforceMasterPage() {
       twelfthDetails: "",
       graduationDetails: "",
       experienceJson: "",
+      priorExperienceText: "",
     });
     setSelectedWorkerForAction(null);
     setModalKycTab("profile");
@@ -387,6 +532,11 @@ export default function LabourWorkforceMasterPage() {
       panDocUrl: w.panDocUrl || "",
       drivingLicenseNumber: w.drivingLicenseNumber || "",
       drivingLicenseDocUrl: w.drivingLicenseDocUrl || "",
+      bankPassbookDoc: w.bankPassbookDoc || "",
+      edu10thDoc: w.edu10thDoc || "",
+      edu12thDoc: w.edu12thDoc || "",
+      eduDegreeDoc: w.eduDegreeDoc || "",
+      experienceLetterDoc: w.experienceLetterDoc || "",
       bankAccountName: w.bankAccountName || w.name || "",
       bankName: w.bankName || "",
       bankAccountNo: w.bankAccountNo || w.bankAccountNumber || "",
@@ -400,6 +550,7 @@ export default function LabourWorkforceMasterPage() {
       twelfthDetails: w.twelfthDetails || "",
       graduationDetails: w.graduationDetails || "",
       experienceJson: w.experienceJson || "",
+      priorExperienceText: parseExperienceSummary(w.experienceJson),
     });
     setModalKycTab("profile");
     setShowAddEditModal(true);
@@ -411,9 +562,12 @@ export default function LabourWorkforceMasterPage() {
       setUploadingField(field);
       const data = new FormData();
       data.append("file", file);
+      data.append("documentType", field);
+      if (formData.employeeCode || formData.empCode) {
+        data.append("employeeCode", formData.employeeCode || formData.empCode);
+      }
       if (formData.id) {
         data.append("employeeId", formData.id);
-        data.append("documentType", field);
       }
 
       const res = await fetch("/api/upload/kyc", {
@@ -445,11 +599,22 @@ export default function LabourWorkforceMasterPage() {
       const isContractor = activeSegment === "CONTRACTOR" || formData.category === "CONTRACTOR_TEAM";
       const method = isEdit ? "PUT" : "POST";
 
+      let nextExperienceJson = formData.experienceJson;
+      const trimmedExp = formData.priorExperienceText.trim();
+      if (trimmedExp && trimmedExp !== parseExperienceSummary(formData.experienceJson)) {
+        nextExperienceJson = JSON.stringify([
+          { company: trimmedExp, role: "Prior Experience", fromYear: "", toYear: "" },
+        ]);
+      } else if (!trimmedExp) {
+        nextExperienceJson = "";
+      }
+
       const res = await fetch("/api/labour", {
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...formData,
+          experienceJson: nextExperienceJson,
           isContractor,
         }),
       });
@@ -2175,7 +2340,9 @@ export default function LabourWorkforceMasterPage() {
               )}
 
               {/* TAB 3: BANK REMITTANCE */}
-              {modalKycTab === "bank" && (
+              {modalKycTab === "bank" && (() => {
+                const filePrefix = `${formData.employeeCode || formData.empCode || "EMP"}_${(formData.name || "Employee").replace(/\s+/g, "_")}`;
+                return (
                 <div className="space-y-4 animate-in fade-in duration-150">
                   <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-3">
                     <h4 className="font-bold text-emerald-700 dark:text-emerald-400 uppercase text-[10.5px] tracking-wider">
@@ -2232,54 +2399,110 @@ export default function LabourWorkforceMasterPage() {
                         />
                       </div>
                     </div>
-                  </div>
-                </div>
-              )}
 
-              {/* TAB 4: EDUCATION & EXPERIENCE */}
-              {modalKycTab === "education" && (
-                <div className="space-y-4 animate-in fade-in duration-150">
-                  <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-3">
-                    <h4 className="font-bold text-purple-700 dark:text-purple-400 uppercase text-[10.5px] tracking-wider">
-                      Education & Prior Experience
-                    </h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">10th Standard</label>
-                        <input
-                          type="text"
-                          placeholder="School, Year, Percentage"
-                          value={formData.tenthDetails}
-                          onChange={(e) => setFormData({ ...formData, tenthDetails: e.target.value })}
-                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:border-blue-500"
-                        />
+                    <div className="pt-2 border-t border-slate-200/80 dark:border-slate-700 space-y-2">
+                      <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                        Bank Proof Document
                       </div>
-
-                      <div>
-                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">12th Standard</label>
-                        <input
-                          type="text"
-                          placeholder="School, Year, Percentage"
-                          value={formData.twelfthDetails}
-                          onChange={(e) => setFormData({ ...formData, twelfthDetails: e.target.value })}
-                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:border-blue-500"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Degree / Diploma</label>
-                        <input
-                          type="text"
-                          placeholder="College, Degree, Year"
-                          value={formData.graduationDetails}
-                          onChange={(e) => setFormData({ ...formData, graduationDetails: e.target.value })}
-                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:border-blue-500"
-                        />
-                      </div>
+                      <SeparateDocumentCard
+                        title="Bank Passbook Front Page / Cancelled Cheque"
+                        subtitle="Upload clear scan or photo (PDF / JPG / PNG)"
+                        url={formData.bankPassbookDoc}
+                        downloadName={`${filePrefix}_Bank_Passbook`}
+                        uploading={uploadingField === "bankPassbookDoc"}
+                        onUpload={(f) => handleUploadFile("bankPassbookDoc", f)}
+                        onRemove={() => setFormData((prev) => ({ ...prev, bankPassbookDoc: "" }))}
+                      />
                     </div>
                   </div>
                 </div>
-              )}
+                );
+              })()}
+
+              {/* TAB 4: EDUCATION & EXPERIENCE */}
+              {modalKycTab === "education" && (() => {
+                const filePrefix = `${formData.employeeCode || formData.empCode || "EMP"}_${(formData.name || "Employee").replace(/\s+/g, "_")}`;
+                return (
+                <div className="space-y-4 animate-in fade-in duration-150">
+                  <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-3">
+                    <h4 className="font-bold text-purple-700 dark:text-purple-400 uppercase text-[10.5px] tracking-wider">
+                      Education &amp; Prior Experience (Text + Separate Certificate Files)
+                    </h4>
+                    <div className="grid grid-cols-1 gap-3">
+                      {[
+                        {
+                          label: "10th Standard",
+                          placeholder: "School, Year, Percentage",
+                          textValue: formData.tenthDetails,
+                          onTextChange: (val: string) => setFormData({ ...formData, tenthDetails: val }),
+                          docTitle: "10th Marksheet",
+                          docField: "edu10thDoc" as const,
+                          docUrl: formData.edu10thDoc,
+                          downloadName: `${filePrefix}_10th_Marksheet`,
+                        },
+                        {
+                          label: "12th Standard",
+                          placeholder: "School, Year, Percentage",
+                          textValue: formData.twelfthDetails,
+                          onTextChange: (val: string) => setFormData({ ...formData, twelfthDetails: val }),
+                          docTitle: "12th Marksheet",
+                          docField: "edu12thDoc" as const,
+                          docUrl: formData.edu12thDoc,
+                          downloadName: `${filePrefix}_12th_Marksheet`,
+                        },
+                        {
+                          label: "Degree / Diploma",
+                          placeholder: "College, Degree, Year",
+                          textValue: formData.graduationDetails,
+                          onTextChange: (val: string) => setFormData({ ...formData, graduationDetails: val }),
+                          docTitle: "Degree / Diploma Certificate",
+                          docField: "eduDegreeDoc" as const,
+                          docUrl: formData.eduDegreeDoc,
+                          downloadName: `${filePrefix}_Degree_Certificate`,
+                        },
+                        {
+                          label: "Prior Experience (Optional)",
+                          placeholder: "Previous Company & Years (e.g. ABC Infra • 2 yrs)",
+                          textValue: formData.priorExperienceText,
+                          onTextChange: (val: string) => setFormData({ ...formData, priorExperienceText: val }),
+                          docTitle: "Experience / Relieving Letter",
+                          docField: "experienceLetterDoc" as const,
+                          docUrl: formData.experienceLetterDoc,
+                          downloadName: `${filePrefix}_Experience_Letter`,
+                        },
+                      ].map((row) => (
+                        <div
+                          key={row.docField}
+                          className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/70 space-y-2.5"
+                        >
+                          <div>
+                            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                              {row.label}
+                            </label>
+                            <input
+                              type="text"
+                              placeholder={row.placeholder}
+                              value={row.textValue}
+                              onChange={(e) => row.onTextChange(e.target.value)}
+                              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:border-blue-500"
+                            />
+                          </div>
+                          <SeparateDocumentCard
+                            title={row.docTitle}
+                            subtitle="Separate certificate file (PDF / JPG / PNG)"
+                            url={row.docUrl}
+                            downloadName={row.downloadName}
+                            uploading={uploadingField === row.docField}
+                            onUpload={(f) => handleUploadFile(row.docField, f)}
+                            onRemove={() => setFormData((prev) => ({ ...prev, [row.docField]: "" }))}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                );
+              })()}
 
               {/* Form Buttons */}
               <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">

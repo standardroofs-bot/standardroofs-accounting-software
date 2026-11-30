@@ -56,3 +56,17 @@ export function getRichGradientAvatar(name: string | null | undefined, idx = 0):
   }
   return RICH_GRADIENT_AVATARS[Math.abs(hash) % RICH_GRADIENT_AVATARS.length];
 }
+
+export function buildFileDownloadUrl(url: string | null | undefined, fileNamePrefix: string): string {
+  if (!url) return "#";
+  if (!url.startsWith("/api/files/")) return url;
+  const cleanPrefix = fileNamePrefix.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const separator = url.includes("?") ? "&" : "?";
+  return `${url}${separator}download=1&filename=${encodeURIComponent(cleanPrefix)}`;
+}
+
+export function extractUploadedFileName(url: string | null | undefined, fallback: string): string {
+  if (!url) return fallback;
+  const last = url.split("?")[0].split("/").pop();
+  return last || fallback;
+}
