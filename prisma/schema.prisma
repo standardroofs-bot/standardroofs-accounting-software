@@ -195,6 +195,8 @@ model User {
   expensesApproved       ExpenseClaim[]    @relation("ExpenseApprovedBy")
   auditLogs              AuditLog[]
   importBatches          ImportBatch[]
+  esignTemplates         ESignTemplate[]   @relation("ESignTemplateCreatedBy")
+  esignRequests          ESignRequest[]    @relation("ESignRequestCreatedBy")
 }
 
 // -------------------------------------------------------------
@@ -2076,6 +2078,121 @@ model SubContractorLedgerEntry {
 
   @@index([subContractorId, entryDate])
 }
+
+// -------------------------------------------------------------
+// STANDARD E-SIGN & DOCUMENT MANAGEMENT
+// -------------------------------------------------------------
+
+model ESignTemplate {
+  id                   String         @id @default(cuid())
+  companyId            String         @default("standard-roofs")
+  name                 String
+  category             String         @default("QUOTATION_BOQ")
+  description          String         @default("")
+  requirePhotoLocation Boolean        @default(false)
+  pdfPath              String
+  fileSizeBytes        Int            @default(0)
+  pageCount            Int            @default(1)
+  originalHash         String
+  rolesJson            String         @default("[]")
+  fieldsJson           String         @default("[]")
+  createdById          String
+  createdBy            User           @relation("ESignTemplateCreatedBy", fields: [createdById], references: [id])
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+  requests             ESignRequest[]
+
+  @@index([companyId, updatedAt])
+}
+
+model ESignRequest {
+  id                      String            @id @default(cuid())
+  companyId               String            @default("standard-roofs")
+  title                   String
+  projectName             String            @default("")
+  category                String            @default("QUOTATION_BOQ")
+  message                 String            @default("")
+  status                  String            @default("PENDING") // PENDING | PARTIAL | COMPLETED | VOIDED | DECLINED
+  declinedReason          String?
+  declinedAt              DateTime?
+  expiresAt               DateTime?
+  signingOrder            String            @default("PARALLEL") // PARALLEL | SEQUENTIAL
+  requirePhotoLocation    Boolean           @default(false)
+  isConfidential          Boolean           @default(false)
+  accessPasscode          String?
+  requiredAttachmentsJson String            @default("[]")
+  originalPdfPath         String
+  fileSizeBytes           Int               @default(0)
+  signedPdfPath           String?
+  originalHash            String
+  signedHash              String?
+  fieldsJson              String            @default("[]")
+  linkedRecordType        String?           // OFFER_LETTER | QUOTATION | INVOICE | PROJECT | EMPLOYEE
+  linkedRecordId          String?
+  templateId              String?
+  template                ESignTemplate?    @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  createdById             String
+  createdBy               User              @relation("ESignRequestCreatedBy", fields: [createdById], references: [id])
+  signers                 ESignSigner[]
+  auditEvents             ESignAuditEvent[]
+  completedAt             DateTime?
+  createdAt               DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
+
+  @@index([companyId, createdAt])
+  @@index([status])
+}
+
+model ESignSigner {
+  id                 String            @id @default(cuid())
+  requestId          String
+  request            ESignRequest      @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  role               String
+  name               String
+  email              String            @default("")
+  phone              String            @default("")
+  channels           String            @default("EMAIL")
+  orderIndex         Int               @default(0)
+  token              String            @unique
+  status             String            @default("PENDING") // WAITING | PENDING | VIEWED | SIGNED | DECLINED
+  accessPasscode     String?
+  passcodeVerifiedAt DateTime?
+  viewedAt           DateTime?
+  signedAt           DateTime?
+  declinedAt         DateTime?
+  declinedReason     String?
+  reassignedReason   String?
+  ipAddress          String?
+  userAgent          String?
+  photoDataUrl       String?
+  latitude           Float?
+  longitude          Float?
+  locationLabel      String?
+  locationAddress    String?
+  locationCapturedAt DateTime?
+  attachmentsJson    String            @default("[]")
+  fieldValuesJson    String            @default("{}")
+  auditEvents        ESignAuditEvent[]
+
+  @@index([requestId, orderIndex])
+}
+
+model ESignAuditEvent {
+  id          String       @id @default(cuid())
+  requestId   String
+  request     ESignRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  signerId    String?
+  signer      ESignSigner? @relation(fields: [signerId], references: [id], onDelete: SetNull)
+  action      String       // CREATED | SENT | VIEWED | SIGNED | COMPLETED | VOIDED | REMINDED | DECLINED
+  details     String
+  ipAddress   String?
+  userAgent   String?
+  seenByAdmin Boolean      @default(false)
+  createdAt   DateTime     @default(now())
+
+  @@index([requestId, createdAt])
+}
+
 
 
 

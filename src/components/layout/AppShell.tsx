@@ -174,6 +174,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isStandalonePage =
     pathname === "/login" ||
     pathname === "/login/" ||
+    pathname.startsWith("/sign") ||
+    pathname.startsWith("/s/") ||
+    pathname === "/verify" ||
     pathname.includes("/print");
 
   if (isStandalonePage) {

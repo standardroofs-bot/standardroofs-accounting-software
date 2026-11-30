@@ -40,7 +40,8 @@ export type ModuleKey =
   | "settings"
   | "audit"
   | "users"
-  | "approvals";
+  | "approvals"
+  | "esign";
 
 export interface ModulePermission {
   view: boolean;
@@ -89,6 +90,7 @@ export const ALL_MODULES: ModuleKey[] = [
   "audit",
   "users",
   "approvals",
+  "esign",
 ];
 
 export function getFullPermissions(): UserPermissions {
@@ -140,6 +142,7 @@ export function getDefaultPermissionsForRole(role: UserRole): UserPermissions {
       "import",
       "approvals",
       "audit",
+      "esign",
     ];
     accModules.forEach((m) => {
       perms[m] = { view: true, create: true, edit: true, approve: true };
@@ -148,11 +151,12 @@ export function getDefaultPermissionsForRole(role: UserRole): UserPermissions {
   }
 
   if (role === UserRole.HR_MANAGER) {
-    // HR Manager gets access ONLY to labour, expenses, machines. Financial pages are blocked!
+    // HR Manager gets access ONLY to labour, expenses, machines, esign. Financial pages are blocked!
     perms.labour = { view: true, create: true, edit: true, approve: true };
     perms.expenses = { view: true, create: true, edit: true, approve: false };
     perms.machines = { view: true, create: false, edit: false, approve: false };
     perms.approvals = { view: true, create: false, edit: false, approve: true };
+    perms.esign = { view: true, create: true, edit: true, approve: true };
     return perms;
   }
 
@@ -167,6 +171,7 @@ export function getDefaultPermissionsForRole(role: UserRole): UserPermissions {
       "cashbook",
       "banking",
       "vouchers",
+      "esign",
     ];
     execModules.forEach((m) => {
       perms[m] = { view: true, create: true, edit: true, approve: false };
@@ -182,6 +187,7 @@ export function getDefaultPermissionsForRole(role: UserRole): UserPermissions {
       "inventory",
       "fleet",
       "expenses",
+      "esign",
     ];
     pmModules.forEach((m) => {
       perms[m] = { view: true, create: true, edit: true, approve: false };

@@ -14,6 +14,10 @@ const PUBLIC_PATHS = [
   "/manifest.webmanifest",
   "/sw.js",
   "/favicon.ico",
+  "/pdf.worker.min.mjs",
+  "/verify",
+  "/api/esign/verify",
+  "/api/esign/geocode",
 ];
 
 // Mapping URL prefixes to module keys for granular permission checks
@@ -77,6 +81,8 @@ const ROUTE_MODULE_MAP: Record<string, ModuleKey> = {
   "/api/users": "users",
   "/approvals": "approvals",
   "/api/approvals": "approvals",
+  "/e-sign": "esign",
+  "/api/esign": "esign",
 };
 
 /**
@@ -173,8 +179,15 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // Allow Health & Public Whitelist routes
-  if (PUBLIC_PATHS.includes(pathname)) {
+  // Allow Health & Public Whitelist routes (including public E-Sign signer & verify pages)
+  const isPublicEsignRoute =
+    pathname.startsWith("/sign/") ||
+    pathname.startsWith("/s/") ||
+    pathname.startsWith("/api/esign/sign/") ||
+    pathname === "/verify" ||
+    pathname.startsWith("/api/esign/verify");
+
+  if (PUBLIC_PATHS.includes(pathname) || isPublicEsignRoute) {
     return applyGatewayHeaders(NextResponse.next(), requestId, startTime, rateLimitInfo);
   }
 

@@ -38,6 +38,9 @@ import {
   X,
   Search,
   Trash2,
+  PenTool,
+  Files,
+  Send,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -262,6 +265,17 @@ const WORKSPACES: WorkspaceConfig[] = [
           { name: "Standard Recycle Bin", href: "/recycle-bin", icon: Trash2, badge: "Restore", moduleKey: "recycle_bin" },
         ],
       },
+      {
+        id: "esign_docs",
+        title: "Standard e-Sign & Docs",
+        items: [
+          { name: "E-Sign Documents Hub", href: "/e-sign", icon: PenTool, badge: "e-Sign", moduleKey: "esign" },
+          { name: "PDF Editor Studio", href: "/e-sign/editor", icon: FileText, badge: "Studio", moduleKey: "esign" },
+          { name: "E-Sign Templates", href: "/e-sign/templates", icon: Files, moduleKey: "esign" },
+          { name: "Send for Signature", href: "/e-sign/requests/new", icon: Send, moduleKey: "esign" },
+          { name: "Verify Certificate", href: "/verify", icon: ShieldCheck, badge: "QR", moduleKey: "esign" },
+        ],
+      },
     ],
   },
   {
@@ -279,6 +293,8 @@ const WORKSPACES: WorkspaceConfig[] = [
         id: "governance",
         title: "Security & Governance",
         items: [
+          { name: "Standard e-Sign Hub", href: "/e-sign", icon: PenTool, badge: "e-Sign", moduleKey: "esign" },
+          { name: "PDF Editor Studio", href: "/e-sign/editor", icon: FileText, badge: "Studio", moduleKey: "esign" },
           { name: "Standard Approvals", href: "/approvals", icon: CheckSquare, badge: "MD", moduleKey: "approvals" },
           { name: "Standard Users & Roles", href: "/users", icon: Users, badge: "Super Admin", moduleKey: "users" },
           { name: "Standard Settings", href: "/settings", icon: Settings, moduleKey: "settings" },
@@ -313,6 +329,7 @@ export function Sidebar() {
     banking_ledger: true,
     site_operations: true,
     workforce: true,
+    esign_docs: true,
     governance: true,
   });
 
@@ -360,7 +377,7 @@ export function Sidebar() {
       if (currentWorkspace !== "site_fleet" && currentWorkspace !== "all") {
         setCurrentWorkspace("site_fleet");
       }
-    } else if (pathname.startsWith("/labour") || pathname.startsWith("/attendance") || pathname.startsWith("/payroll")) {
+    } else if (pathname.startsWith("/labour") || pathname.startsWith("/attendance") || pathname.startsWith("/payroll") || pathname.startsWith("/e-sign")) {
       if (currentWorkspace !== "hr_payroll" && currentWorkspace !== "all") {
         setCurrentWorkspace("hr_payroll");
       }
@@ -387,7 +404,7 @@ export function Sidebar() {
     if (role === "SUPER_ADMIN" || role === "MANAGING_DIRECTOR") return true;
 
     if (role === "HR_MANAGER") {
-      return ["labour", "attendance", "payroll", "recycle_bin"].includes(item.moduleKey);
+      return ["labour", "attendance", "payroll", "recycle_bin", "esign"].includes(item.moduleKey);
     }
     if (role === "EMPLOYEE") {
       return false;
