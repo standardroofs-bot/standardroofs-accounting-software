@@ -2,10 +2,108 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toDecimal } from "@/lib/decimal";
 import { serverCache, invalidateRouteCache } from "@/lib/cache";
-import { syncEmployeeToOpenDraftRuns } from "@/lib/payrollAttendanceSync";
+import {
+  syncEmployeeToOpenDraftRuns,
+  computeAttendanceBreakdownMap,
+  computeMonthWorkingDaysInfo,
+  getTodayISTDateString,
+} from "@/lib/payrollAttendanceSync";
 import { getActiveTenantContext } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
+
+async function computeOrgKycMetrics(companyId: string) {
+  const [activeEmployees, activeContractors] = await Promise.all([
+    prisma.employeeOrLabour.findMany({
+      where: { companyId, status: "ACTIVE" },
+      select: {
+        category: true,
+        companyUnit: true,
+        aadhaarNumber: true,
+        panNumber: true,
+        drivingLicenseNumber: true,
+        bankAccountNo: true,
+        bankAccountNumber: true,
+        bankIfsc: true,
+        ifscCode: true,
+        aadhaarDocUrl: true,
+        panDocUrl: true,
+        drivingLicenseDocUrl: true,
+        photoUrl: true,
+      },
+    }),
+    prisma.contractor.findMany({
+      where: { companyId, status: "ACTIVE" },
+      select: {
+        code: true,
+        aadhaarNumber: true,
+        panNumber: true,
+        bankAccountNo: true,
+        bankIfsc: true,
+        ifscCode: true,
+      },
+    }),
+  ]);
+
+  type Bucket = { count: number; verifiedDocs: number; full: number; partial: number; pending: number };
+  const mkBucket = (): Bucket => ({ count: 0, verifiedDocs: 0, full: 0, partial: 0, pending: 0 });
+  const buckets = {
+    srOffice: mkBucket(),
+    inviOffice: mkBucket(),
+    tamil: mkBucket(),
+    hindi: mkBucket(),
+    contractor: mkBucket(),
+  };
+
+  const addDocsToBucket = (b: Bucket, hasId: boolean, hasBank: boolean, hasSoft: boolean) => {
+    b.count += 1;
+    const docs = (hasId ? 1 : 0) + (hasBank ? 1 : 0) + (hasSoft ? 1 : 0);
+    b.verifiedDocs += docs;
+    if (docs === 3) b.full += 1;
+    else if (docs > 0) b.partial += 1;
+    else b.pending += 1;
+  };
+
+  for (const e of activeEmployees) {
+    const hasId = Boolean(e.aadhaarNumber || e.panNumber || e.drivingLicenseNumber);
+    const hasBank = Boolean((e.bankAccountNo || e.bankAccountNumber) && (e.bankIfsc || e.ifscCode));
+    const hasSoft = Boolean(e.aadhaarDocUrl || e.panDocUrl || e.drivingLicenseDocUrl || e.photoUrl);
+
+    if (e.category === "OFFICE_STAFF" && e.companyUnit === "INVI_CREATION") {
+      addDocsToBucket(buckets.inviOffice, hasId, hasBank, hasSoft);
+    } else if (e.category === "OFFICE_STAFF") {
+      addDocsToBucket(buckets.srOffice, hasId, hasBank, hasSoft);
+    } else if (e.category === "TAMIL_LABOUR") {
+      addDocsToBucket(buckets.tamil, hasId, hasBank, hasSoft);
+    } else if (e.category === "HINDI_LABOUR") {
+      addDocsToBucket(buckets.hindi, hasId, hasBank, hasSoft);
+    }
+  }
+
+  for (const c of activeContractors) {
+    const hasId = Boolean(c.aadhaarNumber || c.panNumber);
+    const hasBank = Boolean(c.bankAccountNo && (c.bankIfsc || c.ifscCode));
+    const hasSoft = Boolean(c.aadhaarNumber && c.panNumber);
+    addDocsToBucket(buckets.contractor, hasId, hasBank, hasSoft);
+  }
+
+  const pct = (b: Bucket) => (b.count > 0 ? Math.round((b.verifiedDocs / (b.count * 3)) * 100) : 0);
+  const allBuckets = Object.values(buckets);
+  return {
+    kycHealth: {
+      srOffice: pct(buckets.srOffice),
+      inviOffice: pct(buckets.inviOffice),
+      tamil: pct(buckets.tamil),
+      hindi: pct(buckets.hindi),
+      contractor: pct(buckets.contractor),
+    },
+    kycSummary: {
+      full: allBuckets.reduce((s, b) => s + b.full, 0),
+      partial: allBuckets.reduce((s, b) => s + b.partial, 0),
+      pending: allBuckets.reduce((s, b) => s + b.pending, 0),
+    },
+  };
+}
 
 export async function GET(request: Request) {
   try {
@@ -21,7 +119,7 @@ export async function GET(request: Request) {
 
     // Contractors handling (strictly scoped by tenant.companyId)
     if (category === "CONTRACTOR_TEAM" || category === "CONTRACTOR") {
-      const [contractors, srOfficeCount, inviOfficeCount, tamilCount, hindiCount, contractorCount] = await Promise.all([
+      const [contractors, srOfficeCount, inviOfficeCount, tamilCount, hindiCount, contractorCount, kycMetrics] = await Promise.all([
         prisma.contractor.findMany({
           where: {
             companyId: tenant.companyId,
@@ -41,11 +139,34 @@ export async function GET(request: Request) {
         prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, status: "ACTIVE", category: "TAMIL_LABOUR" } }),
         prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, status: "ACTIVE", category: "HINDI_LABOUR" } }),
         prisma.contractor.count({ where: { companyId: tenant.companyId, status: "ACTIVE" } }),
+        computeOrgKycMetrics(tenant.companyId),
       ]);
+
+      const currentMonthIST = getTodayISTDateString().slice(0, 7);
+      const monthInfo = await computeMonthWorkingDaysInfo(currentMonthIST, "FULL", tenant.companyId);
+      const monthStart = new Date(`${currentMonthIST}-01T00:00:00.000Z`);
+      const enrichedContractors = contractors.map((c) => {
+        const activeLogDates = new Set(
+          (c.dailyLogs || [])
+            .filter((l) => l.date >= monthStart && (l.headcount || 0) > 0)
+            .map((l) => l.date.toISOString().slice(0, 10))
+        );
+        const totalDays = monthInfo.scheduledWorkingDays || 24;
+        const markedDays = activeLogDates.size;
+        return {
+          ...c,
+          attendanceRate: {
+            markedDays,
+            totalDays,
+            percent: totalDays > 0 ? Math.min(100, Math.round((markedDays / totalDays) * 100)) : 0,
+            month: currentMonthIST,
+          },
+        };
+      });
 
       return NextResponse.json({
         success: true,
-        labourers: contractors,
+        labourers: enrichedContractors,
         isContractor: true,
         canRevealSalaries: tenant.isSuperAdmin,
         activeCompany: {
@@ -62,6 +183,8 @@ export async function GET(request: Request) {
           contractor: contractorCount,
           total: srOfficeCount + inviOfficeCount + tamilCount + hindiCount + contractorCount,
         },
+        kycHealth: kycMetrics.kycHealth,
+        kycSummary: kycMetrics.kycSummary,
       });
     }
 
@@ -87,7 +210,7 @@ export async function GET(request: Request) {
 
     const isSuperAdmin = tenant.isSuperAdmin;
 
-    const [rawLabourers, srOfficeCount, inviOfficeCount, tamilCount, hindiCount, contractorCount] = await Promise.all([
+    const [rawLabourers, srOfficeCount, inviOfficeCount, tamilCount, hindiCount, contractorCount, kycMetrics] = await Promise.all([
       prisma.employeeOrLabour.findMany({
         where,
         include: {
@@ -118,20 +241,42 @@ export async function GET(request: Request) {
       prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, status: "ACTIVE", category: "TAMIL_LABOUR" } }),
       prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, status: "ACTIVE", category: "HINDI_LABOUR" } }),
       prisma.contractor.count({ where: { companyId: tenant.companyId, status: "ACTIVE" } }),
+      computeOrgKycMetrics(tenant.companyId),
     ]);
 
-    const labourers = rawLabourers.map((w) =>
-      isSuperAdmin
-        ? { ...w, salaryMasked: false }
+    const currentMonthIST = getTodayISTDateString().slice(0, 7);
+    const [attMap, monthInfo] = await Promise.all([
+      computeAttendanceBreakdownMap(
+        rawLabourers.map((w) => w.id),
+        currentMonthIST,
+        "FULL",
+        tenant.companyId
+      ),
+      computeMonthWorkingDaysInfo(currentMonthIST, "FULL", tenant.companyId),
+    ]);
+
+    const labourers = rawLabourers.map((w) => {
+      const att = attMap.get(w.id);
+      const totalDays = att?.scheduledWorkingDays || monthInfo.scheduledWorkingDays || 24;
+      const markedDays = att ? att.markedPayableSoFar : 0;
+      const attendanceRate = {
+        markedDays,
+        totalDays,
+        percent: totalDays > 0 ? Math.min(100, Math.round((markedDays / totalDays) * 100)) : 0,
+        month: currentMonthIST,
+      };
+      return isSuperAdmin
+        ? { ...w, attendanceRate, salaryMasked: false }
         : {
             ...w,
+            attendanceRate,
             monthlySalary: null,
             dailyWage: null,
             baseWage: null,
             defaultVehicleAllowance: 0,
             salaryMasked: true,
-          }
-    );
+          };
+    });
 
     return NextResponse.json({
       success: true,
@@ -152,6 +297,8 @@ export async function GET(request: Request) {
         contractor: contractorCount,
         total: srOfficeCount + inviOfficeCount + tamilCount + hindiCount + contractorCount,
       },
+      kycHealth: kycMetrics.kycHealth,
+      kycSummary: kycMetrics.kycSummary,
     });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

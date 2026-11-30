@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   X,
   Printer,
@@ -71,6 +72,12 @@ export interface WorkerKycData {
   dateOfJoining?: string | null;
   status: string;
   isContractor?: boolean;
+  attendanceRate?: {
+    markedDays: number;
+    totalDays: number;
+    percent: number;
+    month: string;
+  } | null;
 }
 
 interface Props {
@@ -422,6 +429,15 @@ export default function WorkerKycProfileDrawer({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/70 w-full">
+            {worker.attendanceRate && (
+              <span className="px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 text-sky-800 font-bold text-xs flex items-center gap-1.5 tabular-nums">
+                <Calendar size={13} className="text-sky-600" />
+                <span>
+                  This Month: {worker.attendanceRate.markedDays}/{worker.attendanceRate.totalDays}d (
+                  {worker.attendanceRate.percent}%)
+                </span>
+              </span>
+            )}
             <button
               type="button"
               onClick={() => setShowSalaryHistory(true)}
@@ -431,6 +447,14 @@ export default function WorkerKycProfileDrawer({
               <FileText size={13} />
               <span>Salary History</span>
             </button>
+            <Link
+              href="/payroll/payslips"
+              className="px-3 py-1.5 rounded-lg border border-violet-200 bg-violet-50 hover:bg-violet-100 text-violet-700 font-bold text-xs transition flex items-center gap-1.5"
+              title="Open & Download Official Branded Payslips"
+            >
+              <Printer size={13} />
+              <span>Payslip</span>
+            </Link>
             <button
               type="button"
               onClick={handleDownload360Dossier}

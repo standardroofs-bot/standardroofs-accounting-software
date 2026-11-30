@@ -72,6 +72,51 @@ function getEditorialAvatarClass(name: string, idx: number) {
   return EDITORIAL_AVATARS[Math.abs(hash) % EDITORIAL_AVATARS.length];
 }
 
+function getWorkerDocSteps(w: any) {
+  const bankAcct = w.bankAccountNo || w.bankAccountNumber || "";
+  const bankIfsc = w.bankIfsc || w.ifscCode || "";
+  const hasId = Boolean(w.aadhaarNumber || w.panNumber || w.drivingLicenseNumber);
+  const hasBank = Boolean(bankAcct && bankIfsc);
+  const hasSoftCopy = Boolean(w.aadhaarDocUrl || w.panDocUrl || w.drivingLicenseDocUrl || w.photoUrl);
+  const completedSteps = [hasId, hasBank, hasSoftCopy].filter(Boolean).length;
+  return { bankAcct, hasId, hasBank, hasSoftCopy, completedSteps };
+}
+
+function KycProgressRing({ completed, total = 3 }: { completed: number; total?: number }) {
+  const radius = 14;
+  const circumference = 2 * Math.PI * radius;
+  const progress = Math.max(0, Math.min(1, completed / total));
+  const strokeDashoffset = circumference * (1 - progress);
+  const strokeColor =
+    completed === total ? "#10b981" : completed > 0 ? "#0284c7" : "#cbd5e1";
+
+  return (
+    <div className="relative w-9 h-9 flex items-center justify-center shrink-0">
+      <svg className="w-9 h-9 -rotate-90" viewBox="0 0 36 36">
+        <circle cx="18" cy="18" r={radius} fill="none" stroke="#e2e8f0" strokeWidth="3" />
+        <circle
+          cx="18"
+          cy="18"
+          r={radius}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={strokeDashoffset}
+        />
+      </svg>
+      <span
+        className={`absolute text-[9.5px] font-bold tabular-nums ${
+          completed === total ? "text-emerald-700" : completed > 0 ? "text-sky-700" : "text-slate-500"
+        }`}
+      >
+        {completed}/{total}
+      </span>
+    </div>
+  );
+}
+
 export default function LabourWorkforceMasterPage() {
   const [activeSegment, setActiveSegment] = useState<SegmentType>("SR_OFFICE");
   const [statusFilter, setStatusFilter] = useState<"ACTIVE" | "ARCHIVED">("ACTIVE");
@@ -82,6 +127,19 @@ export default function LabourWorkforceMasterPage() {
   const [activeOrgId, setActiveOrgId] = useState<string>("standard-roofs");
   const [showSalaries, setShowSalaries] = useState(false);
   const [copiedPhoneId, setCopiedPhoneId] = useState<string | null>(null);
+  const [quickFilter, setQuickFilter] = useState<"ALL" | "KYC_COMPLETE" | "MISSING_KYC" | "ACTIVE">("ALL");
+  const [kycHealth, setKycHealth] = useState({
+    srOffice: 0,
+    inviOffice: 0,
+    tamil: 0,
+    hindi: 0,
+    contractor: 0,
+  });
+  const [kycSummary, setKycSummary] = useState({
+    full: 0,
+    partial: 0,
+    pending: 0,
+  });
   const [offerExitModal, setOfferExitModal] = useState<{
     mode: "OFFER_LETTER" | "EXIT_FNF";
     worker: any;
@@ -203,6 +261,12 @@ export default function LabourWorkforceMasterPage() {
         setWorkers(data.labourers || []);
         if (data.segmentCounts) {
           setSegmentCounts(data.segmentCounts);
+        }
+        if (data.kycHealth) {
+          setKycHealth(data.kycHealth);
+        }
+        if (data.kycSummary) {
+          setKycSummary(data.kycSummary);
         }
       }
     } catch (err) {
@@ -538,9 +602,9 @@ export default function LabourWorkforceMasterPage() {
             description: "Bank details & statutory Aadhaar cards captured across directory",
             type: "donut",
             data: [
-              { name: "Fully Documented", value: 68, color: "#10b981" },
-              { name: "Partial Records", value: 18, color: "#3b82f6" },
-              { name: "Pending KYC", value: 9, color: "#f59e0b" },
+              { name: "Fully Documented", value: kycSummary.full, color: "#10b981" },
+              { name: "Partial Records", value: kycSummary.partial, color: "#3b82f6" },
+              { name: "Pending KYC", value: kycSummary.pending, color: "#f59e0b" },
             ],
           },
           {
@@ -600,7 +664,7 @@ export default function LabourWorkforceMasterPage() {
               <p className="text-xs text-slate-500 font-medium mt-0.5">SR001 – SR010 • Core Operations</p>
               <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
                 <span className="text-slate-400 font-semibold">KYC Health</span>
-                <span className="font-bold text-blue-600">80% Complete</span>
+                <span className="font-bold text-blue-600 tabular-nums">{kycHealth.srOffice}% Complete</span>
               </div>
             </div>
           </div>
@@ -645,7 +709,7 @@ export default function LabourWorkforceMasterPage() {
               <p className="text-xs text-slate-500 font-medium mt-0.5">Invi001 – Invi003 • Tech & Creative</p>
               <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
                 <span className="text-slate-400 font-semibold">KYC Health</span>
-                <span className="font-bold text-purple-600">100% Complete</span>
+                <span className="font-bold text-purple-600 tabular-nums">{kycHealth.inviOffice}% Complete</span>
               </div>
             </div>
           </div>
@@ -691,7 +755,7 @@ export default function LabourWorkforceMasterPage() {
               <p className="text-xs text-slate-500 font-medium mt-0.5">71 Masons, Fitters & Layers</p>
               <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
                 <span className="text-slate-400 font-semibold">KYC Health</span>
-                <span className="font-bold text-emerald-600">75% Complete</span>
+                <span className="font-bold text-emerald-600 tabular-nums">{kycHealth.tamil}% Complete</span>
               </div>
             </div>
           </div>
@@ -734,7 +798,7 @@ export default function LabourWorkforceMasterPage() {
               <p className="text-xs text-slate-500 font-medium mt-0.5">5 Dedicated Site Helpers</p>
               <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
                 <span className="text-slate-400 font-semibold">KYC Health</span>
-                <span className="font-bold text-amber-600">80% Complete</span>
+                <span className="font-bold text-amber-600 tabular-nums">{kycHealth.hindi}% Complete</span>
               </div>
             </div>
           </div>
@@ -777,7 +841,7 @@ export default function LabourWorkforceMasterPage() {
               <p className="text-xs text-slate-500 font-medium mt-0.5">6 Specialized Agencies</p>
               <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
                 <span className="text-slate-400 font-semibold">KYC Health</span>
-                <span className="font-bold text-cyan-600">83% Complete</span>
+                <span className="font-bold text-cyan-600 tabular-nums">{kycHealth.contractor}% Complete</span>
               </div>
             </div>
           </div>
@@ -786,132 +850,184 @@ export default function LabourWorkforceMasterPage() {
         )}
       </div>
 
-      {/* 3. TOOLBAR & INSTANT SEARCH */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-3 flex-1 max-w-md">
-          <div className="relative w-full">
-            <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search by name, ID, phone, Aadhaar, PAN, or role..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:border-blue-500 font-medium"
-            />
-          </div>
-        </div>
+      {/* 3. EXECUTIVE HRIS TOOLBAR, QUICK FILTERS & SEARCH */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 flex-1">
+            <div className="relative w-full sm:w-72">
+              <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search by name, ID, phone, Aadhaar, or role..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:border-indigo-500 font-medium"
+              />
+            </div>
 
-        <div className="flex items-center gap-3">
-          {/* View Switcher: Table vs Cards */}
-          <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold border border-slate-200/80 dark:border-slate-700">
-            <button
-              type="button"
-              onClick={() => setViewMode("table")}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition cursor-pointer ${
-                viewMode === "table"
-                  ? "bg-white dark:bg-slate-900 text-blue-600 shadow-xs font-black"
-                  : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-              }`}
-              title="Modern SaaS Table View"
-            >
-              <List size={13} />
-              <span>Table</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("cards")}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition cursor-pointer ${
-                viewMode === "cards"
-                  ? "bg-white dark:bg-slate-900 text-blue-600 shadow-xs font-black"
-                  : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-              }`}
-              title="Rich Interactive Cards View"
-            >
-              <LayoutGrid size={13} />
-              <span>Cards</span>
-            </button>
+            {/* Quick-Filter Pill Strip */}
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-[11.5px] font-semibold">
+              {[
+                { key: "ALL", label: "All" },
+                { key: "KYC_COMPLETE", label: "KYC Complete" },
+                { key: "MISSING_KYC", label: "Missing KYC/Bank" },
+                { key: "ACTIVE", label: "Active" },
+              ].map((pill) => (
+                <button
+                  key={pill.key}
+                  type="button"
+                  onClick={() => {
+                    setQuickFilter(pill.key as typeof quickFilter);
+                    if (pill.key === "ACTIVE" && statusFilter !== "ACTIVE") {
+                      setStatusFilter("ACTIVE");
+                    }
+                  }}
+                  className={`px-2.5 py-1 rounded-lg transition cursor-pointer whitespace-nowrap ${
+                    quickFilter === pill.key
+                      ? "bg-white dark:bg-slate-900 text-indigo-700 shadow-2xs font-bold"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          {/* Active / Archived Toggle */}
-          <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold">
-            <button
-              onClick={() => setStatusFilter("ACTIVE")}
-              className={`px-3 py-1 rounded-lg transition ${
-                statusFilter === "ACTIVE"
-                  ? "bg-white dark:bg-slate-900 text-blue-600 shadow-xs"
-                  : "text-slate-500"
-              }`}
-            >
-              Active ({workers.length})
-            </button>
-            <button
-              onClick={() => setStatusFilter("ARCHIVED")}
-              className={`px-3 py-1 rounded-lg transition ${
-                statusFilter === "ARCHIVED"
-                  ? "bg-white dark:bg-slate-900 text-rose-600 shadow-xs"
-                  : "text-slate-500"
-              }`}
-            >
-              Archived
-            </button>
-          </div>
-
-          {isSuperAdmin && (
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Primary + Add Employee CTA */}
             <button
               type="button"
-              onClick={() => setShowSalaries((v) => !v)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs border transition cursor-pointer shadow-xs ${
-                showSalaries
-                  ? "bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100"
-                  : "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100"
-              }`}
-              title="Toggle Salary Visibility (Super Admin Only)"
+              onClick={handleOpenAdd}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs transition cursor-pointer"
             >
-              {showSalaries ? <EyeOff size={13} /> : <Eye size={13} />}
-              <span>{showSalaries ? "Hide Salaries" : "Show Salaries"}</span>
+              <Plus size={14} />
+              <span>Add Employee</span>
             </button>
-          )}
 
-          <Link
-            href="/attendance"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold text-xs hover:bg-blue-100 transition shadow-xs"
-          >
-            <Clock size={13} />
-            <span>Attendance Grid &rarr;</span>
-          </Link>
+            {/* View Switcher: Table vs Cards */}
+            <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold border border-slate-200/80 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => setViewMode("table")}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                  viewMode === "table"
+                    ? "bg-white dark:bg-slate-900 text-indigo-600 shadow-xs font-black"
+                    : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                }`}
+                title="Modern SaaS Table View"
+              >
+                <List size={13} />
+                <span>Table</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("cards")}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                  viewMode === "cards"
+                    ? "bg-white dark:bg-slate-900 text-indigo-600 shadow-xs font-black"
+                    : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                }`}
+                title="Rich Interactive Cards View"
+              >
+                <LayoutGrid size={13} />
+                <span>Cards</span>
+              </button>
+            </div>
+
+            {/* Active / Archived Toggle */}
+            <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => setStatusFilter("ACTIVE")}
+                className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                  statusFilter === "ACTIVE"
+                    ? "bg-white dark:bg-slate-900 text-indigo-600 shadow-xs"
+                    : "text-slate-500"
+                }`}
+              >
+                Active ({workers.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatusFilter("ARCHIVED")}
+                className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                  statusFilter === "ARCHIVED"
+                    ? "bg-white dark:bg-slate-900 text-rose-600 shadow-xs"
+                    : "text-slate-500"
+                }`}
+              >
+                Archived
+              </button>
+            </div>
+
+            {isSuperAdmin && (
+              <button
+                type="button"
+                onClick={() => setShowSalaries((v) => !v)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs border transition cursor-pointer shadow-xs ${
+                  showSalaries
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100"
+                    : "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100"
+                }`}
+                title="Toggle Salary Visibility (Super Admin Only)"
+              >
+                {showSalaries ? <EyeOff size={13} /> : <Eye size={13} />}
+                <span>{showSalaries ? "Hide Salaries" : "Show Salaries"}</span>
+              </button>
+            )}
+
+            <Link
+              href="/attendance"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold text-xs hover:bg-blue-100 transition shadow-xs"
+            >
+              <Clock size={13} />
+              <span>Attendance &rarr;</span>
+            </Link>
+          </div>
         </div>
       </div>
 
       {/* 4. WORKFORCE & KYC MASTER DIRECTORY (TABLE OR RICH CARDS) */}
+      {(() => {
+        const displayedWorkers = workers.filter((w) => {
+          const { completedSteps } = getWorkerDocSteps(w);
+          if (quickFilter === "KYC_COMPLETE") return completedSteps === 3;
+          if (quickFilter === "MISSING_KYC") return completedSteps < 3;
+          if (quickFilter === "ACTIVE") return w.status !== "ARCHIVED" && w.active !== false;
+          return true;
+        });
+        return (
       <div className="bg-white/95 dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)]">
         {viewMode === "table" ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-50/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold uppercase text-[11px] tracking-wider border-b border-slate-200 dark:border-slate-700">
                 <tr>
-                  <th className="py-3.5 px-5 min-w-[250px]">Employee &amp; Role</th>
-                  <th className="py-3.5 px-5 min-w-[190px]">Contact &amp; Emergency</th>
-                  <th className="py-3.5 px-5 min-w-[230px]">KYC &amp; Bank Readiness</th>
-                  <th className="py-3.5 px-5 min-w-[155px] text-right">Compensation</th>
-                  <th className="py-3.5 px-5 min-w-[215px] text-right">Actions</th>
+                  <th className="py-4 px-5 min-w-[240px]">Employee &amp; Role</th>
+                  <th className="py-4 px-5 min-w-[185px]">Contact &amp; Site</th>
+                  <th className="py-4 px-5 min-w-[155px]">Attendance Rate</th>
+                  <th className="py-4 px-5 min-w-[215px]">KYC &amp; Bank Vault</th>
+                  <th className="py-4 px-5 min-w-[145px] text-right">Compensation</th>
+                  <th className="py-4 px-5 min-w-[180px] text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {loading ? (
                   <tr>
-                    <td colSpan={5} className="py-12 text-center text-slate-400">
+                    <td colSpan={6} className="py-12 text-center text-slate-400">
                       <Loader2 className="w-6 h-6 animate-spin mx-auto text-blue-600 mb-2" />
                       Loading workforce directory...
                     </td>
                   </tr>
-                ) : workers.length === 0 ? (
+                ) : displayedWorkers.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-12 text-center text-slate-400">
+                    <td colSpan={6} className="py-12 text-center text-slate-400">
                       No workforce profiles found matching current filters.
                     </td>
                   </tr>
                 ) : (
-                  workers.map((w, idx) => {
+                  displayedWorkers.map((w, idx) => {
                     const isContractor = activeSegment === "CONTRACTOR" || w.category === "CONTRACTOR_TEAM";
                     const initials = (w.name || "SR")
                       .split(" ")
@@ -929,23 +1045,18 @@ export default function LabourWorkforceMasterPage() {
                       ? w.designation || w.role || "Digital Hub"
                       : w.designation || w.role || "Staff";
 
-                    const categoryBadge =
-                      w.category === "OFFICE_STAFF" || w.category === "OFFICE"
-                        ? "Office Staff"
+                    const deptLabel =
+                      w.companyUnit === "INVI_CREATION"
+                        ? "Invi Digital Hub"
+                        : w.category === "OFFICE_STAFF" || w.category === "OFFICE"
+                        ? "HQ Operations"
                         : w.category === "TAMIL_LABOUR"
                         ? "Tamil Crew"
                         : w.category === "HINDI_LABOUR" || w.category === "HINDI_CREW"
                         ? "Hindi Crew"
-                        : "Sub-Contractor";
+                        : "Contractor Agency";
 
-                    const bankAcct = w.bankAccountNo || w.bankAccountNumber || "";
-                    const bankIfsc = w.bankIfsc || w.ifscCode || "";
-                    const hasId = Boolean(w.aadhaarNumber || w.panNumber || w.drivingLicenseNumber);
-                    const hasBank = Boolean(bankAcct && bankIfsc);
-                    const hasSoftCopy = Boolean(
-                      w.aadhaarDocUrl || w.panDocUrl || w.drivingLicenseDocUrl || w.photoUrl
-                    );
-                    const completedSteps = [hasId, hasBank, hasSoftCopy].filter(Boolean).length;
+                    const { bankAcct, hasId, hasBank, hasSoftCopy, completedSteps } = getWorkerDocSteps(w);
                     const isActiveWorker = w.status !== "ARCHIVED" && w.active !== false;
 
                     const isSalaryVisible = isSuperAdmin && showSalaries && !w.salaryMasked;
@@ -956,6 +1067,10 @@ export default function LabourWorkforceMasterPage() {
                       w.category === "OFFICE_STAFF" ||
                       w.payCycle === "MONTHLY";
 
+                    const attRate = w.attendanceRate || { markedDays: 0, totalDays: 24, percent: 0 };
+                    const phoneDigits = String(w.phone || "").replace(/\D/g, "");
+                    const waNumber = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
+
                     return (
                       <tr
                         key={w.id}
@@ -963,18 +1078,18 @@ export default function LabourWorkforceMasterPage() {
                         className="cursor-pointer hover:bg-slate-50/90 dark:hover:bg-slate-800/70 transition-colors group"
                       >
                         {/* 1. EMPLOYEE & ROLE */}
-                        <td className="py-3.5 px-5 align-middle">
+                        <td className="py-4 px-5 align-middle">
                           <div className="flex items-center gap-3.5">
                             <div className="relative shrink-0 transition-transform group-hover:scale-105">
                               {w.photoUrl ? (
                                 <img
                                   src={w.photoUrl}
                                   alt={w.name}
-                                  className="w-10 h-10 rounded-xl object-cover border border-slate-200 shadow-2xs"
+                                  className="w-[42px] h-[42px] rounded-xl object-cover border border-slate-200 shadow-2xs"
                                 />
                               ) : (
                                 <div
-                                  className={`w-10 h-10 rounded-xl ${avatarTone} flex items-center justify-center font-bold text-xs shadow-2xs`}
+                                  className={`w-[42px] h-[42px] rounded-xl ${avatarTone} flex items-center justify-center font-bold text-xs shadow-2xs`}
                                 >
                                   {initials}
                                 </div>
@@ -996,29 +1111,18 @@ export default function LabourWorkforceMasterPage() {
                                   {w.employeeCode || w.code || "—"}
                                 </span>
                               </div>
-                              <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                                <span
-                                  className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${
-                                    isContractor
-                                      ? "bg-cyan-50 text-cyan-800 border-cyan-200/70"
-                                      : activeSegment === "INVI_OFFICE"
-                                      ? "bg-purple-50 text-purple-700 border-purple-200/70"
-                                      : "bg-slate-100/80 text-slate-600 border-slate-200/70 dark:bg-slate-800 dark:text-slate-200"
-                                  }`}
-                                >
-                                  {roleLabel} • {categoryBadge}
-                                </span>
+                              <div className="text-[11.5px] text-slate-500 font-medium truncate max-w-[230px] mt-0.5">
+                                {roleLabel} • {deptLabel}
                               </div>
                             </div>
                           </div>
                         </td>
 
-                        {/* 2. CONTACT & EMERGENCY */}
-                        <td className="py-3.5 px-5 align-middle">
+                        {/* 2. CONTACT & SITE */}
+                        <td className="py-4 px-5 align-middle">
                           <div className="flex items-center gap-1.5">
                             {w.phone ? (
                               <>
-                                <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                 <span className="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">
                                   {w.phone}
                                 </span>
@@ -1039,91 +1143,106 @@ export default function LabourWorkforceMasterPage() {
                                     <Copy className="w-3 h-3" />
                                   )}
                                 </button>
+                                <a
+                                  href={`https://wa.me/${waNumber}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="p-1 rounded-md text-emerald-600 hover:bg-emerald-50 transition"
+                                  title="WhatsApp"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                </a>
                               </>
                             ) : (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleOpenEdit(w);
-                                }}
-                                className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-indigo-600 hover:text-indigo-700 hover:underline cursor-pointer"
-                              >
-                                <Plus className="w-3 h-3" />
-                                <span>Add phone</span>
-                              </button>
+                              <span className="text-[11.5px] font-medium text-slate-400">
+                                Phone not set
+                              </span>
                             )}
                           </div>
                           <div
-                            className="text-[11px] text-slate-500 truncate max-w-[195px] mt-1"
-                            title={w.address || w.location || w.fatherName || ""}
+                            className="text-[11px] text-slate-500 truncate max-w-[185px] mt-1"
+                            title={w.location || w.address || ""}
                           >
-                            {w.location || w.address
-                              ? w.location || w.address
-                              : w.fatherName
-                              ? isContractor
-                                ? `Lead: ${w.contractorLeadName || w.fatherName}`
-                                : `Emergency / S/O: ${w.fatherName}`
-                              : "Site: Erode HQ"}
+                            {w.location && w.location !== "Erode"
+                              ? w.location
+                              : w.address
+                              ? w.address
+                              : "Erode HQ"}
                           </div>
                         </td>
 
-                        {/* 3. KYC & BANK READINESS */}
-                        <td className="py-3.5 px-5 align-middle">
-                          <div className="flex flex-col items-start gap-1.5 max-w-[230px]">
-                            <div className="flex items-center gap-1.5 w-full max-w-[160px]">
-                              {[
-                                { label: "ID", ok: hasId },
-                                { label: "Bank", ok: hasBank },
-                                { label: "Soft Copy", ok: hasSoftCopy },
-                              ].map((step) => (
-                                <div key={step.label} className="flex-1 flex items-center gap-1" title={step.label}>
-                                  <span
-                                    className={`h-1.5 w-full rounded-full transition-colors ${
-                                      step.ok ? "bg-emerald-500" : "bg-slate-200 dark:bg-slate-700"
-                                    }`}
-                                  />
-                                </div>
-                              ))}
+                        {/* 3. ATTENDANCE RATE */}
+                        <td className="py-4 px-5 align-middle tabular-nums">
+                          <div className="flex items-center justify-between gap-2 text-[11.5px] font-semibold text-slate-800 dark:text-slate-200 max-w-[140px]">
+                            <span>
+                              {attRate.markedDays}/{attRate.totalDays}d
+                            </span>
+                            <span
+                              className={
+                                attRate.percent >= 85
+                                  ? "text-emerald-700 font-bold"
+                                  : attRate.percent > 0
+                                  ? "text-amber-700 font-bold"
+                                  : "text-slate-400 font-medium"
+                              }
+                            >
+                              {attRate.percent}%
+                            </span>
+                          </div>
+                          <div className="w-full max-w-[140px] h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden mt-1.5">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                attRate.percent >= 85
+                                  ? "bg-emerald-500"
+                                  : attRate.percent > 0
+                                  ? "bg-amber-500"
+                                  : "bg-slate-300"
+                              }`}
+                              style={{ width: `${Math.max(attRate.percent > 0 ? 6 : 0, attRate.percent)}%` }}
+                            />
+                          </div>
+                        </td>
+
+                        {/* 4. KYC & BANK VAULT */}
+                        <td className="py-4 px-5 align-middle">
+                          <div className="flex items-center gap-2.5">
+                            <KycProgressRing completed={completedSteps} total={3} />
+                            <div className="min-w-0">
+                              {completedSteps === 3 ? (
+                                <>
+                                  <div className="text-[11.5px] font-bold text-emerald-700 whitespace-nowrap">
+                                    Verified • {w.bankName || "Bank"} ..{bankAcct.slice(-4)}
+                                  </div>
+                                  <div className="text-[10.5px] text-slate-500 whitespace-nowrap">
+                                    ID, Bank &amp; Soft Copy on file
+                                  </div>
+                                </>
+                              ) : completedSteps > 0 ? (
+                                <>
+                                  <div className="text-[11.5px] font-bold text-sky-700 whitespace-nowrap">
+                                    {completedSteps}/3 Docs • {!hasBank ? "Missing Bank" : !hasId ? "Missing ID" : "Missing Soft Copy"}
+                                  </div>
+                                  <div className="text-[10.5px] text-slate-500 whitespace-nowrap">
+                                    {hasId ? "ID on file" : "ID needed"} • {hasSoftCopy ? "File uploaded" : "+ Soft copy"}
+                                  </div>
+                                </>
+                              ) : (
+                                <>
+                                  <div className="text-[11.5px] font-semibold text-slate-600 whitespace-nowrap">
+                                    Pending setup
+                                  </div>
+                                  <div className="text-[10.5px] text-indigo-600 opacity-0 group-hover:opacity-100 transition-opacity font-medium whitespace-nowrap">
+                                    + Upload KYC
+                                  </div>
+                                </>
+                              )}
                             </div>
-
-                            {completedSteps === 3 ? (
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10.5px] font-semibold whitespace-nowrap">
-                                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                  <span>Verified</span>
-                                </span>
-                                <span className="text-[11px] text-slate-500 font-medium whitespace-nowrap">
-                                  {w.bankName || "Bank"} ••{bankAcct.slice(-4)}
-                                </span>
-                              </div>
-                            ) : completedSteps > 0 ? (
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200/80 text-[10.5px] font-semibold whitespace-nowrap">
-                                  {completedSteps} of 3 docs
-                                </span>
-                                <span className="text-[11px] text-slate-500 whitespace-nowrap">
-                                  {hasId ? "ID verified" : "ID pending"} •{" "}
-                                  <span className="text-indigo-600 font-medium group-hover:underline">
-                                    {hasBank ? "+ Soft copy" : "+ Add bank"}
-                                  </span>
-                                </span>
-                              </div>
-                            ) : (
-                              <div className="flex items-center gap-2">
-                                <span className="text-[11.5px] font-medium text-slate-500 whitespace-nowrap">
-                                  Pending setup
-                                </span>
-                                <span className="opacity-0 group-hover:opacity-100 transition-opacity px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[10.5px] font-semibold whitespace-nowrap">
-                                  + Upload KYC
-                                </span>
-                              </div>
-                            )}
                           </div>
                         </td>
 
-                        {/* 4. COMPENSATION */}
-                        <td className="py-3.5 px-5 text-right align-middle tabular-nums">
+                        {/* 5. COMPENSATION */}
+                        <td className="py-4 px-5 text-right align-middle tabular-nums">
                           {!isSalaryVisible ? (
                             <div className="inline-flex flex-col items-end gap-1">
                               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 font-bold text-xs tracking-widest">
@@ -1148,7 +1267,7 @@ export default function LabourWorkforceMasterPage() {
                                 </span>
                               ) : (
                                 <span className="text-[10.5px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded font-medium">
-                                  15-Day Cycle
+                                  15-Day
                                 </span>
                               )}
                             </div>
@@ -1167,7 +1286,7 @@ export default function LabourWorkforceMasterPage() {
                                 ₹{Number(w.dailyWage || w.dailyRate).toLocaleString("en-IN")} / day
                               </span>
                               <span className="text-[10.5px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded font-medium">
-                                {isMonthlyCycle ? "Monthly" : "15-Day Cycle"}
+                                {isMonthlyCycle ? "Monthly" : "15-Day"}
                               </span>
                             </div>
                           ) : (
@@ -1175,8 +1294,8 @@ export default function LabourWorkforceMasterPage() {
                           )}
                         </td>
 
-                        {/* 5. ACTIONS */}
-                        <td className="py-3.5 px-5 text-right align-middle">
+                        {/* 6. ACTIONS */}
+                        <td className="py-4 px-5 text-right align-middle">
                           <div className="flex items-center justify-end gap-1 whitespace-nowrap">
                             <button
                               type="button"
@@ -1185,22 +1304,9 @@ export default function LabourWorkforceMasterPage() {
                                 setSelectedWorkerForKyc(w);
                               }}
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/70 text-[11px] font-semibold transition cursor-pointer"
-                              title="Open Employee 360° Profile & KYC Vault"
+                              title="Open Employee 360° Profile & KYC Drawer"
                             >
-                              <FileCheck className="w-3.5 h-3.5" />
-                              <span>Profile / KYC</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setOfferExitModal({ mode: "OFFER_LETTER", worker: w });
-                              }}
-                              className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition cursor-pointer"
-                              title="Offer / Exit Letter"
-                            >
-                              <FileText className="w-3.5 h-3.5" />
+                              <span>Open 360°</span>
                             </button>
 
                             <button
@@ -1244,13 +1350,13 @@ export default function LabourWorkforceMasterPage() {
                 <Loader2 className="w-7 h-7 animate-spin mx-auto text-blue-600 mb-2" />
                 Loading workforce directory cards...
               </div>
-            ) : workers.length === 0 ? (
+            ) : displayedWorkers.length === 0 ? (
               <div className="py-16 text-center text-slate-400">
                 No workforce profiles found matching current filters.
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {workers.map((w, idx) => {
+                {displayedWorkers.map((w, idx) => {
                   const isContractor = activeSegment === "CONTRACTOR" || w.category === "CONTRACTOR_TEAM";
                   const initials = (w.name || "SR")
                     .split(" ")
@@ -1447,6 +1553,8 @@ export default function LabourWorkforceMasterPage() {
           </div>
         )}
       </div>
+        );
+      })()}
 
       {/* 5. WORKER KYC PROFILE DRAWER */}
       <WorkerKycProfileDrawer
