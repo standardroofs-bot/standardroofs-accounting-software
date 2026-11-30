@@ -30,6 +30,7 @@ import EmployeeSalaryHistoryModal from "@/components/payroll/EmployeeSalaryHisto
 import { ModuleHeroBanner } from "@/components/ui/ModuleHeroBanner";
 import { TactileKpiCard, InitialsAvatar } from "@/components/ui/ErpPrimitives";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
+import { toTitleCase, getTwoLetterInitials, getRichGradientAvatar } from "@/lib/uiFormatters";
 
 interface PayrollItem extends BrandedPayslipItem {
   payrollRunId: string;
@@ -1128,18 +1129,17 @@ export default function StandardPayrollPage() {
                       className="rounded border-slate-300 text-[#4F46E5] focus:ring-[#4F46E5] cursor-pointer"
                     />
                   </th>
-                  <th className="py-3.5 px-4 min-w-[215px] whitespace-nowrap">Employee</th>
-                  <th className="py-3.5 px-4 min-w-[145px] whitespace-nowrap">Contract &amp; Days</th>
-                  <th className="py-3.5 px-4 min-w-[175px] whitespace-nowrap">
+                  <th className="py-4 px-5 min-w-[230px] whitespace-nowrap">Employee</th>
+                  <th className="py-4 px-5 min-w-[145px] whitespace-nowrap">Salary &amp; Days</th>
+                  <th className="py-4 px-5 min-w-[165px] whitespace-nowrap">
                     {registerMode === "accrued" && cycleType === "MONTHLY_OFFICE"
                       ? "Earned Till Today"
                       : "Earned Gross"}
                   </th>
-                  <th className="py-3.5 px-4 min-w-[175px] whitespace-nowrap">Adjustments</th>
-                  <th className="py-3.5 px-4 min-w-[165px] text-right text-[#4F46E5] bg-slate-50/75 whitespace-nowrap">
-                    Net Payable (Take-Home)
+                  <th className="py-4 px-5 min-w-[175px] whitespace-nowrap">Adjustments</th>
+                  <th className="py-4 px-5 min-w-[330px] text-right text-[#4F46E5] bg-slate-50/75 whitespace-nowrap">
+                    Net Payable &amp; Action
                   </th>
-                  <th className="py-3.5 px-4 min-w-[300px] whitespace-nowrap">Status &amp; Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1251,40 +1251,44 @@ export default function StandardPayrollPage() {
                       <span className="text-rose-700">−{formatINR(displayDeductions)} Adv</span>
                     </div>
                   </td>
-                  <td className="py-3.5 px-4 text-right bg-slate-100/90 whitespace-nowrap">
-                    <div className="text-[15px] font-extrabold text-slate-950">
-                      {formatINR(
-                        registerMode === "accrued" && cycleType === "MONTHLY_OFFICE"
-                          ? visibleItems.reduce((s, it) => {
-                              const marked = it.actualMarkedDays ?? it.attendanceSummary?.markedPayableSoFar ?? it.daysPresent;
-                              const earned =
-                                typeof it.earnedTillDate === "number"
-                                  ? it.earnedTillDate
-                                  : it.category === "OFFICE" && it.totalWorkingDays > 0 && marked < it.totalWorkingDays
-                                  ? Math.round((it.baseRate / it.totalWorkingDays) * marked)
-                                  : it.grossSalary;
-                              const ded = (it.advanceDeduction || 0) + (it.expenseBalanceDeduction || 0);
-                              return (
-                                s +
-                                Math.round(
-                                  earned +
-                                    it.otAndIncentive +
-                                    (it.performanceIncentive || 0) +
-                                    it.nightDutyAmount +
-                                    (it.vehicleAllowance || 0) +
-                                    it.lastMonthBalance -
-                                    ded
-                                )
-                              );
-                            }, 0)
-                          : displayNet
-                      )}
+                  <td className="py-3.5 px-5 text-right bg-slate-100/90 whitespace-nowrap">
+                    <div className="flex items-center justify-end gap-4">
+                      <span className="text-[11px] font-semibold text-slate-600">
+                        Paid {formatINR(displayCash + displayBank)} • Bal C/F{" "}
+                        <strong className="text-amber-700">{formatINR(displayCarryForward)}</strong>
+                      </span>
+                      <div>
+                        <div className="text-[15px] font-extrabold text-slate-950">
+                          {formatINR(
+                            registerMode === "accrued" && cycleType === "MONTHLY_OFFICE"
+                              ? visibleItems.reduce((s, it) => {
+                                  const marked = it.actualMarkedDays ?? it.attendanceSummary?.markedPayableSoFar ?? it.daysPresent;
+                                  const earned =
+                                    typeof it.earnedTillDate === "number"
+                                      ? it.earnedTillDate
+                                      : it.category === "OFFICE" && it.totalWorkingDays > 0 && marked < it.totalWorkingDays
+                                      ? Math.round((it.baseRate / it.totalWorkingDays) * marked)
+                                      : it.grossSalary;
+                                  const ded = (it.advanceDeduction || 0) + (it.expenseBalanceDeduction || 0);
+                                  return (
+                                    s +
+                                    Math.round(
+                                      earned +
+                                        it.otAndIncentive +
+                                        (it.performanceIncentive || 0) +
+                                        it.nightDutyAmount +
+                                        (it.vehicleAllowance || 0) +
+                                        it.lastMonthBalance -
+                                        ded
+                                    )
+                                  );
+                                }, 0)
+                              : displayNet
+                          )}
+                        </div>
+                        <div className="text-[10px] font-semibold text-indigo-700">Total Net Payable</div>
+                      </div>
                     </div>
-                    <div className="text-[10px] font-semibold text-indigo-700">Total Net Payable</div>
-                  </td>
-                  <td className="py-3.5 px-4 text-right text-[11px] font-semibold text-slate-600 whitespace-nowrap">
-                    Paid {formatINR(displayCash + displayBank)} • Bal C/F{" "}
-                    <span className="text-amber-700 font-bold">{formatINR(displayCarryForward)}</span>
                   </td>
                 </tr>
               </tfoot>
@@ -1384,6 +1388,19 @@ export default function StandardPayrollPage() {
           onViewPayslip={() => {
             setPayslipItem(drawerItem);
             setDrawerItem(null);
+          }}
+          onOpenKpi={() => {
+            const target = drawerItem;
+            setDrawerItem(null);
+            setKpiForm({
+              attendanceScore: target.performanceReview?.attendanceScore ?? 24,
+              siteExecutionScore: target.performanceReview?.siteExecutionScore ?? 24,
+              punctualityScore: target.performanceReview?.punctualityScore ?? 23,
+              safetyDisciplineScore: target.performanceReview?.safetyDisciplineScore ?? 24,
+              recommendedIncentive: target.performanceReview?.recommendedIncentive ?? 500,
+              reviewerNotes: target.performanceReview?.reviewerNotes ?? "",
+            });
+            setKpiItem(target);
           }}
           onDelete={() => handleDeleteRow(drawerItem)}
         />
@@ -1942,12 +1959,14 @@ function PayrollDetailDrawer({
   onClose,
   onSave,
   onViewPayslip,
+  onOpenKpi,
   onDelete,
 }: {
   item: PayrollItem;
   onClose: () => void;
   onSave: (patch: Partial<PayrollItem>) => Promise<void>;
   onViewPayslip: () => void;
+  onOpenKpi: () => void;
   onDelete: () => void;
 }) {
   const [saving, setSaving] = useState(false);
@@ -2187,6 +2206,18 @@ function PayrollDetailDrawer({
             </button>
             <button
               type="button"
+              onClick={onOpenKpi}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs font-semibold text-indigo-700 cursor-pointer"
+              title="Score Performance KPI & Apply Incentive"
+            >
+              <span>
+                {item.performanceReview?.overallRating ?? item.performanceScore
+                  ? `KPI (${item.performanceReview?.overallRating ?? item.performanceScore}/100)`
+                  : "+ KPI Score"}
+              </span>
+            </button>
+            <button
+              type="button"
               onClick={onDelete}
               className="flex items-center gap-1 px-2.5 py-2 rounded-lg bg-white hover:bg-rose-50 text-[#E11D48] border border-rose-300 text-xs font-semibold cursor-pointer"
               title="Delete Row"
@@ -2217,22 +2248,6 @@ function PayrollDetailDrawer({
   );
 }
 
-const PAYROLL_EDITORIAL_AVATARS = [
-  "bg-indigo-50 text-indigo-700 border border-indigo-200/70",
-  "bg-emerald-50 text-emerald-700 border border-emerald-200/70",
-  "bg-amber-50 text-amber-700 border border-amber-200/70",
-  "bg-sky-50 text-sky-700 border border-sky-200/70",
-  "bg-violet-50 text-violet-700 border border-violet-200/70",
-  "bg-rose-50 text-rose-700 border border-rose-200/70",
-  "bg-teal-50 text-teal-700 border border-teal-200/70",
-];
-
-function getPayrollEditorialAvatar(name: string, idx: number) {
-  let hash = idx;
-  for (let i = 0; i < name.length; i++) hash += name.charCodeAt(i);
-  return PAYROLL_EDITORIAL_AVATARS[Math.abs(hash) % PAYROLL_EDITORIAL_AVATARS.length];
-}
-
 function PayrollTableRow({
   item,
   rowIndex,
@@ -2240,8 +2255,8 @@ function PayrollTableRow({
   selected,
   onToggleSelect,
   onOpenDrawer,
-  onOpenKpi,
-  onPatch,
+  onOpenKpi: _onOpenKpi,
+  onPatch: _onPatch,
   onDelete,
   onPrint,
   onMarkPaid,
@@ -2302,18 +2317,12 @@ function PayrollTableRow({
     day: "numeric",
     timeZone: "Asia/Kolkata",
   });
-  const attPct =
-    item.totalWorkingDays > 0
-      ? Math.min(100, Math.round((actualMarked / item.totalWorkingDays) * 100))
-      : 0;
-  const initials = (item.employeeName || "SR")
-    .split(" ")
-    .filter(Boolean)
-    .map((n) => n[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-  const avatarTone = getPayrollEditorialAvatar(item.employeeName || "SR", rowIndex);
+  const initials = getTwoLetterInitials(item.employeeName);
+  const avatarTone = getRichGradientAvatar(item.employeeName, rowIndex);
+  const displayEmpName = toTitleCase(item.employeeName);
+  const displayDesignation = toTitleCase(
+    item.designation || (item.company === "INVI_CREATION" ? "Invi Creation" : "Staff")
+  );
   const hasAnyAdjustment =
     item.otAndIncentive > 0 ||
     item.lastMonthBalance !== 0 ||
@@ -2344,7 +2353,7 @@ function PayrollTableRow({
           : "hover:bg-slate-50/80"
       }`}
     >
-      <td className="py-3.5 px-4 align-middle">
+      <td className="py-4 px-4 align-middle">
         <input
           type="checkbox"
           checked={selected}
@@ -2354,67 +2363,38 @@ function PayrollTableRow({
       </td>
 
       {/* 1. EMPLOYEE */}
-      <td className="py-3.5 px-4 min-w-[215px] align-middle">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={onOpenDrawer}
-            className="flex items-center gap-3 text-left group cursor-pointer min-w-0"
+      <td className="py-4 px-5 min-w-[230px] align-middle">
+        <button
+          type="button"
+          onClick={onOpenDrawer}
+          className="flex items-center gap-3 text-left group cursor-pointer min-w-0"
+        >
+          <div
+            className={`w-10 h-10 rounded-full ${avatarTone} flex items-center justify-center font-bold text-xs shrink-0 tracking-wide`}
           >
-            <div
-              className={`w-10 h-10 rounded-xl ${avatarTone} flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs`}
-            >
-              {initials}
+            {initials}
+          </div>
+          <div className="min-w-0">
+            <div className="font-semibold text-[14px] text-slate-900 group-hover:text-[#4F46E5] transition whitespace-nowrap">
+              {displayEmpName}
             </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="font-semibold text-slate-900 group-hover:text-[#4F46E5] transition whitespace-nowrap">
-                  {item.employeeName}
-                </span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenKpi();
-                  }}
-                  className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-bold border cursor-pointer whitespace-nowrap ${
-                    (item.performanceReview?.overallRating ?? item.performanceScore)
-                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      : "bg-slate-100 text-slate-500 border-slate-200 hover:bg-indigo-50 hover:text-indigo-700"
-                  }`}
-                  title="Score Performance KPI & Apply Incentive"
-                >
-                  {item.performanceReview?.overallRating ?? item.performanceScore
-                    ? `${item.performanceReview?.overallRating ?? item.performanceScore}/100`
-                    : "+ KPI"}
-                </button>
-              </div>
-              <div className="text-[11px] text-slate-500 font-mono truncate max-w-[185px] mt-0.5">
-                {item.employeeCode} • {item.designation || (item.company === "INVI_CREATION" ? "Invi" : "SR")}
-              </div>
+            <div className="text-[11.5px] text-slate-500 truncate max-w-[205px] mt-0.5">
+              <span className="font-mono text-slate-600">{item.employeeCode}</span> • {displayDesignation}
             </div>
-          </button>
-        </div>
+          </div>
+        </button>
       </td>
 
-      {/* 2. CONTRACT & DAYS */}
-      <td className="py-3.5 px-4 min-w-[145px] align-middle tabular-nums">
-        <div className="text-[13px] font-semibold text-slate-800 whitespace-nowrap">{rateLabel}</div>
-        <div className="mt-1 flex items-center gap-2">
-          <div className="w-16 h-1.5 rounded-full bg-slate-100 overflow-hidden">
-            <div
-              className={`h-full rounded-full ${attPct >= 85 ? "bg-emerald-500" : "bg-amber-500"}`}
-              style={{ width: `${attPct}%` }}
-            />
-          </div>
-          <span className="text-[11px] font-medium text-slate-600 whitespace-nowrap">
-            {actualMarked}/{item.totalWorkingDays}d
-          </span>
+      {/* 2. SALARY & DAYS */}
+      <td className="py-4 px-5 min-w-[145px] align-middle tabular-nums">
+        <div className="text-[13px] font-semibold text-slate-900 whitespace-nowrap">{rateLabel}</div>
+        <div className="text-xs text-slate-500 mt-0.5 whitespace-nowrap">
+          {actualMarked} / {item.totalWorkingDays} days
         </div>
       </td>
 
       {/* 3. EARNED GROSS */}
-      <td className="py-3.5 px-4 min-w-[175px] align-middle tabular-nums">
+      <td className="py-4 px-5 min-w-[165px] align-middle tabular-nums">
         <div
           className={`text-[15px] font-bold whitespace-nowrap ${
             isAccruedMode ? "text-indigo-700" : "text-slate-900"
@@ -2424,12 +2404,12 @@ function PayrollTableRow({
         </div>
         {isAccruedMode ? (
           <div className="text-[11px] font-medium text-slate-500 mt-0.5 whitespace-nowrap">
-            Accrued ({todayLabel} • {actualMarked}/{item.totalWorkingDays}d)
+            Accrued ({todayLabel})
           </div>
         ) : item.category === "OFFICE" ? (
           lopDays > 0 || lopAmount > 0 ? (
             <div className="text-[11px] font-semibold text-rose-600 mt-0.5 whitespace-nowrap">
-              −{formatINR(lopAmount)} LOP ({lopDays}d)
+              −{formatINR(lopAmount)} LOP
             </div>
           ) : (
             <div className="text-[11px] font-semibold text-emerald-700 mt-0.5 whitespace-nowrap">
@@ -2438,18 +2418,18 @@ function PayrollTableRow({
           )
         ) : (
           <div className="text-[11px] font-medium text-slate-500 mt-0.5 whitespace-nowrap">
-            {item.daysPresent}d × {formatINR(item.baseRate)}/day
+            {item.daysPresent}d × {formatINR(item.baseRate)}/d
           </div>
         )}
       </td>
 
       {/* 4. ADJUSTMENTS */}
-      <td className="py-3.5 px-4 min-w-[175px] align-middle tabular-nums">
+      <td className="py-4 px-5 min-w-[175px] align-middle tabular-nums">
         <button
           type="button"
           onClick={onOpenDrawer}
           className="flex flex-wrap items-center gap-1 text-left group cursor-pointer"
-          title="Click to edit OT, Prev Bal, or Advances"
+          title="Click to edit OT, Prev Bal, KPI, or Advances"
         >
           {hasAnyAdjustment ? (
             <>
@@ -2496,79 +2476,56 @@ function PayrollTableRow({
         </button>
       </td>
 
-      {/* 5. NET PAYABLE (TAKE-HOME) */}
-      <td className="py-3.5 px-4 min-w-[165px] text-right align-middle tabular-nums bg-slate-50/75">
-        <div className="text-[16px] font-extrabold text-slate-950 whitespace-nowrap">{formatINR(displayNet)}</div>
-        <div className="mt-1 flex justify-end">
-          <select
-            value={item.paymentChannel}
-            onChange={(e) => onPatch(item.id, { paymentChannel: e.target.value })}
-            aria-label="Active Payment Wallet"
-            className="px-2 py-0.5 rounded-md border border-slate-200 bg-white hover:border-indigo-300 text-[10.5px] font-semibold text-slate-700 focus:outline-none focus:border-[#4F46E5] cursor-pointer"
-          >
-            <option value="CASH">Office Cash</option>
-            <option value="ICICI">ICICI</option>
-            <option value="RBL">RBL</option>
-            <option value="OFFICE_GPAY">{item.gpayWallet || "GPay"}</option>
-            <option value="AGENT_ACCOUNT">Agent Acct</option>
-          </select>
-        </div>
-      </td>
-
-      {/* 6. STATUS & ACTION */}
-      <td className="py-3.5 px-4 min-w-[310px] align-middle tabular-nums">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex flex-col items-start gap-0.5 min-w-0">
+      {/* 5. NET PAYABLE & ACTION */}
+      <td className="py-4 px-5 min-w-[330px] align-middle tabular-nums bg-slate-50/75">
+        <div className="flex items-center justify-end gap-3.5">
+          <div className="text-right">
+            <div className="text-[16px] font-extrabold text-slate-950 whitespace-nowrap">
+              {formatINR(displayNet)}
+            </div>
             {isPaidInFull ? (
-              <>
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-600 text-white shadow-xs whitespace-nowrap">
-                  <CheckCircle2 size={11} className="text-white shrink-0" />
-                  <span>PAID • {formatINR(totalPaid > 0 ? totalPaid : item.netSalary)}</span>
-                </span>
-                <span
-                  className="text-[10.5px] font-medium text-slate-600 max-w-[140px] truncate pl-0.5"
-                  title={item.paymentRef ? `${channelLabel} • UTR: ${item.paymentRef}` : `${channelLabel} • Paid`}
-                >
-                  {channelLabel} • {item.paymentRef ? `UTR: ${item.paymentRef}` : "Paid"}
-                </span>
-              </>
-            ) : isHold ? (
-              <span className="inline-flex items-center text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap">
-                ON HOLD
-              </span>
+              <div
+                className="text-[10.5px] font-medium text-slate-600 max-w-[140px] truncate ml-auto"
+                title={item.paymentRef ? `${channelLabel} • UTR: ${item.paymentRef}` : `${channelLabel} • Paid`}
+              >
+                {channelLabel} • {item.paymentRef ? `UTR: ${item.paymentRef}` : "Paid"}
+              </div>
             ) : isPartial ? (
-              <>
-                <span className="inline-flex items-center text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
-                  PARTIAL • {formatINR(balanceDue)}
-                </span>
-                <span className="text-[10px] text-slate-500 pl-0.5 whitespace-nowrap">
-                  Paid {formatINR(totalPaid)}
-                </span>
-              </>
-            ) : (
-              <span className="inline-flex items-center text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-50/80 text-rose-700 border border-rose-200/80 whitespace-nowrap">
-                UNPAID
-              </span>
-            )}
+              <div className="text-[10.5px] font-semibold text-amber-700 whitespace-nowrap">
+                {formatINR(balanceDue)} Due
+              </div>
+            ) : isHold ? (
+              <div className="text-[10.5px] font-semibold text-rose-600 whitespace-nowrap">On Hold</div>
+            ) : null}
           </div>
 
           <div className="flex items-center gap-1 whitespace-nowrap shrink-0">
             <button
               type="button"
               onClick={onMarkPaid}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] transition cursor-pointer ${
                 isPaidInFull
-                  ? "bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 font-semibold"
-                  : "bg-emerald-600 text-white hover:bg-emerald-700 font-bold shadow-2xs"
+                  ? "bg-emerald-600 text-white hover:bg-emerald-700 font-bold shadow-xs"
+                  : isPartial
+                  ? "bg-amber-500 text-white hover:bg-amber-600 font-bold shadow-xs"
+                  : "bg-emerald-600 text-white hover:bg-emerald-700 font-bold shadow-xs"
               }`}
               title={
                 isPaidInFull
-                  ? "View or edit Cash/Bank/GPay split, UTR reference & paid date"
+                  ? "Receipt / UTR — View or edit Cash/Bank/GPay split & UTR reference"
                   : "Record Salary Payment"
               }
             >
-              {isPaidInFull && <Receipt size={12} className="text-emerald-700" />}
-              <span>{isPaidInFull ? "Receipt / UTR" : "Pay Now"}</span>
+              {isPaidInFull ? (
+                <>
+                  <CheckCircle2 size={12} className="text-white shrink-0" />
+                  <span>PAID • {formatINR(totalPaid > 0 ? totalPaid : item.netSalary)}</span>
+                </>
+              ) : isPartial ? (
+                <span>Pay {formatINR(balanceDue)}</span>
+              ) : (
+                <span>Pay Now</span>
+              )}
             </button>
             <button
               type="button"
@@ -2597,7 +2554,7 @@ function PayrollTableRow({
             <button
               type="button"
               onClick={onDelete}
-              className="p-1.5 rounded-lg text-slate-500 hover:text-[#E11D48] hover:bg-rose-50 transition cursor-pointer"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-[#E11D48] hover:bg-rose-50 transition cursor-pointer"
               title="Delete Row"
             >
               <Trash2 size={13.5} />

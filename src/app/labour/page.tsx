@@ -51,6 +51,7 @@ import LabourSmartImportModal from "@/components/labour/LabourSmartImportModal";
 import { exportToExcel } from "@/lib/exportUtils";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
 import { InitialsAvatar } from "@/components/ui/ErpPrimitives";
+import { toTitleCase, getTwoLetterInitials, getRichGradientAvatar } from "@/lib/uiFormatters";
 
 type SegmentType = "SR_OFFICE" | "INVI_OFFICE" | "TAMIL" | "HINDI" | "CONTRACTOR";
 
@@ -127,6 +128,7 @@ export default function LabourWorkforceMasterPage() {
   const [activeOrgId, setActiveOrgId] = useState<string>("standard-roofs");
   const [showSalaries, setShowSalaries] = useState(false);
   const [copiedPhoneId, setCopiedPhoneId] = useState<string | null>(null);
+  const [spotlightWorkerId, setSpotlightWorkerId] = useState<string | null>(null);
   const [quickFilter, setQuickFilter] = useState<"ALL" | "KYC_COMPLETE" | "MISSING_KYC" | "ACTIVE">("ALL");
   const [kycHealth, setKycHealth] = useState({
     srOffice: 0,
@@ -988,7 +990,7 @@ export default function LabourWorkforceMasterPage() {
         </div>
       </div>
 
-      {/* 4. WORKFORCE & KYC MASTER DIRECTORY (TABLE OR RICH CARDS) */}
+      {/* 4. SPLIT-PANE MASTER-DETAIL WORKFORCE DIRECTORY */}
       {(() => {
         const displayedWorkers = workers.filter((w) => {
           const { completedSteps } = getWorkerDocSteps(w);
@@ -997,376 +999,473 @@ export default function LabourWorkforceMasterPage() {
           if (quickFilter === "ACTIVE") return w.status !== "ARCHIVED" && w.active !== false;
           return true;
         });
-        return (
-      <div className="bg-white/95 dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)]">
-        {viewMode === "table" ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead className="bg-slate-50/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold uppercase text-[11px] tracking-wider border-b border-slate-200 dark:border-slate-700">
-                <tr>
-                  <th className="py-4 px-5 min-w-[240px]">Employee &amp; Role</th>
-                  <th className="py-4 px-5 min-w-[185px]">Contact &amp; Site</th>
-                  <th className="py-4 px-5 min-w-[155px]">Attendance Rate</th>
-                  <th className="py-4 px-5 min-w-[215px]">KYC &amp; Bank Vault</th>
-                  <th className="py-4 px-5 min-w-[145px] text-right">Compensation</th>
-                  <th className="py-4 px-5 min-w-[180px] text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {loading ? (
-                  <tr>
-                    <td colSpan={6} className="py-12 text-center text-slate-400">
-                      <Loader2 className="w-6 h-6 animate-spin mx-auto text-blue-600 mb-2" />
-                      Loading workforce directory...
-                    </td>
-                  </tr>
-                ) : displayedWorkers.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-12 text-center text-slate-400">
-                      No workforce profiles found matching current filters.
-                    </td>
-                  </tr>
-                ) : (
-                  displayedWorkers.map((w, idx) => {
-                    const isContractor = activeSegment === "CONTRACTOR" || w.category === "CONTRACTOR_TEAM";
-                    const initials = (w.name || "SR")
-                      .split(" ")
-                      .filter(Boolean)
-                      .map((n: string) => n[0])
-                      .slice(0, 2)
-                      .join("")
-                      .toUpperCase();
 
-                    const avatarTone = getEditorialAvatarClass(w.name || "SR", idx);
+        const spotlightWorker =
+          displayedWorkers.find((w) => w.id === spotlightWorkerId) || displayedWorkers[0] || null;
+        const spotlightIdx = spotlightWorker
+          ? displayedWorkers.findIndex((w) => w.id === spotlightWorker.id)
+          : 0;
 
-                    const roleLabel = isContractor
-                      ? w.tradeSpecialty || w.specialty || "Roofing & Fabrication"
-                      : activeSegment === "INVI_OFFICE"
-                      ? w.designation || w.role || "Digital Hub"
-                      : w.designation || w.role || "Staff";
-
-                    const deptLabel =
-                      w.companyUnit === "INVI_CREATION"
-                        ? "Invi Digital Hub"
-                        : w.category === "OFFICE_STAFF" || w.category === "OFFICE"
-                        ? "HQ Operations"
-                        : w.category === "TAMIL_LABOUR"
-                        ? "Tamil Crew"
-                        : w.category === "HINDI_LABOUR" || w.category === "HINDI_CREW"
-                        ? "Hindi Crew"
-                        : "Contractor Agency";
-
-                    const { bankAcct, hasId, hasBank, hasSoftCopy, completedSteps } = getWorkerDocSteps(w);
-                    const isActiveWorker = w.status !== "ARCHIVED" && w.active !== false;
-
-                    const isSalaryVisible = isSuperAdmin && showSalaries && !w.salaryMasked;
-                    const hasMonthly = Boolean(Number(w.monthlySalary || 0) > 0);
-                    const hasDaily = Boolean(Number(w.dailyWage || w.dailyRate || 0) > 0);
-                    const isMonthlyCycle =
-                      w.category === "OFFICE" ||
-                      w.category === "OFFICE_STAFF" ||
-                      w.payCycle === "MONTHLY";
-
-                    const attRate = w.attendanceRate || { markedDays: 0, totalDays: 24, percent: 0 };
-                    const phoneDigits = String(w.phone || "").replace(/\D/g, "");
-                    const waNumber = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
-
-                    return (
-                      <tr
-                        key={w.id}
-                        onClick={() => setSelectedWorkerForKyc(w)}
-                        className="cursor-pointer hover:bg-slate-50/90 dark:hover:bg-slate-800/70 transition-colors group"
-                      >
-                        {/* 1. EMPLOYEE & ROLE */}
-                        <td className="py-4 px-5 align-middle">
-                          <div className="flex items-center gap-3.5">
-                            <div className="relative shrink-0 transition-transform group-hover:scale-105">
-                              {w.photoUrl ? (
-                                <img
-                                  src={w.photoUrl}
-                                  alt={w.name}
-                                  className="w-[42px] h-[42px] rounded-xl object-cover border border-slate-200 shadow-2xs"
-                                />
-                              ) : (
-                                <div
-                                  className={`w-[42px] h-[42px] rounded-xl ${avatarTone} flex items-center justify-center font-bold text-xs shadow-2xs`}
-                                >
-                                  {initials}
-                                </div>
-                              )}
-                              <span
-                                className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-slate-900 ${
-                                  isActiveWorker ? "bg-emerald-500" : "bg-slate-400"
-                                }`}
-                                title={isActiveWorker ? "Active" : "Archived"}
-                              />
-                            </div>
-
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2">
-                                <span className="font-semibold text-[14px] text-slate-900 dark:text-slate-100 group-hover:text-indigo-600 transition truncate">
-                                  {w.name}
-                                </span>
-                                <span className="font-mono text-[10.5px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 shrink-0">
-                                  {w.employeeCode || w.code || "—"}
-                                </span>
-                              </div>
-                              <div className="text-[11.5px] text-slate-500 font-medium truncate max-w-[230px] mt-0.5">
-                                {roleLabel} • {deptLabel}
-                              </div>
-                            </div>
-                          </div>
+        return viewMode === "table" ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* LEFT PANE (8 cols): Clean 4-Column Executive Directory */}
+            <div className="lg:col-span-8 bg-white/95 dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)]">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="bg-slate-50/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold uppercase text-[11px] tracking-wider border-b border-slate-200 dark:border-slate-700">
+                    <tr>
+                      <th className="py-3.5 px-5 min-w-[235px]">Employee</th>
+                      <th className="py-3.5 px-4 min-w-[165px]">Contact</th>
+                      <th className="py-3.5 px-4 min-w-[140px]">Attendance</th>
+                      <th className="py-3.5 px-5 min-w-[140px] text-right">Salary</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {loading ? (
+                      <tr>
+                        <td colSpan={4} className="py-12 text-center text-slate-400">
+                          <Loader2 className="w-6 h-6 animate-spin mx-auto text-indigo-600 mb-2" />
+                          Loading workforce directory...
                         </td>
+                      </tr>
+                    ) : displayedWorkers.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="py-12 text-center text-slate-400">
+                          No workforce profiles found matching current filters.
+                        </td>
+                      </tr>
+                    ) : (
+                      displayedWorkers.map((w, idx) => {
+                        const isContractor = activeSegment === "CONTRACTOR" || w.category === "CONTRACTOR_TEAM";
+                        const initials = getTwoLetterInitials(w.name);
+                        const avatarGrad = getRichGradientAvatar(w.name, idx);
+                        const displayName = toTitleCase(w.name);
 
-                        {/* 2. CONTACT & SITE */}
-                        <td className="py-4 px-5 align-middle">
-                          <div className="flex items-center gap-1.5">
-                            {w.phone ? (
-                              <>
-                                <span className="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">
-                                  {w.phone}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    navigator.clipboard?.writeText(String(w.phone));
-                                    setCopiedPhoneId(w.id);
-                                    setTimeout(() => setCopiedPhoneId((prev) => (prev === w.id ? null : prev)), 1500);
-                                  }}
-                                  className="p-1 rounded-md text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition cursor-pointer"
-                                  title="Copy phone number"
-                                >
-                                  {copiedPhoneId === w.id ? (
-                                    <Check className="w-3 h-3 text-emerald-600" />
-                                  ) : (
-                                    <Copy className="w-3 h-3" />
-                                  )}
-                                </button>
-                                <a
-                                  href={`https://wa.me/${waNumber}`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="p-1 rounded-md text-emerald-600 hover:bg-emerald-50 transition"
-                                  title="WhatsApp"
-                                >
-                                  <MessageCircle className="w-3.5 h-3.5" />
-                                </a>
-                              </>
-                            ) : (
-                              <span className="text-[11.5px] font-medium text-slate-400">
-                                Phone not set
-                              </span>
-                            )}
-                          </div>
-                          <div
-                            className="text-[11px] text-slate-500 truncate max-w-[185px] mt-1"
-                            title={w.location || w.address || ""}
+                        const rawRole = isContractor
+                          ? w.tradeSpecialty || w.specialty || "Roofing & Fabrication"
+                          : activeSegment === "INVI_OFFICE"
+                          ? w.designation || w.role || "Digital Hub"
+                          : w.designation || w.role || "Staff";
+                        const roleLabel = toTitleCase(rawRole);
+
+                        const isActiveWorker = w.status !== "ARCHIVED" && w.active !== false;
+                        const isSelected = spotlightWorker?.id === w.id;
+                        const isSalaryVisible = isSuperAdmin && showSalaries && !w.salaryMasked;
+                        const hasMonthly = Boolean(Number(w.monthlySalary || 0) > 0);
+                        const hasDaily = Boolean(Number(w.dailyWage || w.dailyRate || 0) > 0);
+                        const isMonthlyCycle =
+                          w.category === "OFFICE" ||
+                          w.category === "OFFICE_STAFF" ||
+                          w.payCycle === "MONTHLY";
+
+                        const attRate = w.attendanceRate || { markedDays: 0, totalDays: 24, percent: 0 };
+                        const phoneDigits = String(w.phone || "").replace(/\D/g, "");
+                        const waNumber = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
+
+                        return (
+                          <tr
+                            key={w.id}
+                            onClick={() => setSpotlightWorkerId(w.id)}
+                            className={`cursor-pointer transition-colors group ${
+                              isSelected
+                                ? "bg-indigo-50/70 dark:bg-indigo-950/30"
+                                : "hover:bg-slate-50/90 dark:hover:bg-slate-800/70"
+                            }`}
                           >
-                            {w.location && w.location !== "Erode"
-                              ? w.location
-                              : w.address
-                              ? w.address
-                              : "Erode HQ"}
-                          </div>
-                        </td>
+                            {/* 1. EMPLOYEE */}
+                            <td className="py-3.5 px-5 align-middle">
+                              <div className="flex items-center gap-3.5">
+                                <div className="relative shrink-0 transition-transform group-hover:scale-105">
+                                  {w.photoUrl ? (
+                                    <img
+                                      src={w.photoUrl}
+                                      alt={displayName}
+                                      className="w-10 h-10 rounded-full object-cover ring-2 ring-white shadow-sm"
+                                    />
+                                  ) : (
+                                    <div
+                                      className={`w-10 h-10 rounded-full ${avatarGrad} flex items-center justify-center font-bold text-xs tracking-wide`}
+                                    >
+                                      {initials}
+                                    </div>
+                                  )}
+                                  <span
+                                    className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-slate-900 ${
+                                      isActiveWorker ? "bg-emerald-500" : "bg-slate-400"
+                                    }`}
+                                  />
+                                </div>
 
-                        {/* 3. ATTENDANCE RATE */}
-                        <td className="py-4 px-5 align-middle tabular-nums">
-                          <div className="flex items-center justify-between gap-2 text-[11.5px] font-semibold text-slate-800 dark:text-slate-200 max-w-[140px]">
-                            <span>
-                              {attRate.markedDays}/{attRate.totalDays}d
-                            </span>
-                            <span
-                              className={
-                                attRate.percent >= 85
-                                  ? "text-emerald-700 font-bold"
-                                  : attRate.percent > 0
-                                  ? "text-amber-700 font-bold"
-                                  : "text-slate-400 font-medium"
-                              }
-                            >
-                              {attRate.percent}%
-                            </span>
-                          </div>
-                          <div className="w-full max-w-[140px] h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden mt-1.5">
-                            <div
-                              className={`h-full rounded-full transition-all ${
-                                attRate.percent >= 85
-                                  ? "bg-emerald-500"
-                                  : attRate.percent > 0
-                                  ? "bg-amber-500"
-                                  : "bg-slate-300"
-                              }`}
-                              style={{ width: `${Math.max(attRate.percent > 0 ? 6 : 0, attRate.percent)}%` }}
-                            />
-                          </div>
-                        </td>
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-[14px] text-slate-900 dark:text-slate-100 group-hover:text-indigo-700 transition truncate">
+                                    {displayName}
+                                  </div>
+                                  <div className="text-[11.5px] text-slate-500 font-medium truncate max-w-[220px] mt-0.5">
+                                    <span className="font-mono text-slate-600">{w.employeeCode || w.code || "—"}</span>
+                                    {" • "}
+                                    {roleLabel}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
 
-                        {/* 4. KYC & BANK VAULT */}
-                        <td className="py-4 px-5 align-middle">
-                          <div className="flex items-center gap-2.5">
-                            <KycProgressRing completed={completedSteps} total={3} />
-                            <div className="min-w-0">
-                              {completedSteps === 3 ? (
-                                <>
-                                  <div className="text-[11.5px] font-bold text-emerald-700 whitespace-nowrap">
-                                    Verified • {w.bankName || "Bank"} ..{bankAcct.slice(-4)}
-                                  </div>
-                                  <div className="text-[10.5px] text-slate-500 whitespace-nowrap">
-                                    ID, Bank &amp; Soft Copy on file
-                                  </div>
-                                </>
-                              ) : completedSteps > 0 ? (
-                                <>
-                                  <div className="text-[11.5px] font-bold text-sky-700 whitespace-nowrap">
-                                    {completedSteps}/3 Docs • {!hasBank ? "Missing Bank" : !hasId ? "Missing ID" : "Missing Soft Copy"}
-                                  </div>
-                                  <div className="text-[10.5px] text-slate-500 whitespace-nowrap">
-                                    {hasId ? "ID on file" : "ID needed"} • {hasSoftCopy ? "File uploaded" : "+ Soft copy"}
-                                  </div>
-                                </>
-                              ) : (
-                                <>
-                                  <div className="text-[11.5px] font-semibold text-slate-600 whitespace-nowrap">
-                                    Pending setup
-                                  </div>
-                                  <div className="text-[10.5px] text-indigo-600 opacity-0 group-hover:opacity-100 transition-opacity font-medium whitespace-nowrap">
-                                    + Upload KYC
-                                  </div>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* 5. COMPENSATION */}
-                        <td className="py-4 px-5 text-right align-middle tabular-nums">
-                          {!isSalaryVisible ? (
-                            <div className="inline-flex flex-col items-end gap-1">
-                              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 font-bold text-xs tracking-widest">
-                                <span>••••••</span>
-                                {isSuperAdmin && (
+                            {/* 2. CONTACT */}
+                            <td className="py-3.5 px-4 align-middle">
+                              {w.phone ? (
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">
+                                    {w.phone}
+                                  </span>
                                   <button
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      setShowSalaries(true);
+                                      navigator.clipboard?.writeText(String(w.phone));
+                                      setCopiedPhoneId(w.id);
+                                      setTimeout(
+                                        () => setCopiedPhoneId((prev) => (prev === w.id ? null : prev)),
+                                        1500
+                                      );
                                     }}
-                                    className="text-slate-500 hover:text-indigo-600 transition cursor-pointer"
-                                    title="Reveal Salaries (Super Admin)"
+                                    className="p-1 rounded-md text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition cursor-pointer"
+                                    title="Copy phone number"
                                   >
-                                    <Eye className="w-3.5 h-3.5" />
+                                    {copiedPhoneId === w.id ? (
+                                      <Check className="w-3 h-3 text-emerald-600" />
+                                    ) : (
+                                      <Copy className="w-3 h-3" />
+                                    )}
                                   </button>
-                                )}
-                              </div>
-                              {isMonthlyCycle ? (
-                                <span className="text-[10.5px] text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded font-medium">
-                                  Monthly
-                                </span>
+                                  <a
+                                    href={`https://wa.me/${waNumber}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="p-1 rounded-md text-emerald-600 hover:bg-emerald-50 transition"
+                                    title="WhatsApp"
+                                  >
+                                    <MessageCircle className="w-3.5 h-3.5" />
+                                  </a>
+                                </div>
                               ) : (
-                                <span className="text-[10.5px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded font-medium">
-                                  15-Day
-                                </span>
+                                <span className="text-[11.5px] font-medium text-slate-400">Not added</span>
                               )}
-                            </div>
-                          ) : hasMonthly ? (
-                            <div className="inline-flex flex-col items-end gap-1">
-                              <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[12.5px] whitespace-nowrap">
-                                {formatINR(Number(w.monthlySalary))} / mo
+                            </td>
+
+                            {/* 3. ATTENDANCE */}
+                            <td className="py-3.5 px-4 align-middle tabular-nums">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap ${
+                                  attRate.percent >= 85
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                    : attRate.percent > 0
+                                    ? "bg-amber-50 text-amber-800 border-amber-200"
+                                    : "bg-slate-100 text-slate-500 border-slate-200"
+                                }`}
+                              >
+                                {attRate.markedDays}/{attRate.totalDays}d • {attRate.percent}%
                               </span>
-                              <span className="text-[10.5px] text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded font-medium">
-                                Monthly
-                              </span>
-                            </div>
-                          ) : hasDaily ? (
-                            <div className="inline-flex flex-col items-end gap-1">
-                              <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[12.5px] whitespace-nowrap">
-                                ₹{Number(w.dailyWage || w.dailyRate).toLocaleString("en-IN")} / day
-                              </span>
-                              <span className="text-[10.5px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded font-medium">
-                                {isMonthlyCycle ? "Monthly" : "15-Day"}
-                              </span>
-                            </div>
+                            </td>
+
+                            {/* 4. SALARY */}
+                            <td className="py-3.5 px-5 text-right align-middle tabular-nums">
+                              {!isSalaryVisible ? (
+                                <div className="inline-flex flex-col items-end gap-1">
+                                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 font-bold text-xs tracking-widest">
+                                    <span>••••••</span>
+                                    {isSuperAdmin && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setShowSalaries(true);
+                                        }}
+                                        className="text-slate-500 hover:text-indigo-600 transition cursor-pointer"
+                                        title="Reveal Salaries (Super Admin)"
+                                      >
+                                        <Eye className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                  </div>
+                                  <span
+                                    className={`text-[10.5px] px-2 py-0.5 rounded font-medium ${
+                                      isMonthlyCycle
+                                        ? "text-indigo-600 bg-indigo-50"
+                                        : "text-slate-600 bg-slate-100"
+                                    }`}
+                                  >
+                                    {isMonthlyCycle ? "Monthly" : "15-Day"}
+                                  </span>
+                                </div>
+                              ) : hasMonthly ? (
+                                <div className="inline-flex flex-col items-end gap-1">
+                                  <span className="font-bold text-[13px] text-slate-900 whitespace-nowrap">
+                                    {formatINR(Number(w.monthlySalary))}/mo
+                                  </span>
+                                  <span className="text-[10.5px] text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded font-medium">
+                                    Monthly
+                                  </span>
+                                </div>
+                              ) : hasDaily ? (
+                                <div className="inline-flex flex-col items-end gap-1">
+                                  <span className="font-bold text-[13px] text-slate-900 whitespace-nowrap">
+                                    ₹{Number(w.dailyWage || w.dailyRate).toLocaleString("en-IN")}/d
+                                  </span>
+                                  <span className="text-[10.5px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded font-medium">
+                                    {isMonthlyCycle ? "Monthly" : "15-Day"}
+                                  </span>
+                                </div>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* RIGHT PANE (4 cols): Live Selected Employee 360° Spotlight Card */}
+            <div className="lg:col-span-4 lg:sticky lg:top-6">
+              {spotlightWorker ? (() => {
+                const sw = spotlightWorker;
+                const { bankAcct, hasId, hasBank, hasSoftCopy, completedSteps } = getWorkerDocSteps(sw);
+                const swName = toTitleCase(sw.name);
+                const swInitials = getTwoLetterInitials(sw.name);
+                const swGrad = getRichGradientAvatar(sw.name, Math.max(0, spotlightIdx));
+                const isContractor = activeSegment === "CONTRACTOR" || sw.category === "CONTRACTOR_TEAM";
+                const swRole = toTitleCase(
+                  isContractor
+                    ? sw.tradeSpecialty || sw.specialty || "Roofing Contractor"
+                    : sw.designation || sw.role || "Staff"
+                );
+                const attRate = sw.attendanceRate || { markedDays: 0, totalDays: 24, percent: 0 };
+                const phoneDigits = String(sw.phone || "").replace(/\D/g, "");
+                const waNumber = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
+
+                return (
+                  <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-[0_10px_30px_-10px_rgba(15,23,42,0.12)]">
+                    {/* Sleek dark-slate gradient header */}
+                    <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 text-white p-5">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          {sw.photoUrl ? (
+                            <img
+                              src={sw.photoUrl}
+                              alt={swName}
+                              className="w-14 h-14 rounded-full object-cover ring-2 ring-white/25 shadow-md shrink-0"
+                            />
                           ) : (
-                            <span className="text-slate-400">—</span>
+                            <div
+                              className={`w-14 h-14 rounded-full ${swGrad} flex items-center justify-center font-extrabold text-base ring-2 ring-white/25 shrink-0`}
+                            >
+                              {swInitials}
+                            </div>
                           )}
-                        </td>
-
-                        {/* 6. ACTIONS */}
-                        <td className="py-4 px-5 text-right align-middle">
-                          <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedWorkerForKyc(w);
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/70 text-[11px] font-semibold transition cursor-pointer"
-                              title="Open Employee 360° Profile & KYC Drawer"
-                            >
-                              <span>Open 360°</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleOpenEdit(w);
-                              }}
-                              className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition cursor-pointer"
-                              title="Edit Profile"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedWorkerForAction(w);
-                                setShowDeleteModal(true);
-                              }}
-                              className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
-                              title="Archive"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="text-base font-bold text-white truncate">{swName}</h3>
+                              <span className="font-mono text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-white/15 text-indigo-100 border border-white/15">
+                                {sw.employeeCode || sw.code || "—"}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-300 font-medium mt-0.5 truncate">{swRole}</p>
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                              {sw.location || sw.address || "Erode HQ"}
+                            </p>
                           </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedWorkerForAction(sw);
+                            setShowDeleteModal(true);
+                          }}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-white/10 transition cursor-pointer shrink-0"
+                          title="Archive Profile"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      {/* Quick Call & WhatsApp strip */}
+                      <div className="mt-4 pt-3.5 border-t border-white/10 flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs text-slate-200 font-semibold">
+                          {sw.phone || "No phone recorded"}
+                        </span>
+                        {sw.phone && (
+                          <div className="flex items-center gap-1.5">
+                            <a
+                              href={`tel:${sw.phone}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold transition"
+                            >
+                              <Phone className="w-3 h-3" />
+                              <span>Call</span>
+                            </a>
+                            <a
+                              href={`https://wa.me/${waNumber}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 text-[11px] font-semibold border border-emerald-400/25 transition"
+                            >
+                              <MessageCircle className="w-3 h-3" />
+                              <span>WhatsApp</span>
+                            </a>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Card Body */}
+                    <div className="p-5 space-y-5">
+                      {/* 3-Item KYC & Bank Status Checklist */}
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+                          <span>KYC &amp; Bank Readiness</span>
+                          <span className={completedSteps === 3 ? "text-emerald-600" : "text-indigo-600"}>
+                            {completedSteps}/3 Verified
+                          </span>
+                        </div>
+                        <div className="space-y-2">
+                          {[
+                            {
+                              label: "Aadhaar Card",
+                              ok: hasId,
+                              detail: sw.aadhaarNumber
+                                ? `•••• ${String(sw.aadhaarNumber).slice(-4)}`
+                                : sw.panNumber
+                                ? `PAN: ${sw.panNumber}`
+                                : "Pending",
+                            },
+                            {
+                              label: "Bank Account",
+                              ok: hasBank,
+                              detail: hasBank ? `${sw.bankName || "Bank"} ••${bankAcct.slice(-4)}` : "Pending",
+                            },
+                            {
+                              label: "Signed Soft Copy",
+                              ok: hasSoftCopy,
+                              detail: hasSoftCopy ? "Uploaded" : "Pending",
+                            },
+                          ].map((item) => (
+                            <div
+                              key={item.label}
+                              className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs"
+                            >
+                              <div className="flex items-center gap-2">
+                                {item.ok ? (
+                                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                                ) : (
+                                  <span className="w-4 h-4 rounded-full border-2 border-slate-300 inline-block shrink-0" />
+                                )}
+                                <span className="font-semibold text-slate-800 dark:text-slate-200">{item.label}</span>
+                              </div>
+                              <span
+                                className={`text-[11px] font-medium ${
+                                  item.ok ? "text-emerald-700 font-semibold" : "text-slate-400"
+                                }`}
+                              >
+                                {item.detail}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Current Month Attendance Summary */}
+                      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
+                        <div className="flex items-center justify-between text-xs mb-2">
+                          <span className="font-bold text-slate-700 dark:text-slate-200">
+                            Current Month Attendance
+                          </span>
+                          <span
+                            className={`font-bold tabular-nums ${
+                              attRate.percent >= 85
+                                ? "text-emerald-700"
+                                : attRate.percent > 0
+                                ? "text-amber-700"
+                                : "text-slate-500"
+                            }`}
+                          >
+                            {attRate.markedDays}/{attRate.totalDays} days • {attRate.percent}%
+                          </span>
+                        </div>
+                        <div className="w-full h-2 rounded-full bg-slate-200/80 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              attRate.percent >= 85
+                                ? "bg-emerald-500"
+                                : attRate.percent > 0
+                                ? "bg-amber-500"
+                                : "bg-slate-300"
+                            }`}
+                            style={{ width: `${attRate.percent}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* 3 Instant Action Buttons */}
+                      <div className="space-y-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedWorkerForKyc(sw)}
+                          className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition cursor-pointer flex items-center justify-center gap-2"
+                        >
+                          <ShieldCheck className="w-4 h-4" />
+                          <span>Manage KYC &amp; Bank</span>
+                        </button>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(sw)}
+                            className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                            <span>Edit Profile</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setOfferExitModal({ mode: "OFFER_LETTER", worker: sw })}
+                            className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>Offer / Exit Letter</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })() : (
+                <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-400">
+                  Select an employee to view their 360° Spotlight Card.
+                </div>
+              )}
+            </div>
           </div>
         ) : (
-          /* RICH SAAS CARDS VIEW */
-          <div className="p-4 sm:p-5">
-            {loading ? (
-              <div className="py-16 text-center text-slate-400">
-                <Loader2 className="w-7 h-7 animate-spin mx-auto text-blue-600 mb-2" />
-                Loading workforce directory cards...
-              </div>
-            ) : displayedWorkers.length === 0 ? (
-              <div className="py-16 text-center text-slate-400">
-                No workforce profiles found matching current filters.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {displayedWorkers.map((w, idx) => {
-                  const isContractor = activeSegment === "CONTRACTOR" || w.category === "CONTRACTOR_TEAM";
-                  const initials = (w.name || "SR")
-                    .split(" ")
-                    .filter(Boolean)
-                    .map((n: string) => n[0])
-                    .slice(0, 2)
-                    .join("")
-                    .toUpperCase();
-
-                  const avatarTone = getEditorialAvatarClass(w.name || "SR", idx);
+          <div className="bg-white/95 dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)]">
+            <div className="p-4 sm:p-5">
+              {loading ? (
+                <div className="py-16 text-center text-slate-400">
+                  <Loader2 className="w-7 h-7 animate-spin mx-auto text-blue-600 mb-2" />
+                  Loading workforce directory cards...
+                </div>
+              ) : displayedWorkers.length === 0 ? (
+                <div className="py-16 text-center text-slate-400">
+                  No workforce profiles found matching current filters.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                  {displayedWorkers.map((w, idx) => {
+                    const isContractor = activeSegment === "CONTRACTOR" || w.category === "CONTRACTOR_TEAM";
+                    const initials = getTwoLetterInitials(w.name);
+                    const avatarTone = getRichGradientAvatar(w.name, idx);
+                    const displayName = toTitleCase(w.name);
 
                   const bankAcct = w.bankAccountNo || w.bankAccountNumber || "";
                   const bankIfsc = w.bankIfsc || w.ifscCode || "";
@@ -1409,12 +1508,12 @@ export default function LabourWorkforceMasterPage() {
                               {w.photoUrl ? (
                                 <img
                                   src={w.photoUrl}
-                                  alt={w.name}
-                                  className="w-10 h-10 rounded-xl object-cover border border-slate-200"
+                                  alt={displayName}
+                                  className="w-10 h-10 rounded-full object-cover ring-2 ring-white shadow-sm"
                                 />
                               ) : (
                                 <div
-                                  className={`w-10 h-10 rounded-xl ${avatarTone} flex items-center justify-center font-bold text-xs shadow-2xs`}
+                                  className={`w-10 h-10 rounded-full ${avatarTone} flex items-center justify-center font-bold text-xs tracking-wide`}
                                 >
                                   {initials}
                                 </div>
@@ -1432,16 +1531,18 @@ export default function LabourWorkforceMasterPage() {
                                 onClick={() => setSelectedWorkerForKyc(w)}
                                 className="font-semibold text-slate-900 dark:text-slate-100 hover:text-indigo-600 transition text-left cursor-pointer text-[14.5px] truncate block max-w-[175px]"
                               >
-                                {w.name}
+                                {displayName}
                               </button>
                               <div className="flex items-center gap-1.5 mt-0.5">
                                 <span className="font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10.5px]">
                                   {w.employeeCode || w.code || "—"}
                                 </span>
                                 <span className="text-[11px] text-slate-500 truncate max-w-[120px]">
-                                  {isContractor
-                                    ? w.tradeSpecialty || w.specialty || "Contractor"
-                                    : w.designation || w.role || "Staff"}
+                                  {toTitleCase(
+                                    isContractor
+                                      ? w.tradeSpecialty || w.specialty || "Contractor"
+                                      : w.designation || w.role || "Staff"
+                                  )}
                                 </span>
                               </div>
                             </div>
@@ -1550,9 +1651,8 @@ export default function LabourWorkforceMasterPage() {
                 })}
               </div>
             )}
+            </div>
           </div>
-        )}
-      </div>
         );
       })()}
 
