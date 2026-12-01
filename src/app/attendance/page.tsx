@@ -715,10 +715,10 @@ export default function AttendancePage() {
     return daysInMonth.filter((d) => d.isUnpaidShutdown && !d.isSunday).length;
   }, [daysInMonth]);
 
-  // Exact Office Working Days Denominator: never subtract Paid Holidays (PL)
+  // Exact Office Working Days Denominator: totalDays - Sundays (UP & PL stay in denominator; UP gives 0.0 payable)
   const totalWorkingDaysInMonth = useMemo(() => {
-    return Math.max(0, daysInMonth.length - totalSundaysInMonth - totalUnpaidShutdownInMonth);
-  }, [daysInMonth, totalSundaysInMonth, totalUnpaidShutdownInMonth]);
+    return Math.max(0, daysInMonth.length - totalSundaysInMonth);
+  }, [daysInMonth, totalSundaysInMonth]);
 
   const handlePrevMonth = () => {
     let m = parseInt(selectedMonthNum, 10) - 1;
@@ -2519,6 +2519,16 @@ export default function AttendancePage() {
                                 }`}
                               >
                                 A
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleMarkStatus(emp.id, "UP", siteVal)}
+                                className={`px-2 py-0.5 rounded-lg text-xs font-black transition cursor-pointer ${
+                                  currentStatus === "UP" ? "bg-slate-800 text-white scale-105" : "text-slate-600 hover:text-slate-900"
+                                }`}
+                                title="Unpaid Leave / Company Shutdown (0.0 payable)"
+                              >
+                                UP
                               </button>
                               <button
                                 type="button"

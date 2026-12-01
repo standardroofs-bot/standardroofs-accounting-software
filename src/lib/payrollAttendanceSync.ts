@@ -218,11 +218,12 @@ export async function computeMonthWorkingDaysInfo(
     }
     if (unpaidShutdownDateSet.has(iso)) {
       unpaidShutdownCount++;
-      continue;
     }
     if (paidHolidayDateSet.has(iso)) {
       paidHolidaysCount++;
     }
+    // Company-given UP (Unpaid Leave/Shutdown) remains part of scheduled office working days (e.g. 25 days in Nov 2026)
+    // and contributes 0.0 payable days so LOP is accurately deducted.
     scheduledDateStrings.push(iso);
     if (iso > todayISO) {
       remainingDateStrings.push(iso);
@@ -475,9 +476,9 @@ export async function syncLinkedCashBookForPaidRun(payrollRunId: string) {
 
 export async function syncOpenDraftPayrollRunsForMonth(month: string, targetCompanyId?: string) {
   try {
-    // Protect historical / closed months (e.g. Oct 2026) from being overwritten by sparse attendance records
-    const currentMonthIST = getTodayISTDateString().slice(0, 7);
-    if (month < currentMonthIST) return;
+    // Protect historical / closed months (Oct 2026 and earlier) from being overwritten,
+    // while keeping Nov 2026+ open DRAFT runs live-synced even after month-end.
+    if (month < "2026-11") return;
 
     const draftRuns = await prisma.payrollRun.findMany({
       where: {
