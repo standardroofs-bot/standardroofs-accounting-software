@@ -43,6 +43,8 @@ import {
   Send,
   CheckCircle2 as CheckCircleIcon,
   XCircle,
+  Eye,
+  EyeOff,
   Edit3,
   Trash2,
   KeyRound,
@@ -309,6 +311,24 @@ export default function AttendancePage() {
   const [attendanceDrafts, setAttendanceDrafts] = useState<Record<string, Partial<AttendanceRecordItem>>>({});
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [activeCompany, setActiveCompany] = useState<{ id: string; code: string; name: string } | null>(null);
+  const [canRevealWages, setCanRevealWages] = useState(false);
+  const [showWages, setShowWages] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success) {
+          const role = String(d.user?.role || "").toUpperCase();
+          if (role === "SUPER_ADMIN" || role === "MANAGING_DIRECTOR") {
+            setCanRevealWages(true);
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const isWageVisible = canRevealWages && showWages;
 
   // Contractor Form state
   const [contractorForm, setContractorForm] = useState({
@@ -1652,6 +1672,21 @@ export default function AttendancePage() {
               />
             </div>
 
+            {canRevealWages && (
+              <button
+                type="button"
+                onClick={() => setShowWages((v) => !v)}
+                className={`flex items-center gap-1 px-3 h-[34px] font-bold rounded-xl border transition cursor-pointer ${
+                  showWages
+                    ? "bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100"
+                    : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                }`}
+                title="Only Super Admin & MD can reveal wages"
+              >
+                {showWages ? <EyeOff size={13} /> : <Eye size={13} />}
+                <span>{showWages ? "Hide Wages" : "Show Wages"}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleExportMusterExcel}
@@ -1979,7 +2014,7 @@ export default function AttendancePage() {
                         </span>
                         {emp.dailyWage ? (
                           <span className="text-[10.5px] text-slate-400 block tabular-nums">
-                            ₹{emp.dailyWage}/day
+                            {isWageVisible ? `₹${emp.dailyWage}/day` : "₹••••/day"}
                           </span>
                         ) : null}
                       </td>
@@ -3104,7 +3139,7 @@ export default function AttendancePage() {
                         )}
                         {!isOffice && (
                           <div className="text-[9px] font-semibold text-slate-500 dark:text-slate-400 leading-tight whitespace-nowrap">
-                            × {formatINR(Number((emp as any).dailyWage || (emp as any).baseWage || 0))}
+                            × {isWageVisible ? formatINR(Number((emp as any).dailyWage || (emp as any).baseWage || 0)) : "₹••••"}
                           </div>
                         )}
                       </td>

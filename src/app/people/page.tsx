@@ -289,7 +289,8 @@ export default function LabourWorkforceMasterPage() {
       .then((r) => r.json())
       .then((d) => {
         if (d.success) {
-          if (String(d.user?.role || "").toUpperCase() === "SUPER_ADMIN") setIsSuperAdmin(true);
+          const role = String(d.user?.role || "").toUpperCase();
+          if (role === "SUPER_ADMIN" || role === "MANAGING_DIRECTOR") setIsSuperAdmin(true);
           if (d.user?.activeCompanyId) {
             setActiveOrgId(d.user.activeCompanyId);
             if (d.user.activeCompanyId === "invi-creation") {
@@ -1873,7 +1874,7 @@ export default function LabourWorkforceMasterPage() {
         <OfferLetterAndExitModal
           mode={offerExitModal.mode}
           worker={offerExitModal.worker}
-          salaryVisible={isSuperAdmin || showSalaries}
+          salaryVisible={isSuperAdmin && showSalaries}
           onClose={() => setOfferExitModal(null)}
           onSuccess={() => fetchWorkers()}
         />
