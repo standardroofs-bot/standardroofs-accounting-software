@@ -12,7 +12,8 @@ export async function generateMetadata({
   const proto = hdrs.get("x-forwarded-proto") || "https";
   const host = hdrs.get("x-forwarded-host") || hdrs.get("host") || "localhost:3000";
   const origin = `${proto}://${host}`;
-  const logoUrl = `${origin}/logo.png`;
+  const logoUrl = `${origin}/og-logo.png`;
+  const pageUrl = `${origin}/sign/${token}`;
 
   let docTitle = "Electronic Signature Request";
   let signerName = "";
@@ -44,11 +45,14 @@ export async function generateMetadata({
     openGraph: {
       title,
       description,
+      url: pageUrl,
       type: "website",
       siteName: "Standard Roofs",
       images: [
         {
           url: logoUrl,
+          secureUrl: logoUrl,
+          type: "image/png",
           width: 512,
           height: 512,
           alt: "Standard Roofs Logo",

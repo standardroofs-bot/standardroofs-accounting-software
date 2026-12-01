@@ -11,6 +11,7 @@ const PUBLIC_PATHS = [
   "/api/auth/logout",
   "/api/health",
   "/logo.png",
+  "/og-logo.png",
   "/manifest.webmanifest",
   "/sw.js",
   "/favicon.ico",

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -40,6 +40,7 @@ interface SignerDraft {
   name: string;
   email: string;
   phone: string;
+  templateId?: string;
 }
 
 interface BulkResultItem {
@@ -105,14 +106,28 @@ export default function NewRequestClient({
     if (!tpl) return;
     setCategory(tpl.category);
     setTitle(tpl.name);
-    setSigners(
-      tpl.roles.map((r) => ({
-        role: r.name,
-        name: "",
-        email: "",
-        phone: "",
-      }))
-    );
+    if (tpl.roles.length > 1) {
+      setSigners(
+        tpl.roles.map((r) => ({
+          role: r.name,
+          name: "",
+          email: "",
+          phone: "",
+          templateId: "",
+        }))
+      );
+    } else {
+      const baseRole = tpl.roles[0]?.name || "Client";
+      setSigners(
+        Array.from({ length: 5 }, () => ({
+          role: baseRole,
+          name: "",
+          email: "",
+          phone: "",
+          templateId: "",
+        }))
+      );
+    }
   }, [selectedTemplateId, templates]);
 
   function toggleChannel(ch: string) {
@@ -147,11 +162,24 @@ export default function NewRequestClient({
       return;
     }
 
+    const selectedTpl = templates.find((t) => t.id === selectedTemplateId);
+    const isMultiRoleContract = (selectedTpl?.roles.length || 0) > 1;
+    const filledSigners = signers.filter(
+      (s) => s.name.trim() || s.phone.trim() || s.email.trim()
+    );
+
     if (mode === "SINGLE") {
-      for (const s of signers) {
+      if (filledSigners.length === 0) {
+        setError("Enter Name and at least WhatsApp/Phone or Email for Recipient #1.");
+        return;
+      }
+      for (let i = 0; i < filledSigners.length; i++) {
+        const s = filledSigners[i];
         if (!s.name.trim() || (!s.email.trim() && !s.phone.trim())) {
           setError(
-            `Enter Name and at least WhatsApp/Phone or Email for ${s.role}.`
+            `Enter Name and at least WhatsApp/Phone or Email for ${
+              isMultiRoleContract ? s.role : `Recipient #${i + 1}`
+            }.`
           );
           return;
         }
@@ -168,29 +196,83 @@ export default function NewRequestClient({
 
     setSubmitting(true);
     try {
+      const basePayload = {
+        projectName,
+        category,
+        signingOrder,
+        message,
+        channels,
+        requirePhotoLocation,
+        isConfidential,
+        accessPasscode: isConfidential ? accessPasscode.trim() : null,
+        expiresInDays: expiryDays,
+        requiredAttachments: requireAttachments
+          ? selectedAttachments.map((id) => {
+              const found = AVAILABLE_ATTACHMENTS.find((a) => a.id === id);
+              return { id, label: found?.label || id, required: true };
+            })
+          : [],
+      };
+
+      // Up to 5 separate recipients (each gets their own link & optional per-person document)
+      if (mode === "SINGLE" && !isMultiRoleContract && filledSigners.length > 1) {
+        const createdItems: BulkResultItem[] = [];
+        for (const s of filledSigners) {
+          const targetTplId = s.templateId || selectedTemplateId;
+          const targetTpl = templates.find((t) => t.id === targetTplId);
+          const reqTitle =
+            s.templateId && targetTpl
+              ? `${targetTpl.name} — ${s.name.trim()}`
+              : `${title} — ${s.name.trim()}`;
+          const res = await fetch("/api/esign/requests", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...basePayload,
+              mode: "SINGLE",
+              templateId: targetTplId,
+              title: reqTitle,
+              category: targetTpl?.category || category,
+              signers: [s],
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            setError(data.error || `Failed to send to ${s.name}.`);
+            return;
+          }
+          const first = data.dispatchResults?.[0];
+          if (first) {
+            createdItems.push({
+              request: data.request,
+              signUrl: first.signUrl,
+              dispatch: first.dispatch,
+            });
+          }
+        }
+        setBulkResults(createdItems);
+        return;
+      }
+
+      const singleTargetTplId =
+        mode === "SINGLE" && filledSigners[0]?.templateId
+          ? filledSigners[0].templateId
+          : selectedTemplateId;
+      const singleTargetTpl = templates.find((t) => t.id === singleTargetTplId);
+
       const res = await fetch("/api/esign/requests", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...basePayload,
           mode,
-          templateId: selectedTemplateId,
-          title,
-          projectName,
-          category,
-          signingOrder,
-          message,
-          channels,
-          requirePhotoLocation,
-          isConfidential,
-          accessPasscode: isConfidential ? accessPasscode.trim() : null,
-          expiryDays,
-          requiredAttachments: requireAttachments
-            ? selectedAttachments.map((id) => {
-                const found = AVAILABLE_ATTACHMENTS.find((a) => a.id === id);
-                return { id, label: found?.label || id, required: true };
-              })
-            : [],
-          signers,
+          templateId: singleTargetTplId,
+          title:
+            mode === "SINGLE" && filledSigners[0]?.templateId && singleTargetTpl
+              ? singleTargetTpl.name
+              : title,
+          category: singleTargetTpl?.category || category,
+          signers: mode === "SINGLE" ? filledSigners : signers,
           bulkRecipients,
         }),
       });
@@ -382,7 +464,7 @@ export default function NewRequestClient({
             }`}
           >
             <User className="w-3.5 h-3.5" />
-            Single / Multi-Party
+            Up to 5 Recipients (Separate)
           </button>
           <button
             type="button"
@@ -394,26 +476,54 @@ export default function NewRequestClient({
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            Bulk Send (Multiple People)
+            Bulk Send (&gt; 5 People)
           </button>
         </div>
 
         {/* Recipients */}
         {mode === "SINGLE" ? (
-          <div className="space-y-3">
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between text-[11px] text-slate-500">
+              <span>
+                Fill 1 to 5 people below (each gets a separate signing link). Need more than 5? Use <strong>Bulk Send</strong>.
+              </span>
+            </div>
             {signers.map((signer, idx) => (
               <div
                 key={`${signer.role}-${idx}`}
-                className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5"
+                className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2"
               >
-                <div className="text-xs font-bold text-indigo-700 uppercase">
-                  {signer.role}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-indigo-700 uppercase">
+                    Recipient #{idx + 1} ({signer.role}){idx === 0 ? " *" : " (Optional)"}
+                  </div>
+                  {templates.length > 1 && (
+                    <select
+                      value={signer.templateId || ""}
+                      onChange={(e) =>
+                        setSigners((prev) =>
+                          prev.map((s, i) =>
+                            i === idx ? { ...s, templateId: e.target.value } : s
+                          )
+                        )
+                      }
+                      aria-label={`Document for Recipient #${idx + 1}`}
+                      className="px-2 py-1 border border-slate-300 rounded-md text-[11px] bg-white text-slate-700 max-w-[230px] truncate"
+                    >
+                      <option value="">Document: Same as above</option>
+                      {templates.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          Doc: {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
-                <div className="grid sm:grid-cols-3 gap-2.5">
+                <div className="grid sm:grid-cols-3 gap-2">
                   <input
                     type="text"
-                    required
-                    placeholder="Full Name *"
+                    required={idx === 0}
+                    placeholder={idx === 0 ? "Full Name *" : "Full Name (optional)"}
                     value={signer.name}
                     onChange={(e) =>
                       setSigners((prev) =>
@@ -422,7 +532,7 @@ export default function NewRequestClient({
                         )
                       )
                     }
-                    className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                    className="px-3 py-1.5 border border-slate-300 rounded-lg text-sm bg-white"
                   />
                   <input
                     type="tel"
@@ -435,7 +545,7 @@ export default function NewRequestClient({
                         )
                       )
                     }
-                    className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                    className="px-3 py-1.5 border border-slate-300 rounded-lg text-sm bg-white"
                   />
                   <input
                     type="email"
@@ -448,7 +558,7 @@ export default function NewRequestClient({
                         )
                       )
                     }
-                    className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                    className="px-3 py-1.5 border border-slate-300 rounded-lg text-sm bg-white"
                   />
                 </div>
               </div>

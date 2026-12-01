@@ -21,7 +21,8 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: "/logo.png",
+        url: "/og-logo.png",
+        type: "image/png",
         width: 512,
         height: 512,
         alt: "Standard Roofs Logo",
