@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -416,10 +416,22 @@ export default function PdfEditorClient() {
       const pdfjsLib = await import("pdfjs-dist");
       pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
 
-      const loadingTask = pdfjsLib.getDocument({
-        data: new Uint8Array(arrayBuffer),
-      });
-      const pdf = await loadingTask.promise;
+      let pdf;
+      try {
+        const loadingTask = pdfjsLib.getDocument({
+          data: new Uint8Array(arrayBuffer),
+        });
+        pdf = await loadingTask.promise;
+      } catch {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+          "pdfjs-dist/build/pdf.worker.min.mjs",
+          import.meta.url
+        ).toString();
+        const retryTask = pdfjsLib.getDocument({
+          data: new Uint8Array(arrayBuffer),
+        });
+        pdf = await retryTask.promise;
+      }
 
       const rendered: RenderedPage[] = [];
       const extractedLines: EditableTextLine[] = [];

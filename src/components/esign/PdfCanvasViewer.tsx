@@ -41,14 +41,36 @@ export default function PdfCanvasViewer({
         setLoading(true);
         setError(null);
 
+        const res = await fetch(pdfUrl, {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          throw new Error(`PDF fetch failed (HTTP ${res.status})`);
+        }
+        const arrayBuf = await res.arrayBuffer();
+        const bytes = new Uint8Array(arrayBuf);
+        const header = new TextDecoder("ascii").decode(bytes.subarray(0, 16));
+        if (!header.includes("%PDF")) {
+          throw new Error("Server did not return a valid %PDF document.");
+        }
+
         const pdfjsLib = await import("pdfjs-dist");
         pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
 
-        const loadingTask = pdfjsLib.getDocument({
-          url: pdfUrl,
-          withCredentials: true,
-        });
-        const pdf = await loadingTask.promise;
+        let pdf;
+        try {
+          const loadingTask = pdfjsLib.getDocument({ data: bytes });
+          pdf = await loadingTask.promise;
+        } catch (workerErr) {
+          // Fallback to bundled module worker URL if static worker fails
+          pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+            "pdfjs-dist/build/pdf.worker.min.mjs",
+            import.meta.url
+          ).toString();
+          const retryTask = pdfjsLib.getDocument({ data: new Uint8Array(arrayBuf) });
+          pdf = await retryTask.promise;
+        }
         if (cancelled) return;
 
         const rendered: RenderedPage[] = [];

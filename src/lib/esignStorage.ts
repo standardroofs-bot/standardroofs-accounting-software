@@ -2,7 +2,13 @@ import { createHash, randomBytes } from "crypto";
 import fs from "fs/promises";
 import path from "path";
 
-const ROOT_STORAGE = path.resolve(process.cwd(), "storage", "esign");
+const rawCwd = process.cwd();
+const projectRoot =
+  rawCwd.endsWith(`${path.sep}.next${path.sep}standalone`) ||
+  rawCwd.endsWith(".next/standalone")
+    ? path.resolve(rawCwd, "..", "..")
+    : rawCwd;
+const ROOT_STORAGE = path.resolve(projectRoot, "storage", "esign");
 const UPLOADS_DIR = path.join(ROOT_STORAGE, "uploads");
 const SIGNED_DIR = path.join(ROOT_STORAGE, "signed");
 
@@ -53,7 +59,18 @@ export async function savePdfBuffer(
 
 export async function readPdfBuffer(relativePath: string): Promise<Buffer> {
   const fullPath = resolveSafePath(relativePath);
-  return await fs.readFile(fullPath);
+  try {
+    return await fs.readFile(fullPath);
+  } catch (err) {
+    // Fallback if standalone server.js was started with cwd inside .next/standalone
+    const normalized = path.normalize(relativePath).replace(/^(\.\.(\/|\\|$))+/, "");
+    const parentStorage = path.resolve(process.cwd(), "..", "..", "storage", "esign");
+    const altPath = path.resolve(parentStorage, normalized);
+    if (altPath.startsWith(parentStorage)) {
+      return await fs.readFile(altPath);
+    }
+    throw err;
+  }
 }
 
 export async function deletePdfBuffer(relativePath: string | null | undefined): Promise<void> {

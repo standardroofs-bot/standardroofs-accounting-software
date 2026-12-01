@@ -657,10 +657,11 @@ export function Sidebar() {
               {(isCollapsed || isOpen) && (
                 <div className="space-y-0.5 relative">
                   {visibleItems.map((item) => {
+                    const itemPath = item.href.split("?")[0];
                     const isActive =
-                      item.href === "/"
-                        ? pathname === "/"
-                        : pathname.startsWith(item.href);
+                      itemPath === "/" || itemPath === "/e-sign"
+                        ? pathname === itemPath
+                        : pathname === itemPath || pathname.startsWith(itemPath + "/");
                     const Icon = item.icon;
                     return (
                       <Link

@@ -20,12 +20,16 @@ export async function GET(
     return NextResponse.json({ error: "Template not found" }, { status: 404 });
   }
 
-  const buffer = await readPdfBuffer(template.pdfPath);
-  return new NextResponse(new Uint8Array(buffer), {
-    headers: {
-      "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="${template.name.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf"`,
-      "Cache-Control": "no-store",
-    },
-  });
+  try {
+    const buffer = await readPdfBuffer(template.pdfPath);
+    return new NextResponse(new Uint8Array(buffer), {
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `inline; filename="${template.name.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  } catch {
+    return NextResponse.json({ error: "Template PDF file not found on storage" }, { status: 404 });
+  }
 }
