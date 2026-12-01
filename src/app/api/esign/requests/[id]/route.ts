@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
-import { getPublicAppUrl } from "@/lib/esignUrl";
+import { resolvePublicAppUrl } from "@/lib/esignUrl";
 import { dispatchInvite } from "@/lib/esignDispatch";
 
 export async function GET(
@@ -73,7 +73,7 @@ export async function PATCH(
         (s.status === "PENDING" || s.status === "VIEWED") &&
         (!signerId || s.id === signerId)
     );
-    const baseUrl = getPublicAppUrl(req);
+    const baseUrl = await resolvePublicAppUrl(req, tenant.companyId);
 
     const results = [];
     for (const s of pendingSigners) {

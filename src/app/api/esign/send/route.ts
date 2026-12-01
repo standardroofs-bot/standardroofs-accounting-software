@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import QRCode from "qrcode";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
-import { getPublicAppUrl } from "@/lib/esignUrl";
+import { resolvePublicAppUrl } from "@/lib/esignUrl";
 import { dispatchInvite } from "@/lib/esignDispatch";
 
 function getClientIp(req: Request): string {
@@ -44,7 +44,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Signer not found." }, { status: 404 });
     }
 
-    const baseUrl = getPublicAppUrl(req);
+    const baseUrl = await resolvePublicAppUrl(req, tenant.companyId);
     const signUrl = `${baseUrl}/sign/${signer.token}`;
 
     const dispatch = await dispatchInvite({

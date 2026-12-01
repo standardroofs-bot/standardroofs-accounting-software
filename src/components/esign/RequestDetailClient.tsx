@@ -70,6 +70,10 @@ export default function RequestDetailClient({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [voiding, setVoiding] = useState(false);
   const [isLiveSyncing, setIsLiveSyncing] = useState(false);
+  const [activeBaseUrl, setActiveBaseUrl] = useState(publicBaseUrl);
+  const [showUrlEditor, setShowUrlEditor] = useState(false);
+  const [customUrlInput, setCustomUrlInput] = useState(publicBaseUrl);
+  const [savingUrl, setSavingUrl] = useState(false);
   const [sendingKey, setSendingKey] = useState<string | null>(null);
   const [deliveryNotice, setDeliveryNotice] = useState<{
     type: "success" | "info" | "error";
@@ -154,16 +158,46 @@ export default function RequestDetailClient({
     };
   }, [request.id, request.status, router]);
 
+  const isLocalhostBase =
+    !activeBaseUrl ||
+    activeBaseUrl.includes("localhost") ||
+    activeBaseUrl.includes("127.0.0.1");
+
+  async function savePublicBaseUrl(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingUrl(true);
+    try {
+      const res = await fetch("/api/esign/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ esignPublicUrl: customUrlInput.trim() }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setActiveBaseUrl(data.resolvedUrl || customUrlInput.trim());
+        setShowUrlEditor(false);
+        setDeliveryNotice({
+          type: "success",
+          text: `Public E-Sign base URL updated to ${data.resolvedUrl}. All WhatsApp, SMS & Email links now use it!`,
+        });
+        router.refresh();
+      } else {
+        setDeliveryNotice({ type: "error", text: data.error || "Failed to save Public URL." });
+      }
+    } finally {
+      setSavingUrl(false);
+    }
+  }
+
   function getSignUrl(token: string) {
-    // If a public domain or tunnel is configured, ALWAYS prefer it for WhatsApp/SMS sharing
-    if (publicBaseUrl && !publicBaseUrl.includes("localhost")) {
-      return `${publicBaseUrl.replace(/\/+$/, "")}/sign/${token}`;
+    if (activeBaseUrl && !activeBaseUrl.includes("localhost") && !activeBaseUrl.includes("127.0.0.1")) {
+      return `${activeBaseUrl.replace(/\/+$/, "")}/sign/${token}`;
     }
     if (typeof window !== "undefined") {
       return `${window.location.origin}/sign/${token}`;
     }
-    if (publicBaseUrl) {
-      return `${publicBaseUrl.replace(/\/+$/, "")}/sign/${token}`;
+    if (activeBaseUrl) {
+      return `${activeBaseUrl.replace(/\/+$/, "")}/sign/${token}`;
     }
     return `/sign/${token}`;
   }
@@ -401,10 +435,56 @@ export default function RequestDetailClient({
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
         <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <span className="font-semibold text-slate-900">Signers &amp; Sharing Links</span>
-          <span className="text-[11px] text-slate-500">
-            External signers open <code className="bg-slate-100 px-1.5 py-0.5 rounded">/sign/...</code> directly without ERP login
-          </span>
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            <span className="text-slate-500">
+              Active Base:{" "}
+              <code className={`px-1.5 py-0.5 rounded ${isLocalhostBase ? "bg-amber-50 text-amber-800 border border-amber-200" : "bg-emerald-50 text-emerald-700 border border-emerald-200"}`}>
+                {activeBaseUrl || "http://localhost:3000"}
+              </code>
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowUrlEditor((v) => !v)}
+              className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
+            >
+              {showUrlEditor ? "Close URL Settings" : "Configure Public URL"}
+            </button>
+          </div>
         </div>
+
+        {showUrlEditor && (
+          <form onSubmit={savePublicBaseUrl} className="mx-4 mt-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center gap-2 text-xs">
+            <input
+              type="url"
+              value={customUrlInput}
+              onChange={(e) => setCustomUrlInput(e.target.value)}
+              placeholder="https://erp.standardroofs.in or https://xxxx.trycloudflare.com"
+              className="flex-1 min-w-[240px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-900"
+            />
+            <button
+              type="submit"
+              disabled={savingUrl}
+              className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer"
+            >
+              {savingUrl ? "Saving..." : "Save Public HTTPS URL"}
+            </button>
+          </form>
+        )}
+
+        {isLocalhostBase && (
+          <div className="mx-4 mt-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start justify-between gap-3">
+            <div>
+              <strong>Localhost Detected ({activeBaseUrl || "localhost:3000"}):</strong> WhatsApp &amp; SMS on external phones will NOT make <code>localhost</code> clickable or openable until <code>NEXT_PUBLIC_APP_URL</code> or a Public HTTPS Tunnel URL is configured (e.g., <code>https://erp.standardroofs.in</code> or a Cloudflare Tunnel).
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowUrlEditor(true)}
+              className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer"
+            >
+              Set Public URL
+            </button>
+          </div>
+        )}
 
         {deliveryNotice && (
           <div
@@ -627,6 +707,24 @@ export default function RequestDetailClient({
                   </span>
                 </div>
               )}
+
+              {(smsFallbackModal.signUrl.includes("localhost") || smsFallbackModal.signUrl.includes("127.0.0.1")) && (
+                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px]">
+                  <strong>Localhost Detected:</strong> WhatsApp &amp; SMS on external phones will NOT make <code>localhost</code> clickable or openable until a public <code>https://</code> URL is set.
+                </div>
+              )}
+
+              <div>
+                <div className="font-semibold text-slate-700 mb-1">Direct Signing Link</div>
+                <a
+                  href={smsFallbackModal.signUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block p-2.5 rounded-xl bg-blue-50/70 border border-blue-200 text-blue-700 hover:underline font-medium break-all"
+                >
+                  {smsFallbackModal.signUrl}
+                </a>
+              </div>
 
               <div>
                 <div className="font-semibold text-slate-700 mb-1">SMS Message Ready to Send</div>

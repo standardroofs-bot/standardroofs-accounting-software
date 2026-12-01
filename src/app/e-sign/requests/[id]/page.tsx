@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
-import { getPublicAppUrlFromHeaders } from "@/lib/esignUrl";
+import { resolvePublicAppUrlFromHeaders } from "@/lib/esignUrl";
 import RequestDetailClient from "@/components/esign/RequestDetailClient";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +31,7 @@ export default async function ESignRequestDetailPage({
   }
 
   const h = await headers();
-  const publicBaseUrl = getPublicAppUrlFromHeaders(h);
+  const publicBaseUrl = await resolvePublicAppUrlFromHeaders(h, tenant.companyId);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">

@@ -1,4 +1,7 @@
+import fs from "fs";
+import path from "path";
 import type { ReadonlyHeaders } from "next/dist/server/web/spec-extension/adapters/headers";
+import { prisma } from "@/lib/prisma";
 
 function cleanUrl(raw: string): string {
   return raw.trim().replace(/\/+$/, "");
@@ -15,18 +18,49 @@ function isLocalHost(host: string): boolean {
   );
 }
 
+export function readActiveTunnelUrl(): string | null {
+  try {
+    const rawCwd = process.cwd();
+    const candidates = [
+      path.resolve(rawCwd, "public", "active-tunnel.json"),
+      path.resolve(rawCwd, "..", "..", "public", "active-tunnel.json"),
+    ];
+    for (const filePath of candidates) {
+      if (!fs.existsSync(filePath)) continue;
+      const raw = fs.readFileSync(filePath, "utf8");
+      const parsed = JSON.parse(raw);
+      if (
+        parsed?.status === "HEALTHY" &&
+        typeof parsed?.url === "string" &&
+        parsed.url.startsWith("https://")
+      ) {
+        return cleanUrl(parsed.url);
+      }
+    }
+  } catch {
+    // ignore tunnel read errors
+  }
+  return null;
+}
+
 /**
- * Resolve public signing base URL in strict priority order:
- * 1. NEXT_PUBLIC_APP_URL or APP_URL env var
- * 2. Incoming x-forwarded-proto + x-forwarded-host (or host) if NOT localhost/127.0.0.1
- * 3. http://localhost:3000 fallback
+ * Synchronous header + env + active-tunnel resolver.
  */
 export function getPublicAppUrlFromHeaders(
-  headersList: Pick<Headers | ReadonlyHeaders, "get"> | null | undefined
+  headersList: Pick<Headers | ReadonlyHeaders, "get"> | null | undefined,
+  dbPublicUrl?: string | null
 ): string {
-  const envUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "";
+  const envUrl =
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.APP_URL ||
+    process.env.NEXT_PUBLIC_BASE_URL ||
+    "";
   if (envUrl.trim()) {
     return cleanUrl(envUrl);
+  }
+
+  if (dbPublicUrl && dbPublicUrl.trim() && !isLocalHost(dbPublicUrl.replace(/^https?:\/\//, ""))) {
+    return cleanUrl(dbPublicUrl);
   }
 
   if (headersList) {
@@ -39,9 +73,59 @@ export function getPublicAppUrlFromHeaders(
     }
   }
 
+  const tunnelUrl = readActiveTunnelUrl();
+  if (tunnelUrl) {
+    return tunnelUrl;
+  }
+
+  if (process.env.VERCEL_URL) {
+    return cleanUrl(`https://${process.env.VERCEL_URL}`);
+  }
+
   return "http://localhost:3000";
 }
 
-export function getPublicAppUrl(req?: Request | null): string {
-  return getPublicAppUrlFromHeaders(req?.headers);
+export function getPublicAppUrl(req?: Request | null, dbPublicUrl?: string | null): string {
+  return getPublicAppUrlFromHeaders(req?.headers, dbPublicUrl);
+}
+
+/**
+ * Async resolver that also queries Company.esignPublicUrl from PostgreSQL.
+ */
+export async function resolvePublicAppUrl(
+  req?: Request | null,
+  companyId?: string | null
+): Promise<string> {
+  let dbUrl: string | null = null;
+  if (companyId) {
+    try {
+      const co = await prisma.company.findUnique({
+        where: { id: companyId },
+        select: { esignPublicUrl: true },
+      });
+      dbUrl = co?.esignPublicUrl || null;
+    } catch {
+      // ignore if column unavailable
+    }
+  }
+  return getPublicAppUrlFromHeaders(req?.headers, dbUrl);
+}
+
+export async function resolvePublicAppUrlFromHeaders(
+  headersList: Pick<Headers | ReadonlyHeaders, "get"> | null | undefined,
+  companyId?: string | null
+): Promise<string> {
+  let dbUrl: string | null = null;
+  if (companyId) {
+    try {
+      const co = await prisma.company.findUnique({
+        where: { id: companyId },
+        select: { esignPublicUrl: true },
+      });
+      dbUrl = co?.esignPublicUrl || null;
+    } catch {
+      // ignore
+    }
+  }
+  return getPublicAppUrlFromHeaders(headersList, dbUrl);
 }

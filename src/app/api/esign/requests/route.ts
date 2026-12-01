@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
-import { getPublicAppUrl } from "@/lib/esignUrl";
+import { resolvePublicAppUrl } from "@/lib/esignUrl";
 import { dispatchInvite } from "@/lib/esignDispatch";
 import {
   generateSecureToken,
@@ -232,7 +232,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const baseUrl = getPublicAppUrl(req);
+    const baseUrl = await resolvePublicAppUrl(req, tenant.companyId);
 
     if (mode === "BULK") {
       const bulkRows = Array.isArray(body.bulkRecipients)

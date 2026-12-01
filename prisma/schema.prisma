@@ -147,8 +147,9 @@ model Company {
   address   String?
   phone     String?
   email     String?
-  website   String?
-  logoUrl   String?
+  website        String?
+  esignPublicUrl String?
+  logoUrl        String?
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
