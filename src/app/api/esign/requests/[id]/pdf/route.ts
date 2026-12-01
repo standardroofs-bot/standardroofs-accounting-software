@@ -20,12 +20,32 @@ export async function GET(
 
   const request = await prisma.eSignRequest.findFirst({
     where: { id, companyId: tenant.companyId },
+    include: {
+      signers: {
+        orderBy: { orderIndex: "asc" },
+        select: { name: true },
+      },
+    },
   });
   if (!request) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const safeName = request.title.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const safeDocName = request.title
+    .replace(/[^a-zA-Z0-9_-]/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_|_$/g, "");
+  const signerNames = request.signers
+    .map((s) => s.name.trim())
+    .filter(Boolean)
+    .join("_")
+    .replace(/[^a-zA-Z0-9_-]/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_|_$/g, "");
+  const safeName =
+    signerNames && !safeDocName.toLowerCase().includes(signerNames.toLowerCase())
+      ? `${safeDocName}-${signerNames}`
+      : safeDocName;
 
   if (variant === "certificate" && request.signedPdfPath) {
     try {

@@ -29,7 +29,19 @@ export async function GET(
     );
   }
 
-  const safeName = signer.request.title.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const safeDocName = signer.request.title
+    .replace(/[^a-zA-Z0-9_-]/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_|_$/g, "");
+  const signerName = signer.name
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_|_$/g, "");
+  const safeName =
+    signerName && !safeDocName.toLowerCase().includes(signerName.toLowerCase())
+      ? `${safeDocName}-${signerName}`
+      : safeDocName;
 
   if (variant === "certificate" && signer.request.signedPdfPath) {
     try {
