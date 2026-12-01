@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
 import {
   Plus,
   Moon,
@@ -37,6 +38,7 @@ interface HeaderProps {
 }
 
 export function Header({ onQuickCreate }: HeaderProps) {
+  const router = useRouter();
   const { toggleMobileSidebar } = useSidebar();
   const [isDark, setIsDark] = useState(false);
   const [showQuickMenu, setShowQuickMenu] = useState(false);
@@ -45,6 +47,104 @@ export function Header({ onQuickCreate }: HeaderProps) {
   const [switchingOrg, setSwitchingOrg] = useState(false);
   const [selectedFY, setSelectedFY] = useState("2026-27");
   const [currentUser, setCurrentUser] = useState<any>(null);
+
+  // Global Search state (⌘K / Ctrl+K)
+  const [globalQuery, setGlobalQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [dbResults, setDbResults] = useState<
+    Array<{ id: string; type: string; title: string; subtitle: string; href: string }>
+  >([]);
+  const [activeResultIdx, setActiveResultIdx] = useState(0);
+  const searchContainerRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const MODULE_SHORTCUTS = [
+    { id: "mod-gst", type: "Module", title: "GST & Tax Reports (GSTR-1 / 3B)", subtitle: "GST filings, tax summary & financial statements", href: "/reports", keywords: "gst tax gstr1 gstr3b report" },
+    { id: "mod-people", type: "Module", title: "Standard People (HR & KYC)", subtitle: "Staff, site labour, contractors & KYC", href: "/people", keywords: "people staff labour employee hr kyc" },
+    { id: "mod-att", type: "Module", title: "Standard Attendance", subtitle: "Live muster, permissions, OT & holidays", href: "/attendance", keywords: "attendance muster present absent leave" },
+    { id: "mod-pay", type: "Module", title: "Standard Payroll", subtitle: "Monthly salary runs & payslips", href: "/payroll", keywords: "payroll salary wages payslip" },
+    { id: "mod-adv", type: "Module", title: "Staff & Crew Advances", subtitle: "Employee advances & payroll recovery", href: "/advances", keywords: "advance loan recovery" },
+    { id: "mod-esign", type: "Module", title: "E-Sign Documents Hub", subtitle: "Send agreements via WhatsApp, SMS & Email", href: "/e-sign", keywords: "esign sign pdf whatsapp agreement" },
+    { id: "mod-inv", type: "Module", title: "Tax Invoices", subtitle: "GST invoices, proforma & payments", href: "/invoices", keywords: "invoice gst tax bill sales" },
+    { id: "mod-est", type: "Module", title: "Estimates & Quotations", subtitle: "Roofing quotes & estimates", href: "/estimates", keywords: "estimate quote proposal" },
+    { id: "mod-cus", type: "Module", title: "Customers", subtitle: "Clients, GSTIN & receivables", href: "/customers", keywords: "customer client gstin" },
+    { id: "mod-ven", type: "Module", title: "Vendors & Suppliers", subtitle: "Suppliers, GSTIN & payables", href: "/vendors", keywords: "vendor supplier gstin" },
+    { id: "mod-acc", type: "Module", title: "Chart of Accounts", subtitle: "Ledgers, GST input/output & balances", href: "/accounts", keywords: "account ledger gst chart" },
+    { id: "mod-bank", type: "Module", title: "Banking & Reconciliation", subtitle: "Bank accounts, contra & statements", href: "/banking", keywords: "bank icici statement utr" },
+    { id: "mod-cash", type: "Module", title: "Cashbook", subtitle: "Daily cash inflows & outflows", href: "/cashbook", keywords: "cashbook cash petty" },
+    { id: "mod-prj", type: "Module", title: "Standard Sites & Projects", subtitle: "Roofing project sites & costing", href: "/projects", keywords: "project site roofing" },
+    { id: "mod-mat", type: "Module", title: "Materials & Inventory", subtitle: "Tiles, steel, sheets & stock", href: "/inventory", keywords: "material inventory stock tiles steel" },
+    { id: "mod-exp", type: "Module", title: "Site Expenses", subtitle: "Expense vouchers & site claims", href: "/expenses", keywords: "expense voucher" },
+    { id: "mod-set", type: "Module", title: "Company Settings", subtitle: "GST, FY lock, E-Sign public URL & backup", href: "/settings", keywords: "settings gst config url" },
+  ];
+
+  const trimmedQuery = globalQuery.trim().toLowerCase();
+  const matchedModules = trimmedQuery
+    ? MODULE_SHORTCUTS.filter(
+        (m) =>
+          m.title.toLowerCase().includes(trimmedQuery) ||
+          m.subtitle.toLowerCase().includes(trimmedQuery) ||
+          m.keywords.includes(trimmedQuery)
+      ).slice(0, 4)
+    : [];
+  const combinedResults = [...matchedModules, ...dbResults];
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        setSearchOpen(true);
+      } else if (e.key === "Escape") {
+        setSearchOpen(false);
+      }
+    };
+    const onClickOutside = (e: MouseEvent) => {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
+        setSearchOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onClickOutside);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onClickOutside);
+    };
+  }, []);
+
+  useEffect(() => {
+    const q = globalQuery.trim();
+    if (!q) {
+      setDbResults([]);
+      setSearchLoading(false);
+      return;
+    }
+    setSearchLoading(true);
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, {
+          signal: controller.signal,
+        });
+        const data = await res.json();
+        if (data.success) {
+          setDbResults(data.results || []);
+          setActiveResultIdx(0);
+        }
+      } catch (err: any) {
+        if (err?.name !== "AbortError") {
+          console.error("Global search error:", err);
+        }
+      } finally {
+        setSearchLoading(false);
+      }
+    }, 180);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [globalQuery]);
 
   useEffect(() => {
     fetch("/api/auth/me", { cache: "no-store" })
@@ -290,16 +390,77 @@ export function Header({ onQuickCreate }: HeaderProps) {
         </div>
 
         {/* Global Search (Tablet and Desktop) */}
-        <div className="hidden md:flex items-center relative ml-2">
-          <Search size={15} className="absolute left-3 text-slate-500" />
+        <div ref={searchContainerRef} className="hidden md:flex items-center relative ml-2">
+          <Search size={15} className="absolute left-3 text-slate-500 pointer-events-none" />
           <input
+            ref={searchInputRef}
             type="text"
-            placeholder="Search accounts, invoices, materials..."
+            value={globalQuery}
+            onFocus={() => setSearchOpen(true)}
+            onChange={(e) => {
+              setGlobalQuery(e.target.value);
+              setSearchOpen(true);
+              setActiveResultIdx(0);
+            }}
+            onKeyDown={(e) => {
+              if (!searchOpen || combinedResults.length === 0) return;
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setActiveResultIdx((prev) => (prev + 1) % combinedResults.length);
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setActiveResultIdx((prev) => (prev - 1 + combinedResults.length) % combinedResults.length);
+              } else if (e.key === "Enter") {
+                e.preventDefault();
+                const picked = combinedResults[activeResultIdx] || combinedResults[0];
+                if (picked) {
+                  setSearchOpen(false);
+                  router.push(picked.href);
+                }
+              }
+            }}
+            placeholder="Search accounts, invoices, people, GST..."
             className="pl-8 pr-12 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs w-48 lg:w-64 focus:outline-none focus:ring-1 focus:ring-indigo-600 text-slate-900 dark:text-slate-200"
           />
-          <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-bold text-slate-500 bg-white border border-slate-200 rounded absolute right-2">
+          <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-bold text-slate-500 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded absolute right-2 pointer-events-none">
             ⌘K
           </kbd>
+
+          {searchOpen && trimmedQuery.length > 0 && (
+            <div className="absolute left-0 top-full mt-2 w-80 sm:w-96 max-h-96 overflow-y-auto rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl py-1.5 z-50 text-xs">
+              {searchLoading && combinedResults.length === 0 ? (
+                <div className="px-3.5 py-4 text-center text-slate-500">Searching across SR-Books...</div>
+              ) : combinedResults.length === 0 ? (
+                <div className="px-3.5 py-4 text-center text-slate-500">
+                  No results found for &ldquo;{globalQuery.trim()}&rdquo;
+                </div>
+              ) : (
+                combinedResults.map((item, idx) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setSearchOpen(false);
+                      router.push(item.href);
+                    }}
+                    className={`w-full px-3.5 py-2 flex items-center justify-between gap-2 text-left transition cursor-pointer ${
+                      idx === activeResultIdx
+                        ? "bg-indigo-50 dark:bg-indigo-950/50 text-indigo-900 dark:text-indigo-100"
+                        : "hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold truncate">{item.title}</div>
+                      <div className="text-[11px] text-slate-500 truncate">{item.subtitle}</div>
+                    </div>
+                    <span className="shrink-0 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                      {item.type}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          )}
         </div>
       </div>
 

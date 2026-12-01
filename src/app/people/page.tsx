@@ -1,0 +1,2608 @@
+"use client";
+
+import React, { useEffect, useState, useMemo } from "react";
+import Link from "next/link";
+import {
+  Building2,
+  HardHat,
+  Users2,
+  Truck,
+  Plus,
+  Search,
+  Download,
+  Printer,
+  History,
+  FileSpreadsheet,
+  Edit2,
+  Trash2,
+  CheckCircle2,
+  AlertTriangle,
+  RotateCcw,
+  Clock,
+  Phone,
+  FileCheck,
+  ShieldCheck,
+  CreditCard,
+  Building,
+  GraduationCap,
+  Sparkles,
+  Upload,
+  X,
+  ExternalLink,
+  Loader2,
+  Settings,
+  LayoutGrid,
+  List,
+  Eye,
+  EyeOff,
+  Copy,
+  Check,
+  FileText,
+  MessageCircle,
+} from "lucide-react";
+import { formatINR } from "@/lib/decimal";
+import ModuleHeaderWithAnalytics from "@/components/common/ModuleHeaderWithAnalytics";
+import ArchiveConfirmModal from "@/components/common/ArchiveConfirmModal";
+import AttendanceSettingsModal from "@/components/attendance/AttendanceSettingsModal";
+import EmployeeMultiYearDossierModal from "@/components/attendance/EmployeeMultiYearDossierModal";
+import WorkerKycProfileDrawer, { WorkerKycData } from "@/components/labour/WorkerKycProfileDrawer";
+import { OfferLetterAndExitModal } from "@/components/labour/OfferLetterAndExitModal";
+import LabourSmartImportModal from "@/components/labour/LabourSmartImportModal";
+import QuickEmployeeAdvanceModal from "@/components/advances/QuickEmployeeAdvanceModal";
+import { exportToExcel } from "@/lib/exportUtils";
+import { ViewportPortal } from "@/components/ui/ViewportPortal";
+import { InitialsAvatar } from "@/components/ui/ErpPrimitives";
+import {
+  toTitleCase,
+  getTwoLetterInitials,
+  getRichGradientAvatar,
+  buildFileDownloadUrl,
+  extractUploadedFileName,
+} from "@/lib/uiFormatters";
+
+type SegmentType = "SR_OFFICE" | "INVI_OFFICE" | "TAMIL" | "HINDI" | "CONTRACTOR";
+
+const EDITORIAL_AVATARS = [
+  "bg-indigo-50 text-indigo-700 border border-indigo-200/70",
+  "bg-emerald-50 text-emerald-700 border border-emerald-200/70",
+  "bg-amber-50 text-amber-700 border border-amber-200/70",
+  "bg-sky-50 text-sky-700 border border-sky-200/70",
+  "bg-violet-50 text-violet-700 border border-violet-200/70",
+  "bg-rose-50 text-rose-700 border border-rose-200/70",
+  "bg-teal-50 text-teal-700 border border-teal-200/70",
+];
+
+function getEditorialAvatarClass(name: string, idx: number) {
+  let hash = idx;
+  for (let i = 0; i < name.length; i++) {
+    hash += name.charCodeAt(i);
+  }
+  return EDITORIAL_AVATARS[Math.abs(hash) % EDITORIAL_AVATARS.length];
+}
+
+function getWorkerDocSteps(w: any) {
+  const bankAcct = w.bankAccountNo || w.bankAccountNumber || "";
+  const bankIfsc = w.bankIfsc || w.ifscCode || "";
+  const hasId = Boolean(w.aadhaarNumber || w.panNumber || w.drivingLicenseNumber);
+  const hasBank = Boolean(bankAcct && bankIfsc);
+  const hasSoftCopy = Boolean(
+    w.aadhaarDocUrl ||
+      w.panDocUrl ||
+      w.drivingLicenseDocUrl ||
+      w.bankPassbookDoc ||
+      w.edu10thDoc ||
+      w.edu12thDoc ||
+      w.eduDegreeDoc ||
+      w.experienceLetterDoc ||
+      w.photoUrl
+  );
+  const completedSteps = [hasId, hasBank, hasSoftCopy].filter(Boolean).length;
+  return { bankAcct, hasId, hasBank, hasSoftCopy, completedSteps };
+}
+
+function parseExperienceSummary(raw?: string | null): string {
+  if (!raw) return "";
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (Array.isArray(parsed)) {
+      return parsed
+        .map((e: any) =>
+          [e?.company, e?.role && e.role !== "Prior Experience" ? e.role : "", e?.fromYear ? `${e.fromYear}${e.toYear ? `–${e.toYear}` : ""}` : ""]
+            .filter(Boolean)
+            .join(" • ")
+        )
+        .filter(Boolean)
+        .join("; ");
+    }
+  } catch {}
+  return trimmed;
+}
+
+function SeparateDocumentCard({
+  title,
+  subtitle,
+  url,
+  downloadName,
+  uploading,
+  onUpload,
+  onRemove,
+}: {
+  title: string;
+  subtitle?: string;
+  url: string;
+  downloadName: string;
+  uploading: boolean;
+  onUpload: (file: File) => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <FileText className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+          <span className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate">{title}</span>
+          {url ? (
+            <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold shrink-0">
+              Uploaded
+            </span>
+          ) : (
+            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-medium shrink-0">
+              Not Uploaded
+            </span>
+          )}
+        </div>
+        {url ? (
+          <div className="text-[10.5px] text-slate-500 font-mono truncate mt-0.5" title={extractUploadedFileName(url, title)}>
+            {extractUploadedFileName(url, title)}
+          </div>
+        ) : subtitle ? (
+          <div className="text-[10.5px] text-slate-400 mt-0.5">{subtitle}</div>
+        ) : null}
+      </div>
+
+      <div className="flex items-center gap-1.5 shrink-0">
+        {url && (
+          <>
+            <a
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+              className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold transition inline-flex items-center gap-1"
+            >
+              <ExternalLink className="w-3 h-3" />
+              <span>View</span>
+            </a>
+            <a
+              href={buildFileDownloadUrl(url, downloadName)}
+              download={downloadName}
+              className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold transition inline-flex items-center gap-1"
+            >
+              <Download className="w-3 h-3" />
+              <span>Download</span>
+            </a>
+          </>
+        )}
+        <label className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-[11px] font-bold cursor-pointer inline-flex items-center gap-1 transition">
+          <Upload className="w-3 h-3" />
+          <span>{uploading ? "Uploading..." : url ? "Replace" : "Upload File (PDF/JPG/PNG)"}</span>
+          <input
+            type="file"
+            accept=".pdf,.png,.jpg,.jpeg,.webp"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onUpload(f);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        {url && (
+          <button
+            type="button"
+            onClick={onRemove}
+            className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+            title="Remove file"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function KycProgressRing({ completed, total = 3 }: { completed: number; total?: number }) {
+  const radius = 14;
+  const circumference = 2 * Math.PI * radius;
+  const progress = Math.max(0, Math.min(1, completed / total));
+  const strokeDashoffset = circumference * (1 - progress);
+  const strokeColor =
+    completed === total ? "#10b981" : completed > 0 ? "#0284c7" : "#cbd5e1";
+
+  return (
+    <div className="relative w-9 h-9 flex items-center justify-center shrink-0">
+      <svg className="w-9 h-9 -rotate-90" viewBox="0 0 36 36">
+        <circle cx="18" cy="18" r={radius} fill="none" stroke="#e2e8f0" strokeWidth="3" />
+        <circle
+          cx="18"
+          cy="18"
+          r={radius}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={strokeDashoffset}
+        />
+      </svg>
+      <span
+        className={`absolute text-[9.5px] font-bold tabular-nums ${
+          completed === total ? "text-emerald-700" : completed > 0 ? "text-sky-700" : "text-slate-500"
+        }`}
+      >
+        {completed}/{total}
+      </span>
+    </div>
+  );
+}
+
+export default function LabourWorkforceMasterPage() {
+  const [activeSegment, setActiveSegment] = useState<SegmentType>("SR_OFFICE");
+  const [statusFilter, setStatusFilter] = useState<"ACTIVE" | "ARCHIVED">("ACTIVE");
+  const [viewMode, setViewMode] = useState<"table" | "cards">("table");
+  const [searchQuery, setSearchQuery] = useState("");
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const q = new URLSearchParams(window.location.search).get("search");
+      if (q) setSearchQuery(q);
+    }
+  }, []);
+  const [loading, setLoading] = useState(true);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [activeOrgId, setActiveOrgId] = useState<string>("standard-roofs");
+  const [showSalaries, setShowSalaries] = useState(false);
+  const [copiedPhoneId, setCopiedPhoneId] = useState<string | null>(null);
+  const [spotlightWorkerId, setSpotlightWorkerId] = useState<string | null>(null);
+  const [advanceModalWorker, setAdvanceModalWorker] = useState<WorkerKycData | null>(null);
+  const [quickFilter, setQuickFilter] = useState<"ALL" | "KYC_COMPLETE" | "MISSING_KYC" | "ACTIVE">("ALL");
+  const [kycHealth, setKycHealth] = useState({
+    srOffice: 0,
+    inviOffice: 0,
+    tamil: 0,
+    hindi: 0,
+    contractor: 0,
+  });
+  const [kycSummary, setKycSummary] = useState({
+    full: 0,
+    partial: 0,
+    pending: 0,
+  });
+  const [offerExitModal, setOfferExitModal] = useState<{
+    mode: "OFFER_LETTER" | "EXIT_FNF";
+    worker: any;
+  } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success) {
+          if (String(d.user?.role || "").toUpperCase() === "SUPER_ADMIN") setIsSuperAdmin(true);
+          if (d.user?.activeCompanyId) {
+            setActiveOrgId(d.user.activeCompanyId);
+            if (d.user.activeCompanyId === "invi-creation") {
+              setActiveSegment("INVI_OFFICE");
+            }
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  // Workforce records from DB
+  const [workers, setWorkers] = useState<any[]>([]);
+  const [segmentCounts, setSegmentCounts] = useState({
+    srOffice: 10,
+    inviOffice: 3,
+    tamil: 71,
+    hindi: 5,
+    contractor: 6,
+    total: 95,
+  });
+
+  // Modals state
+  const [showSmartImportModal, setShowSmartImportModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showAddEditModal, setShowAddEditModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+
+  // Selected Worker state
+  const [selectedWorkerForKyc, setSelectedWorkerForKyc] = useState<WorkerKycData | null>(null);
+  const [selectedWorkerForDossier, setSelectedWorkerForDossier] = useState<any | null>(null);
+  const [selectedWorkerForAction, setSelectedWorkerForAction] = useState<any | null>(null);
+
+  // Form State for Add / Edit
+  const [formData, setFormData] = useState({
+    id: "",
+    name: "",
+    employeeCode: "",
+    empCode: "",
+    fatherName: "",
+    dob: "",
+    phone: "",
+    address: "",
+    photoUrl: "",
+    category: "OFFICE_STAFF",
+    companyUnit: "STANDARD_ROOFS",
+    designation: "",
+    monthlySalary: 15000,
+    dailyWage: 850,
+    baseWage: 0,
+    tradeSpecialty: "",
+    contractorLeadName: "",
+    defaultHeadcount: 1,
+    dateOfJoining: new Date().toISOString().split("T")[0],
+    aadhaarNumber: "",
+    aadhaarDocUrl: "",
+    panNumber: "",
+    panDocUrl: "",
+    drivingLicenseNumber: "",
+    drivingLicenseDocUrl: "",
+    bankPassbookDoc: "",
+    edu10thDoc: "",
+    edu12thDoc: "",
+    eduDegreeDoc: "",
+    experienceLetterDoc: "",
+    bankAccountName: "",
+    bankName: "",
+    bankAccountNo: "",
+    bankAccountNumber: "",
+    bankIfsc: "",
+    bankBranch: "",
+    location: "Erode",
+    state: "Tamil Nadu",
+    defaultVehicleAllowance: 0,
+    tenthDetails: "",
+    twelfthDetails: "",
+    graduationDetails: "",
+    experienceJson: "",
+    priorExperienceText: "",
+  });
+
+  const [modalKycTab, setModalKycTab] = useState<"profile" | "kyc" | "bank" | "education">("profile");
+  const [uploadingField, setUploadingField] = useState<string | null>(null);
+
+  // Fetch Workers based on current segment
+  const fetchWorkers = async () => {
+    setLoading(true);
+    try {
+      let url = "/api/labour?";
+      const params = new URLSearchParams();
+      params.set("status", statusFilter);
+
+      if (searchQuery.trim()) {
+        params.set("search", searchQuery.trim());
+      }
+
+      if (activeSegment === "SR_OFFICE") {
+        params.set("category", "OFFICE_STAFF");
+        params.set("companyUnit", "STANDARD_ROOFS");
+      } else if (activeSegment === "INVI_OFFICE") {
+        params.set("category", "OFFICE_STAFF");
+        params.set("companyUnit", "INVI_CREATION");
+      } else if (activeSegment === "TAMIL") {
+        params.set("category", "TAMIL_LABOUR");
+      } else if (activeSegment === "HINDI") {
+        params.set("category", "HINDI_LABOUR");
+      } else if (activeSegment === "CONTRACTOR") {
+        params.set("category", "CONTRACTOR_TEAM");
+      }
+
+      const res = await fetch(`${url}${params.toString()}`);
+      const data = await res.json();
+      if (data.success) {
+        const latestWorkers = data.labourers || [];
+        setWorkers(latestWorkers);
+        setSelectedWorkerForKyc((prev) =>
+          prev ? latestWorkers.find((x: any) => x.id === prev.id) || prev : null
+        );
+        if (data.segmentCounts) {
+          setSegmentCounts(data.segmentCounts);
+        }
+        if (data.kycHealth) {
+          setKycHealth(data.kycHealth);
+        }
+        if (data.kycSummary) {
+          setKycSummary(data.kycSummary);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load workforce directory:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchWorkers();
+  }, [activeSegment, statusFilter, searchQuery]);
+
+  // Handle open Add Modal
+  const handleOpenAdd = () => {
+    let cat = "OFFICE_STAFF";
+    let unit = "STANDARD_ROOFS";
+    let desig = "Staff";
+    let mSal = 15000;
+    let dWage = 850;
+
+    if (activeSegment === "INVI_OFFICE") {
+      cat = "OFFICE_STAFF";
+      unit = "INVI_CREATION";
+      desig = ""; // Kept blank for Invi team
+      mSal = 15000;
+      dWage = 0;
+    } else if (activeSegment === "TAMIL") {
+      cat = "TAMIL_LABOUR";
+      desig = "Fitter / Layer";
+      mSal = 0;
+      dWage = 850;
+    } else if (activeSegment === "HINDI") {
+      cat = "HINDI_LABOUR";
+      desig = "Site Helper";
+      mSal = 0;
+      dWage = 750;
+    } else if (activeSegment === "CONTRACTOR") {
+      cat = "CONTRACTOR_TEAM";
+      desig = "Contractor Lead";
+      mSal = 0;
+      dWage = 1200;
+    }
+
+    setFormData({
+      id: "",
+      name: "",
+      employeeCode: "",
+      empCode: "",
+      fatherName: "",
+      dob: "",
+      phone: "",
+      address: "",
+      photoUrl: "",
+      category: cat,
+      companyUnit: unit,
+      designation: desig,
+      monthlySalary: mSal,
+      dailyWage: dWage,
+      baseWage: 0,
+      tradeSpecialty: "",
+      contractorLeadName: "",
+      defaultHeadcount: 1,
+      dateOfJoining: new Date().toISOString().split("T")[0],
+      aadhaarNumber: "",
+      aadhaarDocUrl: "",
+      panNumber: "",
+      panDocUrl: "",
+      drivingLicenseNumber: "",
+      drivingLicenseDocUrl: "",
+      bankPassbookDoc: "",
+      edu10thDoc: "",
+      edu12thDoc: "",
+      eduDegreeDoc: "",
+      experienceLetterDoc: "",
+      bankAccountName: "",
+      bankName: "",
+      bankAccountNo: "",
+      bankAccountNumber: "",
+      bankIfsc: "",
+      bankBranch: "",
+      location: "Erode",
+      state: "Tamil Nadu",
+      defaultVehicleAllowance: 0,
+      tenthDetails: "",
+      twelfthDetails: "",
+      graduationDetails: "",
+      experienceJson: "",
+      priorExperienceText: "",
+    });
+    setSelectedWorkerForAction(null);
+    setModalKycTab("profile");
+    setShowAddEditModal(true);
+  };
+
+  // Handle open Edit Modal
+  const handleOpenEdit = (w: any) => {
+    setSelectedWorkerForAction(w);
+    setFormData({
+      id: w.id,
+      name: w.name || "",
+      employeeCode: w.employeeCode || w.code || "",
+      empCode: w.empCode || "",
+      fatherName: w.fatherName || "",
+      dob: w.dob || "",
+      phone: w.phone || "",
+      address: w.address || "",
+      photoUrl: w.photoUrl || "",
+      category: w.category || (activeSegment === "CONTRACTOR" ? "CONTRACTOR_TEAM" : "OFFICE_STAFF"),
+      companyUnit: w.companyUnit || "STANDARD_ROOFS",
+      designation: w.designation || w.role || "",
+      monthlySalary: w.monthlySalary ? Number(w.monthlySalary) : 0,
+      dailyWage: w.dailyWage ? Number(w.dailyWage) : w.dailyRate ? Number(w.dailyRate) : 850,
+      baseWage: w.baseWage ? Number(w.baseWage) : 0,
+      tradeSpecialty: w.tradeSpecialty || w.specialty || "",
+      contractorLeadName: w.contractorLeadName || w.fatherName || "",
+      defaultHeadcount: w.defaultHeadcount || 1,
+      dateOfJoining: w.dateOfJoining ? w.dateOfJoining.split("T")[0] : "",
+      aadhaarNumber: w.aadhaarNumber || "",
+      aadhaarDocUrl: w.aadhaarDocUrl || "",
+      panNumber: w.panNumber || "",
+      panDocUrl: w.panDocUrl || "",
+      drivingLicenseNumber: w.drivingLicenseNumber || "",
+      drivingLicenseDocUrl: w.drivingLicenseDocUrl || "",
+      bankPassbookDoc: w.bankPassbookDoc || "",
+      edu10thDoc: w.edu10thDoc || "",
+      edu12thDoc: w.edu12thDoc || "",
+      eduDegreeDoc: w.eduDegreeDoc || "",
+      experienceLetterDoc: w.experienceLetterDoc || "",
+      bankAccountName: w.bankAccountName || w.name || "",
+      bankName: w.bankName || "",
+      bankAccountNo: w.bankAccountNo || w.bankAccountNumber || "",
+      bankAccountNumber: w.bankAccountNumber || w.bankAccountNo || "",
+      bankIfsc: w.bankIfsc || w.ifscCode || "",
+      bankBranch: w.bankBranch || "",
+      location: w.location || "Erode",
+      state: w.state || "Tamil Nadu",
+      defaultVehicleAllowance: w.defaultVehicleAllowance ? Number(w.defaultVehicleAllowance) : 0,
+      tenthDetails: w.tenthDetails || "",
+      twelfthDetails: w.twelfthDetails || "",
+      graduationDetails: w.graduationDetails || "",
+      experienceJson: w.experienceJson || "",
+      priorExperienceText: parseExperienceSummary(w.experienceJson),
+    });
+    setModalKycTab("profile");
+    setShowAddEditModal(true);
+  };
+
+  // Upload Document / Photo Handler
+  const handleUploadFile = async (field: string, file: File) => {
+    try {
+      setUploadingField(field);
+      const data = new FormData();
+      data.append("file", file);
+      data.append("documentType", field);
+      if (formData.employeeCode || formData.empCode) {
+        data.append("employeeCode", formData.employeeCode || formData.empCode);
+      }
+      if (formData.id) {
+        data.append("employeeId", formData.id);
+      }
+
+      const res = await fetch("/api/upload/kyc", {
+        method: "POST",
+        body: data,
+      });
+
+      const json = await res.json();
+      if (json.success && json.url) {
+        setFormData((prev) => ({
+          ...prev,
+          [field]: json.url,
+        }));
+      } else {
+        alert(json.error || "File upload failed.");
+      }
+    } catch (err: any) {
+      alert("Failed to upload: " + err.message);
+    } finally {
+      setUploadingField(null);
+    }
+  };
+
+  // Save Worker
+  const handleSaveWorker = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const isEdit = Boolean(formData.id);
+      const isContractor = activeSegment === "CONTRACTOR" || formData.category === "CONTRACTOR_TEAM";
+      const method = isEdit ? "PUT" : "POST";
+
+      let nextExperienceJson = formData.experienceJson;
+      const trimmedExp = formData.priorExperienceText.trim();
+      if (trimmedExp && trimmedExp !== parseExperienceSummary(formData.experienceJson)) {
+        nextExperienceJson = JSON.stringify([
+          { company: trimmedExp, role: "Prior Experience", fromYear: "", toYear: "" },
+        ]);
+      } else if (!trimmedExp) {
+        nextExperienceJson = "";
+      }
+
+      const res = await fetch("/api/labour", {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...formData,
+          experienceJson: nextExperienceJson,
+          isContractor,
+        }),
+      });
+
+      const data = await res.json();
+      if (data.success) {
+        setShowAddEditModal(false);
+        fetchWorkers();
+      } else {
+        alert(data.error || "Failed to save record.");
+      }
+    } catch (err: any) {
+      alert("Error saving: " + err.message);
+    }
+  };
+
+  // Soft Delete Worker to Recycle Bin
+  const handleDeleteWorker = async () => {
+    if (!selectedWorkerForAction) return;
+    try {
+      const isContractor = activeSegment === "CONTRACTOR" || selectedWorkerForAction.isContractor;
+      const res = await fetch(
+        `/api/labour?id=${selectedWorkerForAction.id}&isContractor=${isContractor ? "true" : "false"}`,
+        { method: "DELETE" }
+      );
+      const data = await res.json();
+      if (data.success) {
+        setShowDeleteModal(false);
+        setSelectedWorkerForAction(null);
+        fetchWorkers();
+      } else {
+        alert(data.error || "Failed to delete record.");
+      }
+    } catch (err: any) {
+      alert("Error deleting: " + err.message);
+    }
+  };
+
+  // Export Table Data to Excel
+  const handleExportExcel = () => {
+    const exportRows = workers.map((w) => ({
+      "Code / ID": w.employeeCode || w.code || "—",
+      "Full Name": w.name,
+      "Father / Lead": w.fatherName || w.contractorLeadName || "—",
+      "Segment / Unit":
+        w.companyUnit === "INVI_CREATION"
+          ? "Invi Creation"
+          : w.category === "OFFICE_STAFF"
+          ? "Standard Roofs Office"
+          : w.category === "TAMIL_LABOUR"
+          ? "Tamil Site Labour"
+          : w.category === "HINDI_LABOUR"
+          ? "Hindi Crew"
+          : "Contractor Team",
+      "Designation / Role": w.designation || w.role || w.tradeSpecialty || w.specialty || "—",
+      "Monthly Salary (₹)": isSuperAdmin && showSalaries && w.monthlySalary ? Number(w.monthlySalary) : "••••••",
+      "Daily Wage / Rate (₹)": isSuperAdmin && showSalaries && (w.dailyWage || w.dailyRate) ? Number(w.dailyWage || w.dailyRate) : "••••••",
+      "Phone": w.phone || "—",
+      "Address / Native": w.address || "—",
+      "Aadhaar Number": w.aadhaarNumber || "—",
+      "PAN Number": w.panNumber || "—",
+      "Driving License": w.drivingLicenseNumber || "—",
+      "Bank Name": w.bankName || "—",
+      "Account Number": w.bankAccountNo || w.bankAccountNumber || "—",
+      "IFSC Code": w.bankIfsc || w.ifscCode || "—",
+      "Branch": w.bankBranch || "—",
+      "10th Standard": w.tenthDetails || "—",
+      "12th Standard": w.twelfthDetails || "—",
+      "Graduation": w.graduationDetails || "—",
+      "Status": w.status,
+    }));
+
+    exportToExcel(exportRows, `SRBooks_Workforce_${activeSegment}_${statusFilter}`, "Workforce");
+  };
+
+  // Compute KYC Verification Badge
+  const getKycBadge = (w: any) => {
+    const hasAadhaar = Boolean(w.aadhaarNumber && w.aadhaarNumber.length >= 10);
+    const hasBank = Boolean((w.bankAccountNo || w.bankAccountNumber) && (w.bankIfsc || w.ifscCode));
+    const hasPan = Boolean(w.panNumber && w.panNumber.length >= 10);
+
+    if (hasAadhaar && hasBank) {
+      return { label: "Verified", color: "bg-emerald-50 text-emerald-700 border-emerald-200" };
+    }
+    if (hasAadhaar || hasBank || hasPan) {
+      return { label: "Partial", color: "bg-blue-50 text-blue-700 border-blue-200" };
+    }
+    return { label: "Pending", color: "bg-amber-50 text-amber-700 border-amber-200" };
+  };
+
+  return (
+    <div className="max-w-[1700px] mx-auto px-3 sm:px-6 py-4 space-y-5 select-none font-sans pb-24 text-slate-800 dark:text-slate-100">
+      {/* 1. TOP MODULE HEADER WITH ANALYTICS & QUICK ACTIONS */}
+      <ModuleHeaderWithAnalytics
+        title="Standard People Directory (HR & KYC Hub)"
+        subtitle="Single Master Source of Truth for Standard Roofs Office, Invi Digital Hub, Tamil Labours, Hindi Crew & Contractors"
+        storageKey="sr_labour_show_analytics"
+        totalCount={segmentCounts.total}
+        activeCount={segmentCounts.total}
+        archivedCount={0}
+        primaryAction={{
+          label: `+ Add to ${
+            activeSegment === "SR_OFFICE"
+              ? "SR Office"
+              : activeSegment === "INVI_OFFICE"
+              ? "Invi Team"
+              : activeSegment === "TAMIL"
+              ? "Tamil Labour"
+              : activeSegment === "HINDI"
+              ? "Hindi Crew"
+              : "Contractor"
+          }`,
+          onClick: handleOpenAdd,
+        }}
+        onImportExcel={() => setShowSmartImportModal(true)}
+        onExportExcel={handleExportExcel}
+        onPrintPDF={() => window.print()}
+        extraControls={
+          <div className="flex items-center gap-2">
+            {isSuperAdmin && (
+              <button
+                type="button"
+                onClick={() => setShowSalaries((v) => !v)}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl border border-white/20 transition cursor-pointer"
+                title="Toggle Salary Visibility (Super Admin Only)"
+              >
+                {showSalaries ? <EyeOff size={14} /> : <Eye size={14} />}
+                <span>{showSalaries ? "Hide Salaries" : "Show Salaries"}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowSmartImportModal(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer"
+            >
+              <Sparkles size={14} />
+              <span>Smart Import (.xlsx / .pdf)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowSettingsModal(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs rounded-xl border border-slate-300 dark:border-slate-700 transition cursor-pointer"
+            >
+              <Settings size={14} className="text-slate-600 dark:text-slate-400" />
+              <span>Settings</span>
+            </button>
+          </div>
+        }
+        charts={[
+          {
+            title: "Workforce KYC Documentation Health",
+            description: "Bank details & statutory Aadhaar cards captured across directory",
+            type: "donut",
+            data: [
+              { name: "Fully Documented", value: kycSummary.full, color: "#10b981" },
+              { name: "Partial Records", value: kycSummary.partial, color: "#3b82f6" },
+              { name: "Pending KYC", value: kycSummary.pending, color: "#f59e0b" },
+            ],
+          },
+          {
+            title: "Workforce Headcount Distribution",
+            description: activeOrgId === "invi-creation" ? "Invi Creation digital hub workforce" : "Breakdown across functional teams",
+            type: "bar",
+            data:
+              activeOrgId === "invi-creation"
+                ? [{ name: "Invi Hub", value: segmentCounts.inviOffice, color: "#8b5cf6" }]
+                : [
+                    { name: "SR Office", value: segmentCounts.srOffice, color: "#2563eb" },
+                    { name: "Tamil Labours", value: segmentCounts.tamil, color: "#10b981" },
+                    { name: "Hindi Crew", value: segmentCounts.hindi, color: "#f59e0b" },
+                    { name: "Contractors", value: segmentCounts.contractor, color: "#ec4899" },
+                  ],
+          },
+        ]}
+      />
+
+      {/* 2. TENANT-ISOLATED HRIS SEGMENT CARDS */}
+      <div className={`grid gap-3.5 ${activeOrgId === "invi-creation" ? "grid-cols-1 max-w-sm" : "grid-cols-2 lg:grid-cols-4"}`}>
+        {/* Tab 1: Standard Roofs Office */}
+        {activeOrgId !== "invi-creation" && (
+        <button
+          type="button"
+          onClick={() => setActiveSegment("SR_OFFICE")}
+          className={`rounded-2xl border text-left transition-all duration-200 relative overflow-hidden flex flex-col justify-between cursor-pointer group ${
+            activeSegment === "SR_OFFICE"
+              ? "bg-white dark:bg-slate-900 border-blue-500/80 ring-2 ring-blue-500/30 shadow-lg shadow-blue-500/10 scale-[1.01]"
+              : "bg-white/95 dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 hover:border-blue-300 hover:shadow-md"
+          }`}
+        >
+          <div className="h-1.5 w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-500" />
+          <div className="p-4 sm:p-5 flex flex-col justify-between flex-1">
+            <div className="flex items-center justify-between">
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center transition-transform group-hover:scale-105 ${
+                  activeSegment === "SR_OFFICE"
+                    ? "bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-sm"
+                    : "bg-blue-50 text-blue-600 border border-blue-200/60"
+                }`}
+              >
+                <Building2 className="w-5 h-5" />
+              </div>
+              <div className="text-right">
+                <span className="text-3xl font-black text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                  {segmentCounts.srOffice}
+                </span>
+                <span className="flex items-center gap-1 text-[11px] text-emerald-600 font-bold justify-end mt-0.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  HQ Team
+                </span>
+              </div>
+            </div>
+            <div className="mt-3.5">
+              <h4 className="text-[15px] font-bold text-slate-900 dark:text-slate-100 tracking-tight">Standard Roofs Office</h4>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">SR001 – SR010 • Core Operations</p>
+              <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                <span className="text-slate-400 font-semibold">KYC Health</span>
+                <span className="font-bold text-blue-600 tabular-nums">{kycHealth.srOffice}% Complete</span>
+              </div>
+            </div>
+          </div>
+        </button>
+        )}
+
+        {/* Tab 2: Invi Creation Team */}
+        {activeOrgId === "invi-creation" && (
+        <button
+          type="button"
+          onClick={() => setActiveSegment("INVI_OFFICE")}
+          className={`rounded-2xl border text-left transition-all duration-200 relative overflow-hidden flex flex-col justify-between cursor-pointer group ${
+            activeSegment === "INVI_OFFICE"
+              ? "bg-white dark:bg-slate-900 border-purple-500/80 ring-2 ring-purple-500/30 shadow-lg shadow-purple-500/10 scale-[1.01]"
+              : "bg-white/95 dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 hover:border-purple-300 hover:shadow-md"
+          }`}
+        >
+          <div className="h-1.5 w-full bg-gradient-to-r from-purple-600 via-fuchsia-600 to-indigo-600" />
+          <div className="p-4 sm:p-5 flex flex-col justify-between flex-1">
+            <div className="flex items-center justify-between">
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center transition-transform group-hover:scale-105 ${
+                  activeSegment === "INVI_OFFICE"
+                    ? "bg-gradient-to-br from-purple-600 to-fuchsia-600 text-white shadow-sm"
+                    : "bg-purple-50 text-purple-600 border border-purple-200/60"
+                }`}
+              >
+                <Users2 className="w-5 h-5" />
+              </div>
+              <div className="text-right">
+                <span className="text-3xl font-black text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                  {segmentCounts.inviOffice}
+                </span>
+                <span className="flex items-center gap-1 text-[11px] text-purple-600 font-bold justify-end mt-0.5">
+                  <span className="w-2 h-2 rounded-full bg-purple-500 animate-pulse" />
+                  Digital Hub
+                </span>
+              </div>
+            </div>
+            <div className="mt-3.5">
+              <h4 className="text-[15px] font-bold text-slate-900 dark:text-slate-100 tracking-tight">Invi Creation Team</h4>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">Invi001 – Invi003 • Tech & Creative</p>
+              <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                <span className="text-slate-400 font-semibold">KYC Health</span>
+                <span className="font-bold text-purple-600 tabular-nums">{kycHealth.inviOffice}% Complete</span>
+              </div>
+            </div>
+          </div>
+        </button>
+        )}
+
+        {activeOrgId !== "invi-creation" && (
+        <>
+        {/* Tab 3: Tamil Site Labours */}
+        <button
+          type="button"
+          onClick={() => setActiveSegment("TAMIL")}
+          className={`rounded-2xl border text-left transition-all duration-200 relative overflow-hidden flex flex-col justify-between cursor-pointer group ${
+            activeSegment === "TAMIL"
+              ? "bg-white dark:bg-slate-900 border-emerald-500/80 ring-2 ring-emerald-500/30 shadow-lg shadow-emerald-500/10 scale-[1.01]"
+              : "bg-white/95 dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 hover:border-emerald-300 hover:shadow-md"
+          }`}
+        >
+          <div className="h-1.5 w-full bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500" />
+          <div className="p-4 sm:p-5 flex flex-col justify-between flex-1">
+            <div className="flex items-center justify-between">
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center transition-transform group-hover:scale-105 ${
+                  activeSegment === "TAMIL"
+                    ? "bg-gradient-to-br from-emerald-600 to-teal-600 text-white shadow-sm"
+                    : "bg-emerald-50 text-emerald-600 border border-emerald-200/60"
+                }`}
+              >
+                <HardHat className="w-5 h-5" />
+              </div>
+              <div className="text-right">
+                <span className="text-3xl font-black text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                  {segmentCounts.tamil}
+                </span>
+                <span className="flex items-center gap-1 text-[11px] text-emerald-600 font-bold justify-end mt-0.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  On Site
+                </span>
+              </div>
+            </div>
+            <div className="mt-3.5">
+              <h4 className="text-[15px] font-bold text-slate-900 dark:text-slate-100 tracking-tight">Tamil Site Labours</h4>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">71 Masons, Fitters & Layers</p>
+              <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                <span className="text-slate-400 font-semibold">KYC Health</span>
+                <span className="font-bold text-emerald-600 tabular-nums">{kycHealth.tamil}% Complete</span>
+              </div>
+            </div>
+          </div>
+        </button>
+
+        {/* Tab 4: Hindi Helpers & Crew */}
+        <button
+          type="button"
+          onClick={() => setActiveSegment("HINDI")}
+          className={`rounded-2xl border text-left transition-all duration-200 relative overflow-hidden flex flex-col justify-between cursor-pointer group ${
+            activeSegment === "HINDI"
+              ? "bg-white dark:bg-slate-900 border-amber-500/80 ring-2 ring-amber-500/30 shadow-lg shadow-amber-500/10 scale-[1.01]"
+              : "bg-white/95 dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 hover:border-amber-300 hover:shadow-md"
+          }`}
+        >
+          <div className="h-1.5 w-full bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600" />
+          <div className="p-4 sm:p-5 flex flex-col justify-between flex-1">
+            <div className="flex items-center justify-between">
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center transition-transform group-hover:scale-105 ${
+                  activeSegment === "HINDI"
+                    ? "bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm"
+                    : "bg-amber-50 text-amber-600 border border-amber-200/60"
+                }`}
+              >
+                <Users2 className="w-5 h-5" />
+              </div>
+              <div className="text-right">
+                <span className="text-3xl font-black text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                  {segmentCounts.hindi}
+                </span>
+                <span className="flex items-center gap-1 text-[11px] text-amber-600 font-bold justify-end mt-0.5">
+                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                  Migrant Crew
+                </span>
+              </div>
+            </div>
+            <div className="mt-3.5">
+              <h4 className="text-[15px] font-bold text-slate-900 dark:text-slate-100 tracking-tight">Hindi Helpers & Crew</h4>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">5 Dedicated Site Helpers</p>
+              <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                <span className="text-slate-400 font-semibold">KYC Health</span>
+                <span className="font-bold text-amber-600 tabular-nums">{kycHealth.hindi}% Complete</span>
+              </div>
+            </div>
+          </div>
+        </button>
+
+        {/* Tab 5: Contractor Teams */}
+        <button
+          type="button"
+          onClick={() => setActiveSegment("CONTRACTOR")}
+          className={`rounded-2xl border text-left transition-all duration-200 relative overflow-hidden flex flex-col justify-between cursor-pointer col-span-2 sm:col-span-1 group ${
+            activeSegment === "CONTRACTOR"
+              ? "bg-white dark:bg-slate-900 border-cyan-500/80 ring-2 ring-cyan-500/30 shadow-lg shadow-cyan-500/10 scale-[1.01]"
+              : "bg-white/95 dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 hover:border-cyan-300 hover:shadow-md"
+          }`}
+        >
+          <div className="h-1.5 w-full bg-gradient-to-r from-cyan-600 via-blue-600 to-indigo-600" />
+          <div className="p-4 sm:p-5 flex flex-col justify-between flex-1">
+            <div className="flex items-center justify-between">
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center transition-transform group-hover:scale-105 ${
+                  activeSegment === "CONTRACTOR"
+                    ? "bg-gradient-to-br from-cyan-600 to-blue-600 text-white shadow-sm"
+                    : "bg-cyan-50 text-cyan-600 border border-cyan-200/60"
+                }`}
+              >
+                <Truck className="w-5 h-5" />
+              </div>
+              <div className="text-right">
+                <span className="text-3xl font-black text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                  {segmentCounts.contractor}
+                </span>
+                <span className="flex items-center gap-1 text-[11px] text-cyan-600 font-bold justify-end mt-0.5">
+                  <span className="w-2 h-2 rounded-full bg-cyan-500 animate-pulse" />
+                  Agencies
+                </span>
+              </div>
+            </div>
+            <div className="mt-3.5">
+              <h4 className="text-[15px] font-bold text-slate-900 dark:text-slate-100 tracking-tight">Contractor Teams</h4>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">6 Specialized Agencies</p>
+              <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                <span className="text-slate-400 font-semibold">KYC Health</span>
+                <span className="font-bold text-cyan-600 tabular-nums">{kycHealth.contractor}% Complete</span>
+              </div>
+            </div>
+          </div>
+        </button>
+        </>
+        )}
+      </div>
+
+      {/* 3. EXECUTIVE HRIS TOOLBAR, QUICK FILTERS & SEARCH */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 flex-1">
+            <div className="relative w-full sm:w-72">
+              <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search by name, ID, phone, Aadhaar, or role..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:border-indigo-500 font-medium"
+              />
+            </div>
+
+            {/* Quick-Filter Pill Strip */}
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-[11.5px] font-semibold">
+              {[
+                { key: "ALL", label: "All" },
+                { key: "KYC_COMPLETE", label: "KYC Complete" },
+                { key: "MISSING_KYC", label: "Missing KYC/Bank" },
+                { key: "ACTIVE", label: "Active" },
+              ].map((pill) => (
+                <button
+                  key={pill.key}
+                  type="button"
+                  onClick={() => {
+                    setQuickFilter(pill.key as typeof quickFilter);
+                    if (pill.key === "ACTIVE" && statusFilter !== "ACTIVE") {
+                      setStatusFilter("ACTIVE");
+                    }
+                  }}
+                  className={`px-2.5 py-1 rounded-lg transition cursor-pointer whitespace-nowrap ${
+                    quickFilter === pill.key
+                      ? "bg-white dark:bg-slate-900 text-indigo-700 shadow-2xs font-bold"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Primary + Add Employee CTA */}
+            <button
+              type="button"
+              onClick={handleOpenAdd}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs transition cursor-pointer"
+            >
+              <Plus size={14} />
+              <span>Add Employee</span>
+            </button>
+
+            {/* View Switcher: Table vs Cards */}
+            <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold border border-slate-200/80 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => setViewMode("table")}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                  viewMode === "table"
+                    ? "bg-white dark:bg-slate-900 text-indigo-600 shadow-xs font-black"
+                    : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                }`}
+                title="Modern SaaS Table View"
+              >
+                <List size={13} />
+                <span>Table</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("cards")}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                  viewMode === "cards"
+                    ? "bg-white dark:bg-slate-900 text-indigo-600 shadow-xs font-black"
+                    : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                }`}
+                title="Rich Interactive Cards View"
+              >
+                <LayoutGrid size={13} />
+                <span>Cards</span>
+              </button>
+            </div>
+
+            {/* Active / Archived Toggle */}
+            <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => setStatusFilter("ACTIVE")}
+                className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                  statusFilter === "ACTIVE"
+                    ? "bg-white dark:bg-slate-900 text-indigo-600 shadow-xs"
+                    : "text-slate-500"
+                }`}
+              >
+                Active ({workers.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatusFilter("ARCHIVED")}
+                className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                  statusFilter === "ARCHIVED"
+                    ? "bg-white dark:bg-slate-900 text-rose-600 shadow-xs"
+                    : "text-slate-500"
+                }`}
+              >
+                Archived
+              </button>
+            </div>
+
+            {isSuperAdmin && (
+              <button
+                type="button"
+                onClick={() => setShowSalaries((v) => !v)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs border transition cursor-pointer shadow-xs ${
+                  showSalaries
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100"
+                    : "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100"
+                }`}
+                title="Toggle Salary Visibility (Super Admin Only)"
+              >
+                {showSalaries ? <EyeOff size={13} /> : <Eye size={13} />}
+                <span>{showSalaries ? "Hide Salaries" : "Show Salaries"}</span>
+              </button>
+            )}
+
+            <Link
+              href="/attendance"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold text-xs hover:bg-blue-100 transition shadow-xs"
+            >
+              <Clock size={13} />
+              <span>Attendance &rarr;</span>
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* 4. SPLIT-PANE MASTER-DETAIL WORKFORCE DIRECTORY */}
+      {(() => {
+        const displayedWorkers = workers.filter((w) => {
+          const { completedSteps } = getWorkerDocSteps(w);
+          if (quickFilter === "KYC_COMPLETE") return completedSteps === 3;
+          if (quickFilter === "MISSING_KYC") return completedSteps < 3;
+          if (quickFilter === "ACTIVE") return w.status !== "ARCHIVED" && w.active !== false;
+          return true;
+        });
+
+        const spotlightWorker =
+          displayedWorkers.find((w) => w.id === spotlightWorkerId) || displayedWorkers[0] || null;
+        const spotlightIdx = spotlightWorker
+          ? displayedWorkers.findIndex((w) => w.id === spotlightWorker.id)
+          : 0;
+
+        return viewMode === "table" ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* LEFT PANE (8 cols): Clean 4-Column Executive Directory */}
+            <div className="lg:col-span-8 bg-white/95 dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)]">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="bg-slate-50/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold uppercase text-[11px] tracking-wider border-b border-slate-200 dark:border-slate-700">
+                    <tr>
+                      <th className="py-3.5 px-5 min-w-[235px]">Employee</th>
+                      <th className="py-3.5 px-4 min-w-[165px]">Contact</th>
+                      <th className="py-3.5 px-4 min-w-[140px]">Attendance</th>
+                      <th className="py-3.5 px-5 min-w-[140px] text-right">Salary</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {loading ? (
+                      <tr>
+                        <td colSpan={4} className="py-12 text-center text-slate-400">
+                          <Loader2 className="w-6 h-6 animate-spin mx-auto text-indigo-600 mb-2" />
+                          Loading workforce directory...
+                        </td>
+                      </tr>
+                    ) : displayedWorkers.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="py-12 text-center text-slate-400">
+                          No workforce profiles found matching current filters.
+                        </td>
+                      </tr>
+                    ) : (
+                      displayedWorkers.map((w, idx) => {
+                        const isContractor = activeSegment === "CONTRACTOR" || w.category === "CONTRACTOR_TEAM";
+                        const initials = getTwoLetterInitials(w.name);
+                        const avatarGrad = getRichGradientAvatar(w.name, idx);
+                        const displayName = toTitleCase(w.name);
+
+                        const rawRole = isContractor
+                          ? w.tradeSpecialty || w.specialty || "Roofing & Fabrication"
+                          : activeSegment === "INVI_OFFICE"
+                          ? w.designation || w.role || "Digital Hub"
+                          : w.designation || w.role || "Staff";
+                        const roleLabel = toTitleCase(rawRole);
+
+                        const isActiveWorker = w.status !== "ARCHIVED" && w.active !== false;
+                        const isSelected = spotlightWorker?.id === w.id;
+                        const isSalaryVisible = isSuperAdmin && showSalaries && !w.salaryMasked;
+                        const hasMonthly = Boolean(Number(w.monthlySalary || 0) > 0);
+                        const hasDaily = Boolean(Number(w.dailyWage || w.dailyRate || 0) > 0);
+                        const isMonthlyCycle =
+                          w.category === "OFFICE" ||
+                          w.category === "OFFICE_STAFF" ||
+                          w.payCycle === "MONTHLY";
+
+                        const attRate = w.attendanceRate || { markedDays: 0, totalDays: 24, percent: 0 };
+                        const phoneDigits = String(w.phone || "").replace(/\D/g, "");
+                        const waNumber = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
+
+                        return (
+                          <tr
+                            key={w.id}
+                            onClick={() => setSpotlightWorkerId(w.id)}
+                            className={`cursor-pointer transition-colors group ${
+                              isSelected
+                                ? "bg-indigo-50/70 dark:bg-indigo-950/30"
+                                : "hover:bg-slate-50/90 dark:hover:bg-slate-800/70"
+                            }`}
+                          >
+                            {/* 1. EMPLOYEE */}
+                            <td className="py-3.5 px-5 align-middle">
+                              <div className="flex items-center gap-3.5">
+                                <div className="relative shrink-0 transition-transform group-hover:scale-105">
+                                  {w.photoUrl ? (
+                                    <img
+                                      src={w.photoUrl}
+                                      alt={displayName}
+                                      className="w-10 h-10 rounded-full object-cover ring-2 ring-white shadow-sm"
+                                    />
+                                  ) : (
+                                    <div
+                                      className={`w-10 h-10 rounded-full ${avatarGrad} flex items-center justify-center font-bold text-xs tracking-wide`}
+                                    >
+                                      {initials}
+                                    </div>
+                                  )}
+                                  <span
+                                    className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-slate-900 ${
+                                      isActiveWorker ? "bg-emerald-500" : "bg-slate-400"
+                                    }`}
+                                  />
+                                </div>
+
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-[14px] text-slate-900 dark:text-slate-100 group-hover:text-indigo-700 transition truncate">
+                                    {displayName}
+                                  </div>
+                                  <div className="text-[11.5px] text-slate-500 font-medium truncate max-w-[220px] mt-0.5">
+                                    <span className="font-mono text-slate-600">{w.employeeCode || w.code || "—"}</span>
+                                    {" • "}
+                                    {roleLabel}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+
+                            {/* 2. CONTACT */}
+                            <td className="py-3.5 px-4 align-middle">
+                              {w.phone ? (
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">
+                                    {w.phone}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      navigator.clipboard?.writeText(String(w.phone));
+                                      setCopiedPhoneId(w.id);
+                                      setTimeout(
+                                        () => setCopiedPhoneId((prev) => (prev === w.id ? null : prev)),
+                                        1500
+                                      );
+                                    }}
+                                    className="p-1 rounded-md text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition cursor-pointer"
+                                    title="Copy phone number"
+                                  >
+                                    {copiedPhoneId === w.id ? (
+                                      <Check className="w-3 h-3 text-emerald-600" />
+                                    ) : (
+                                      <Copy className="w-3 h-3" />
+                                    )}
+                                  </button>
+                                  <a
+                                    href={`https://wa.me/${waNumber}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="p-1 rounded-md text-emerald-600 hover:bg-emerald-50 transition"
+                                    title="WhatsApp"
+                                  >
+                                    <MessageCircle className="w-3.5 h-3.5" />
+                                  </a>
+                                </div>
+                              ) : (
+                                <span className="text-[11.5px] font-medium text-slate-400">Not added</span>
+                              )}
+                            </td>
+
+                            {/* 3. ATTENDANCE */}
+                            <td className="py-3.5 px-4 align-middle tabular-nums">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap ${
+                                  attRate.percent >= 85
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                    : attRate.percent > 0
+                                    ? "bg-amber-50 text-amber-800 border-amber-200"
+                                    : "bg-slate-100 text-slate-500 border-slate-200"
+                                }`}
+                              >
+                                {attRate.markedDays}/{attRate.totalDays}d • {attRate.percent}%
+                              </span>
+                            </td>
+
+                            {/* 4. SALARY */}
+                            <td className="py-3.5 px-5 text-right align-middle tabular-nums">
+                              {!isSalaryVisible ? (
+                                <div className="inline-flex flex-col items-end gap-1">
+                                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 font-bold text-xs tracking-widest">
+                                    <span>••••••</span>
+                                    {isSuperAdmin && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setShowSalaries(true);
+                                        }}
+                                        className="text-slate-500 hover:text-indigo-600 transition cursor-pointer"
+                                        title="Reveal Salaries (Super Admin)"
+                                      >
+                                        <Eye className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                  </div>
+                                  <span
+                                    className={`text-[10.5px] px-2 py-0.5 rounded font-medium ${
+                                      isMonthlyCycle
+                                        ? "text-indigo-600 bg-indigo-50"
+                                        : "text-slate-600 bg-slate-100"
+                                    }`}
+                                  >
+                                    {isMonthlyCycle ? "Monthly" : "15-Day"}
+                                  </span>
+                                </div>
+                              ) : hasMonthly ? (
+                                <div className="inline-flex flex-col items-end gap-1">
+                                  <span className="font-bold text-[13px] text-slate-900 whitespace-nowrap">
+                                    {formatINR(Number(w.monthlySalary))}/mo
+                                  </span>
+                                  <span className="text-[10.5px] text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded font-medium">
+                                    Monthly
+                                  </span>
+                                </div>
+                              ) : hasDaily ? (
+                                <div className="inline-flex flex-col items-end gap-1">
+                                  <span className="font-bold text-[13px] text-slate-900 whitespace-nowrap">
+                                    ₹{Number(w.dailyWage || w.dailyRate).toLocaleString("en-IN")}/d
+                                  </span>
+                                  <span className="text-[10.5px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded font-medium">
+                                    {isMonthlyCycle ? "Monthly" : "15-Day"}
+                                  </span>
+                                </div>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* RIGHT PANE (4 cols): Live Selected Employee 360° Spotlight Card */}
+            <div className="lg:col-span-4 lg:sticky lg:top-6">
+              {spotlightWorker ? (() => {
+                const sw = spotlightWorker;
+                const { bankAcct, hasId, hasBank, hasSoftCopy, completedSteps } = getWorkerDocSteps(sw);
+                const swName = toTitleCase(sw.name);
+                const swInitials = getTwoLetterInitials(sw.name);
+                const swGrad = getRichGradientAvatar(sw.name, Math.max(0, spotlightIdx));
+                const isContractor = activeSegment === "CONTRACTOR" || sw.category === "CONTRACTOR_TEAM";
+                const swRole = toTitleCase(
+                  isContractor
+                    ? sw.tradeSpecialty || sw.specialty || "Roofing Contractor"
+                    : sw.designation || sw.role || "Staff"
+                );
+                const attRate = sw.attendanceRate || { markedDays: 0, totalDays: 24, percent: 0 };
+                const phoneDigits = String(sw.phone || "").replace(/\D/g, "");
+                const waNumber = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
+
+                return (
+                  <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-[0_10px_30px_-10px_rgba(15,23,42,0.12)]">
+                    {/* Sleek dark-slate gradient header */}
+                    <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 text-white p-5">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          {sw.photoUrl ? (
+                            <img
+                              src={sw.photoUrl}
+                              alt={swName}
+                              className="w-14 h-14 rounded-full object-cover ring-2 ring-white/25 shadow-md shrink-0"
+                            />
+                          ) : (
+                            <div
+                              className={`w-14 h-14 rounded-full ${swGrad} flex items-center justify-center font-extrabold text-base ring-2 ring-white/25 shrink-0`}
+                            >
+                              {swInitials}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="text-base font-bold text-white truncate">{swName}</h3>
+                              <span className="font-mono text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-white/15 text-indigo-100 border border-white/15">
+                                {sw.employeeCode || sw.code || "—"}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-300 font-medium mt-0.5 truncate">{swRole}</p>
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                              {sw.location || sw.address || "Erode HQ"}
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedWorkerForAction(sw);
+                            setShowDeleteModal(true);
+                          }}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-white/10 transition cursor-pointer shrink-0"
+                          title="Archive Profile"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      {/* Quick Call & WhatsApp strip */}
+                      <div className="mt-4 pt-3.5 border-t border-white/10 flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs text-slate-200 font-semibold">
+                          {sw.phone || "No phone recorded"}
+                        </span>
+                        {sw.phone && (
+                          <div className="flex items-center gap-1.5">
+                            <a
+                              href={`tel:${sw.phone}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold transition"
+                            >
+                              <Phone className="w-3 h-3" />
+                              <span>Call</span>
+                            </a>
+                            <a
+                              href={`https://wa.me/${waNumber}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 text-[11px] font-semibold border border-emerald-400/25 transition"
+                            >
+                              <MessageCircle className="w-3 h-3" />
+                              <span>WhatsApp</span>
+                            </a>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Card Body */}
+                    <div className="p-5 space-y-5">
+                      {/* 3-Item KYC & Bank Status Checklist */}
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+                          <span>KYC &amp; Bank Readiness</span>
+                          <span className={completedSteps === 3 ? "text-emerald-600" : "text-indigo-600"}>
+                            {completedSteps}/3 Verified
+                          </span>
+                        </div>
+                        <div className="space-y-2">
+                          {[
+                            {
+                              label: "Aadhaar Card",
+                              ok: hasId,
+                              detail: sw.aadhaarNumber
+                                ? `•••• ${String(sw.aadhaarNumber).slice(-4)}`
+                                : sw.panNumber
+                                ? `PAN: ${sw.panNumber}`
+                                : "Pending",
+                            },
+                            {
+                              label: "Bank Account",
+                              ok: hasBank,
+                              detail: hasBank ? `${sw.bankName || "Bank"} ••${bankAcct.slice(-4)}` : "Pending",
+                            },
+                            {
+                              label: "Signed Soft Copy",
+                              ok: hasSoftCopy,
+                              detail: hasSoftCopy ? "Uploaded" : "Pending",
+                            },
+                          ].map((item) => (
+                            <div
+                              key={item.label}
+                              className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs"
+                            >
+                              <div className="flex items-center gap-2">
+                                {item.ok ? (
+                                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                                ) : (
+                                  <span className="w-4 h-4 rounded-full border-2 border-slate-300 inline-block shrink-0" />
+                                )}
+                                <span className="font-semibold text-slate-800 dark:text-slate-200">{item.label}</span>
+                              </div>
+                              <span
+                                className={`text-[11px] font-medium ${
+                                  item.ok ? "text-emerald-700 font-semibold" : "text-slate-400"
+                                }`}
+                              >
+                                {item.detail}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Current Month Attendance Summary */}
+                      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
+                        <div className="flex items-center justify-between text-xs mb-2">
+                          <span className="font-bold text-slate-700 dark:text-slate-200">
+                            Current Month Attendance
+                          </span>
+                          <span
+                            className={`font-bold tabular-nums ${
+                              attRate.percent >= 85
+                                ? "text-emerald-700"
+                                : attRate.percent > 0
+                                ? "text-amber-700"
+                                : "text-slate-500"
+                            }`}
+                          >
+                            {attRate.markedDays}/{attRate.totalDays} days • {attRate.percent}%
+                          </span>
+                        </div>
+                        <div className="w-full h-2 rounded-full bg-slate-200/80 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              attRate.percent >= 85
+                                ? "bg-emerald-500"
+                                : attRate.percent > 0
+                                ? "bg-amber-500"
+                                : "bg-slate-300"
+                            }`}
+                            style={{ width: `${attRate.percent}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* 3 Instant Action Buttons */}
+                      <div className="space-y-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedWorkerForKyc(sw)}
+                          className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition cursor-pointer flex items-center justify-center gap-2"
+                        >
+                          <ShieldCheck className="w-4 h-4" />
+                          <span>Manage KYC &amp; Bank</span>
+                        </button>
+                        <div className="grid grid-cols-3 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(sw)}
+                            className="py-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAdvanceModalWorker(sw)}
+                            className="py-2 px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1"
+                          >
+                            <span>+ Advance</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setOfferExitModal({ mode: "OFFER_LETTER", worker: sw })}
+                            className="py-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>Letter</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })() : (
+                <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-400">
+                  Select an employee to view their 360° Spotlight Card.
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="bg-white/95 dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)]">
+            <div className="p-4 sm:p-5">
+              {loading ? (
+                <div className="py-16 text-center text-slate-400">
+                  <Loader2 className="w-7 h-7 animate-spin mx-auto text-blue-600 mb-2" />
+                  Loading workforce directory cards...
+                </div>
+              ) : displayedWorkers.length === 0 ? (
+                <div className="py-16 text-center text-slate-400">
+                  No workforce profiles found matching current filters.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                  {displayedWorkers.map((w, idx) => {
+                    const isContractor = activeSegment === "CONTRACTOR" || w.category === "CONTRACTOR_TEAM";
+                    const initials = getTwoLetterInitials(w.name);
+                    const avatarTone = getRichGradientAvatar(w.name, idx);
+                    const displayName = toTitleCase(w.name);
+
+                  const bankAcct = w.bankAccountNo || w.bankAccountNumber || "";
+                  const bankIfsc = w.bankIfsc || w.ifscCode || "";
+                  const hasId = Boolean(w.aadhaarNumber || w.panNumber || w.drivingLicenseNumber);
+                  const hasBank = Boolean(bankAcct && bankIfsc);
+                  const hasSoftCopy = Boolean(
+                    w.aadhaarDocUrl || w.panDocUrl || w.drivingLicenseDocUrl || w.photoUrl
+                  );
+                  const completedSteps = [hasId, hasBank, hasSoftCopy].filter(Boolean).length;
+                  const kycPercent = Math.round((completedSteps / 3) * 100);
+                  const isActiveWorker = w.status !== "ARCHIVED" && w.active !== false;
+                  const isSalaryVisible = isSuperAdmin && showSalaries && !w.salaryMasked;
+                  const phoneDigits = String(w.phone || "").replace(/\D/g, "");
+                  const waNumber = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
+
+                  return (
+                    <div
+                      key={w.id}
+                      className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between group relative overflow-hidden"
+                    >
+                      {/* Top status bar */}
+                      <div
+                        className={`absolute top-0 left-0 right-0 h-1 ${
+                          completedSteps === 3
+                            ? "bg-gradient-to-r from-emerald-500 to-teal-500"
+                            : "bg-gradient-to-r from-indigo-500 via-blue-500 to-cyan-500"
+                        }`}
+                      />
+
+                      <div>
+                        {/* Header: Avatar, Name, Code & Quick Contact */}
+                        <div className="flex items-start justify-between gap-3 pt-1">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedWorkerForKyc(w)}
+                              className="relative shrink-0 cursor-pointer"
+                              title="Open KYC Vault"
+                            >
+                              {w.photoUrl ? (
+                                <img
+                                  src={w.photoUrl}
+                                  alt={displayName}
+                                  className="w-10 h-10 rounded-full object-cover ring-2 ring-white shadow-sm"
+                                />
+                              ) : (
+                                <div
+                                  className={`w-10 h-10 rounded-full ${avatarTone} flex items-center justify-center font-bold text-xs tracking-wide`}
+                                >
+                                  {initials}
+                                </div>
+                              )}
+                              <span
+                                className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
+                                  isActiveWorker ? "bg-emerald-500" : "bg-slate-400"
+                                }`}
+                              />
+                            </button>
+
+                            <div className="min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedWorkerForKyc(w)}
+                                className="font-semibold text-slate-900 dark:text-slate-100 hover:text-indigo-600 transition text-left cursor-pointer text-[14.5px] truncate block max-w-[175px]"
+                              >
+                                {displayName}
+                              </button>
+                              <div className="flex items-center gap-1.5 mt-0.5">
+                                <span className="font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10.5px]">
+                                  {w.employeeCode || w.code || "—"}
+                                </span>
+                                <span className="text-[11px] text-slate-500 truncate max-w-[120px]">
+                                  {toTitleCase(
+                                    isContractor
+                                      ? w.tradeSpecialty || w.specialty || "Contractor"
+                                      : w.designation || w.role || "Staff"
+                                  )}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Quick Call & WhatsApp */}
+                          <div className="flex items-center gap-1 shrink-0">
+                            {w.phone && (
+                              <>
+                                <a
+                                  href={`tel:${w.phone}`}
+                                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition"
+                                  title={`Call ${w.phone}`}
+                                >
+                                  <Phone className="w-3.5 h-3.5" />
+                                </a>
+                                <a
+                                  href={`https://wa.me/${waNumber}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="w-7 h-7 rounded-lg flex items-center justify-center text-emerald-600 hover:bg-emerald-50 transition"
+                                  title="WhatsApp"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                </a>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Compensation & Bank */}
+                        <div className="mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                          <div className="text-xs text-slate-600 truncate">
+                            {bankAcct
+                              ? `${w.bankName || "Bank"} ••${bankAcct.slice(-4)}`
+                              : "No Bank on File"}
+                          </div>
+                          <div>
+                            {!isSalaryVisible ? (
+                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 font-bold text-[11px] tracking-widest">
+                                ••••••
+                              </span>
+                            ) : w.monthlySalary && Number(w.monthlySalary) > 0 ? (
+                              <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold px-2.5 py-0.5 rounded-lg text-xs tabular-nums">
+                                {formatINR(Number(w.monthlySalary))} / mo
+                              </span>
+                            ) : w.dailyWage || w.dailyRate ? (
+                              <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold px-2.5 py-0.5 rounded-lg text-xs tabular-nums">
+                                ₹{Number(w.dailyWage || w.dailyRate).toLocaleString("en-IN")} / day
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 text-xs">—</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* KYC Readiness Meter & 1-click Footer */}
+                      <div className="mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+                        <div className="flex items-center justify-between text-[11px] mb-1.5">
+                          <span className="text-slate-500 font-semibold">KYC Readiness ({completedSteps}/3)</span>
+                          <span
+                            className={`font-bold ${
+                              completedSteps === 3 ? "text-emerald-600" : "text-amber-600"
+                            }`}
+                          >
+                            {kycPercent}%
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1 mb-3">
+                          {[
+                            { label: "ID", ok: hasId },
+                            { label: "Bank", ok: hasBank },
+                            { label: "Soft Copy", ok: hasSoftCopy },
+                          ].map((s) => (
+                            <div key={s.label} className="flex flex-col gap-0.5">
+                              <div className={`h-1.5 rounded-full ${s.ok ? "bg-emerald-500" : "bg-slate-200"}`} />
+                              <span className={`text-[9.5px] font-medium ${s.ok ? "text-emerald-700" : "text-slate-400"}`}>
+                                {s.label}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedWorkerForKyc(w)}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-[11.5px] font-semibold transition cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Dossier (.zip)</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(w)}
+                            className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11.5px] font-semibold transition cursor-pointer"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* 5. WORKER KYC PROFILE DRAWER */}
+      <WorkerKycProfileDrawer
+        isOpen={Boolean(selectedWorkerForKyc)}
+        onClose={() => setSelectedWorkerForKyc(null)}
+        worker={selectedWorkerForKyc}
+        salaryVisible={isSuperAdmin && showSalaries}
+        onEdit={(w) => {
+          setSelectedWorkerForKyc(null);
+          handleOpenEdit(w);
+        }}
+        onRefresh={fetchWorkers}
+        onOpenOfferLetter={(w) => setOfferExitModal({ mode: "OFFER_LETTER", worker: w })}
+        onOpenExitFnf={(w) => setOfferExitModal({ mode: "EXIT_FNF", worker: w })}
+        onGiveAdvance={(w) => setAdvanceModalWorker(w)}
+      />
+
+      <QuickEmployeeAdvanceModal
+        isOpen={Boolean(advanceModalWorker)}
+        onClose={() => setAdvanceModalWorker(null)}
+        lockedEmployee={
+          advanceModalWorker
+            ? {
+                id: advanceModalWorker.id,
+                name: advanceModalWorker.name,
+                employeeCode: advanceModalWorker.employeeCode,
+                category: advanceModalWorker.category,
+                designation: advanceModalWorker.designation,
+              }
+            : null
+        }
+        onSuccess={fetchWorkers}
+      />
+
+      {offerExitModal && (
+        <OfferLetterAndExitModal
+          mode={offerExitModal.mode}
+          worker={offerExitModal.worker}
+          salaryVisible={isSuperAdmin || showSalaries}
+          onClose={() => setOfferExitModal(null)}
+          onSuccess={() => fetchWorkers()}
+        />
+      )}
+
+      {/* 6. LIFETIME ATTENDANCE DOSSIER MODAL */}
+      <EmployeeMultiYearDossierModal
+        isOpen={Boolean(selectedWorkerForDossier)}
+        onClose={() => setSelectedWorkerForDossier(null)}
+        employee={selectedWorkerForDossier}
+        isContractorTeam={activeSegment === "CONTRACTOR"}
+      />
+
+      {/* 7. SMART IMPORT MODAL */}
+      <LabourSmartImportModal
+        isOpen={showSmartImportModal}
+        onClose={() => setShowSmartImportModal(false)}
+        defaultCategory={
+          activeSegment === "TAMIL"
+            ? "TAMIL_LABOUR"
+            : activeSegment === "HINDI"
+            ? "HINDI_LABOUR"
+            : activeSegment === "CONTRACTOR"
+            ? "CONTRACTOR_TEAM"
+            : "OFFICE_STAFF"
+        }
+        defaultCompanyUnit={activeSegment === "INVI_OFFICE" ? "INVI_CREATION" : "STANDARD_ROOFS"}
+        onImportComplete={fetchWorkers}
+      />
+
+      {/* 8. ATTENDANCE & WORKFORCE SETTINGS MODAL */}
+      <AttendanceSettingsModal
+        isOpen={showSettingsModal}
+        onClose={() => setShowSettingsModal(false)}
+        onRefreshData={fetchWorkers}
+      />
+
+      {/* 9. ADD / EDIT WORKER MODAL WITH FULL KYC & UPLOADS */}
+      {showAddEditModal && (
+        <ViewportPortal onBackdropClick={() => setShowAddEditModal(false)}>
+          <div
+            className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xl max-w-3xl w-full flex flex-col max-h-[90vh] overflow-hidden relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/90 dark:bg-slate-850">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-md">
+                  <Edit2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                    {formData.id ? `Edit Profile: ${formData.name}` : `New Workforce Registration`}
+                    {formData.employeeCode && (
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                        {formData.employeeCode}
+                      </span>
+                    )}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Enterprise statutory KYC, banking credentials, identity documents and compensation
+                  </p>
+                </div>
+              </div>
+
+              {/* Standard Circular X Close Button */}
+              <button
+                type="button"
+                onClick={() => setShowAddEditModal(false)}
+                className="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors shadow-sm focus:outline-none cursor-pointer"
+                title="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Structured Multi-Step KYC Tabs */}
+            <div className="flex items-center px-6 pt-3 pb-2 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850/50 gap-2 overflow-x-auto text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => setModalKycTab("profile")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition cursor-pointer shrink-0 ${
+                  modalKycTab === "profile"
+                    ? "bg-blue-600 text-white shadow-xs"
+                    : "text-slate-600 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800"
+                }`}
+              >
+                <span>👤 Profile & Role</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setModalKycTab("kyc")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition cursor-pointer shrink-0 ${
+                  modalKycTab === "kyc"
+                    ? "bg-blue-600 text-white shadow-xs"
+                    : "text-slate-600 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800"
+                }`}
+              >
+                <ShieldCheck size={14} />
+                <span>KYC & Documents</span>
+                {(formData.aadhaarDocUrl || formData.panDocUrl || formData.drivingLicenseDocUrl) && (
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setModalKycTab("bank")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition cursor-pointer shrink-0 ${
+                  modalKycTab === "bank"
+                    ? "bg-blue-600 text-white shadow-xs"
+                    : "text-slate-600 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800"
+                }`}
+              >
+                <Building size={14} />
+                <span>Bank Details</span>
+                {formData.bankAccountNumber && (
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setModalKycTab("education")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition cursor-pointer shrink-0 ${
+                  modalKycTab === "education"
+                    ? "bg-blue-600 text-white shadow-xs"
+                    : "text-slate-600 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800"
+                }`}
+              >
+                <GraduationCap size={14} />
+                <span>Education & Experience</span>
+              </button>
+            </div>
+
+            {/* Modal Form Body */}
+            <form onSubmit={handleSaveWorker} className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
+              {/* TAB 1: PROFILE & ROLE */}
+              {modalKycTab === "profile" && (
+                <div className="space-y-5 animate-in fade-in duration-150">
+                  {/* Photo & Basic Details */}
+                  <div className="flex flex-col sm:flex-row gap-5 items-start">
+                    {/* Photo Upload Box */}
+                    <div className="flex flex-col items-center gap-2">
+                      <div className="w-24 h-24 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-800 flex items-center justify-center relative group">
+                        {formData.photoUrl ? (
+                          <img
+                            src={formData.photoUrl}
+                            alt="Profile"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="text-center p-2">
+                            <Upload className="w-5 h-5 text-slate-400 mx-auto mb-1" />
+                            <span className="text-[10px] text-slate-400 font-semibold block">Photo</span>
+                          </div>
+                        )}
+                        {uploadingField === "photoUrl" && (
+                          <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+                            <Loader2 className="w-5 h-5 text-white animate-spin" />
+                          </div>
+                        )}
+                      </div>
+                      <label className="cursor-pointer text-[11px] font-bold text-blue-600 hover:text-blue-700">
+                        Upload Photo
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) handleUploadFile("photoUrl", file);
+                          }}
+                        />
+                      </label>
+                    </div>
+
+                    {/* Name, Code, Father */}
+                    <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Full Name *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. Senthil Kumar"
+                          value={formData.name}
+                          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold outline-none focus:border-blue-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Employee / Contractor ID
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. SR011, TL-072, CON-007"
+                          value={formData.employeeCode || formData.empCode}
+                          onChange={(e) =>
+                            setFormData({ ...formData, employeeCode: e.target.value, empCode: e.target.value })
+                          }
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono outline-none focus:border-blue-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Father / Team Lead Name
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Murugesan"
+                          value={formData.fatherName || formData.contractorLeadName}
+                          onChange={(e) =>
+                            setFormData({
+                              ...formData,
+                              fatherName: e.target.value,
+                              contractorLeadName: e.target.value,
+                            })
+                          }
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none focus:border-blue-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Date of Birth
+                        </label>
+                        <input
+                          type="date"
+                          value={formData.dob}
+                          onChange={(e) => setFormData({ ...formData, dob: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none focus:border-blue-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Segment, Role & Compensation */}
+                  <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-3">
+                    <h4 className="font-bold text-slate-700 dark:text-slate-300 uppercase text-[10.5px] tracking-wider">
+                      Workforce Category & Remuneration
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Category</label>
+                        <select
+                          value={formData.category}
+                          onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold outline-none focus:border-blue-500"
+                        >
+                          <option value="OFFICE_STAFF">Office Staff</option>
+                          <option value="TAMIL_LABOUR">Tamil Site Labour</option>
+                          <option value="HINDI_LABOUR">Hindi Migrant Crew</option>
+                          <option value="CONTRACTOR_TEAM">Contractor Team</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Company Unit</label>
+                        <select
+                          value={formData.companyUnit}
+                          onChange={(e) => setFormData({ ...formData, companyUnit: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold outline-none focus:border-blue-500"
+                        >
+                          <option value="STANDARD_ROOFS">Standard Roofs</option>
+                          <option value="INVI_CREATION">Invi Creation</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Designation / Trade Specialty
+                        </label>
+                        <input
+                          type="text"
+                          placeholder={formData.companyUnit === "INVI_CREATION" ? "(Optional)" : "e.g. Fitter, Welder, HR"}
+                          value={formData.designation || formData.tradeSpecialty}
+                          onChange={(e) =>
+                            setFormData({
+                              ...formData,
+                              designation: e.target.value,
+                              tradeSpecialty: e.target.value,
+                            })
+                          }
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:border-blue-500"
+                        />
+                      </div>
+
+                      {formData.category === "OFFICE_STAFF" ? (
+                        <div>
+                          <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                            Fixed Monthly Salary (₹)
+                          </label>
+                          <input
+                            type="number"
+                            value={formData.monthlySalary}
+                            onChange={(e) =>
+                              setFormData({ ...formData, monthlySalary: Number(e.target.value) || 0 })
+                            }
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold outline-none focus:border-blue-500"
+                          />
+                        </div>
+                      ) : (
+                        <div>
+                          <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                            Daily Wage / Rate (₹)
+                          </label>
+                          <input
+                            type="number"
+                            value={formData.dailyWage}
+                            onChange={(e) =>
+                              setFormData({ ...formData, dailyWage: Number(e.target.value) || 0 })
+                            }
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold outline-none focus:border-blue-500"
+                          />
+                        </div>
+                      )}
+
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Phone Number</label>
+                        <input
+                          type="text"
+                          placeholder="e.g. 9876543210"
+                          value={formData.phone}
+                          onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono outline-none focus:border-blue-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Date of Joining</label>
+                        <input
+                          type="date"
+                          value={formData.dateOfJoining}
+                          onChange={(e) => setFormData({ ...formData, dateOfJoining: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:border-blue-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Location / Branch</label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Erode"
+                          value={formData.location}
+                          onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:border-blue-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">State</label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Tamil Nadu"
+                          value={formData.state}
+                          onChange={(e) => setFormData({ ...formData, state: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:border-blue-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Default Vehicle Allowance (₹)
+                        </label>
+                        <input
+                          type="number"
+                          placeholder="0"
+                          value={formData.defaultVehicleAllowance}
+                          onChange={(e) =>
+                            setFormData({ ...formData, defaultVehicleAllowance: Number(e.target.value) || 0 })
+                          }
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold outline-none focus:border-blue-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Full Address */}
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Full Residential Address</label>
+                    <textarea
+                      rows={2}
+                      placeholder="Street, Village / Town, District, State, PIN"
+                      value={formData.address}
+                      onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 2: KYC & STATUTORY DOCUMENTS */}
+              {modalKycTab === "kyc" && (
+                <div className="space-y-4 animate-in fade-in duration-150">
+                  <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-3">
+                    <h4 className="font-bold text-blue-700 dark:text-blue-400 uppercase text-[10.5px] tracking-wider">
+                      Statutory Identity & KYC Documents
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Aadhaar (12 Digits)</label>
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            maxLength={14}
+                            placeholder="1234 5678 9012"
+                            value={formData.aadhaarNumber}
+                            onChange={(e) => setFormData({ ...formData, aadhaarNumber: e.target.value })}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono outline-none focus:border-blue-500"
+                          />
+                          <label className="px-2.5 py-2 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 font-bold hover:bg-blue-100 cursor-pointer flex items-center justify-center shrink-0" title="Upload Aadhaar">
+                            <Upload className="w-3.5 h-3.5" />
+                            <input
+                              type="file"
+                              accept=".pdf,.png,.jpg,.jpeg"
+                              className="hidden"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) handleUploadFile("aadhaarDocUrl", f);
+                              }}
+                            />
+                          </label>
+                        </div>
+                        {formData.aadhaarDocUrl && (
+                          <a href={formData.aadhaarDocUrl} target="_blank" rel="noreferrer" className="text-[10px] text-emerald-600 hover:underline mt-1 block">
+                            ✓ Aadhaar Document Uploaded
+                          </a>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">PAN Card</label>
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            maxLength={10}
+                            placeholder="ABCDE1234F"
+                            value={formData.panNumber}
+                            onChange={(e) => setFormData({ ...formData, panNumber: e.target.value.toUpperCase() })}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono uppercase outline-none focus:border-blue-500"
+                          />
+                          <label className="px-2.5 py-2 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 font-bold hover:bg-blue-100 cursor-pointer flex items-center justify-center shrink-0" title="Upload PAN">
+                            <Upload className="w-3.5 h-3.5" />
+                            <input
+                              type="file"
+                              accept=".pdf,.png,.jpg,.jpeg"
+                              className="hidden"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) handleUploadFile("panDocUrl", f);
+                              }}
+                            />
+                          </label>
+                        </div>
+                        {formData.panDocUrl && (
+                          <a href={formData.panDocUrl} target="_blank" rel="noreferrer" className="text-[10px] text-emerald-600 hover:underline mt-1 block">
+                            ✓ PAN Document Uploaded
+                          </a>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Driving License</label>
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            placeholder="TN3320150001234"
+                            value={formData.drivingLicenseNumber}
+                            onChange={(e) => setFormData({ ...formData, drivingLicenseNumber: e.target.value })}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono outline-none focus:border-blue-500"
+                          />
+                          <label className="px-2.5 py-2 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 font-bold hover:bg-blue-100 cursor-pointer flex items-center justify-center shrink-0" title="Upload Driving License">
+                            <Upload className="w-3.5 h-3.5" />
+                            <input
+                              type="file"
+                              accept=".pdf,.png,.jpg,.jpeg"
+                              className="hidden"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) handleUploadFile("drivingLicenseDocUrl", f);
+                              }}
+                            />
+                          </label>
+                        </div>
+                        {formData.drivingLicenseDocUrl && (
+                          <a href={formData.drivingLicenseDocUrl} target="_blank" rel="noreferrer" className="text-[10px] text-emerald-600 hover:underline mt-1 block">
+                            ✓ DL Document Uploaded
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 3: BANK REMITTANCE */}
+              {modalKycTab === "bank" && (() => {
+                const filePrefix = `${formData.employeeCode || formData.empCode || "EMP"}_${(formData.name || "Employee").replace(/\s+/g, "_")}`;
+                return (
+                <div className="space-y-4 animate-in fade-in duration-150">
+                  <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-3">
+                    <h4 className="font-bold text-emerald-700 dark:text-emerald-400 uppercase text-[10.5px] tracking-wider">
+                      Direct Bank Remittance Credentials
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Bank Name</label>
+                        <input
+                          type="text"
+                          placeholder="e.g. State Bank of India"
+                          value={formData.bankName}
+                          onChange={(e) => setFormData({ ...formData, bankName: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:border-blue-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Account Number</label>
+                        <input
+                          type="text"
+                          placeholder="e.g. 39281048192"
+                          value={formData.bankAccountNo || formData.bankAccountNumber}
+                          onChange={(e) =>
+                            setFormData({
+                              ...formData,
+                              bankAccountNo: e.target.value,
+                              bankAccountNumber: e.target.value,
+                            })
+                          }
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono outline-none focus:border-blue-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">IFSC Code</label>
+                        <input
+                          type="text"
+                          placeholder="e.g. SBIN0001234"
+                          value={formData.bankIfsc}
+                          onChange={(e) => setFormData({ ...formData, bankIfsc: e.target.value.toUpperCase() })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono uppercase outline-none focus:border-blue-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Branch Name</label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Erode Main"
+                          value={formData.bankBranch}
+                          onChange={(e) => setFormData({ ...formData, bankBranch: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:border-blue-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-200/80 dark:border-slate-700 space-y-2">
+                      <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                        Bank Proof Document
+                      </div>
+                      <SeparateDocumentCard
+                        title="Bank Passbook Front Page / Cancelled Cheque"
+                        subtitle="Upload clear scan or photo (PDF / JPG / PNG)"
+                        url={formData.bankPassbookDoc}
+                        downloadName={`${filePrefix}_Bank_Passbook`}
+                        uploading={uploadingField === "bankPassbookDoc"}
+                        onUpload={(f) => handleUploadFile("bankPassbookDoc", f)}
+                        onRemove={() => setFormData((prev) => ({ ...prev, bankPassbookDoc: "" }))}
+                      />
+                    </div>
+                  </div>
+                </div>
+                );
+              })()}
+
+              {/* TAB 4: EDUCATION & EXPERIENCE */}
+              {modalKycTab === "education" && (() => {
+                const filePrefix = `${formData.employeeCode || formData.empCode || "EMP"}_${(formData.name || "Employee").replace(/\s+/g, "_")}`;
+                return (
+                <div className="space-y-4 animate-in fade-in duration-150">
+                  <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-3">
+                    <h4 className="font-bold text-purple-700 dark:text-purple-400 uppercase text-[10.5px] tracking-wider">
+                      Education &amp; Prior Experience (Text + Separate Certificate Files)
+                    </h4>
+                    <div className="grid grid-cols-1 gap-3">
+                      {[
+                        {
+                          label: "10th Standard",
+                          placeholder: "School, Year, Percentage",
+                          textValue: formData.tenthDetails,
+                          onTextChange: (val: string) => setFormData({ ...formData, tenthDetails: val }),
+                          docTitle: "10th Marksheet",
+                          docField: "edu10thDoc" as const,
+                          docUrl: formData.edu10thDoc,
+                          downloadName: `${filePrefix}_10th_Marksheet`,
+                        },
+                        {
+                          label: "12th Standard",
+                          placeholder: "School, Year, Percentage",
+                          textValue: formData.twelfthDetails,
+                          onTextChange: (val: string) => setFormData({ ...formData, twelfthDetails: val }),
+                          docTitle: "12th Marksheet",
+                          docField: "edu12thDoc" as const,
+                          docUrl: formData.edu12thDoc,
+                          downloadName: `${filePrefix}_12th_Marksheet`,
+                        },
+                        {
+                          label: "Degree / Diploma",
+                          placeholder: "College, Degree, Year",
+                          textValue: formData.graduationDetails,
+                          onTextChange: (val: string) => setFormData({ ...formData, graduationDetails: val }),
+                          docTitle: "Degree / Diploma Certificate",
+                          docField: "eduDegreeDoc" as const,
+                          docUrl: formData.eduDegreeDoc,
+                          downloadName: `${filePrefix}_Degree_Certificate`,
+                        },
+                        {
+                          label: "Prior Experience (Optional)",
+                          placeholder: "Previous Company & Years (e.g. ABC Infra • 2 yrs)",
+                          textValue: formData.priorExperienceText,
+                          onTextChange: (val: string) => setFormData({ ...formData, priorExperienceText: val }),
+                          docTitle: "Experience / Relieving Letter",
+                          docField: "experienceLetterDoc" as const,
+                          docUrl: formData.experienceLetterDoc,
+                          downloadName: `${filePrefix}_Experience_Letter`,
+                        },
+                      ].map((row) => (
+                        <div
+                          key={row.docField}
+                          className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/70 space-y-2.5"
+                        >
+                          <div>
+                            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                              {row.label}
+                            </label>
+                            <input
+                              type="text"
+                              placeholder={row.placeholder}
+                              value={row.textValue}
+                              onChange={(e) => row.onTextChange(e.target.value)}
+                              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:border-blue-500"
+                            />
+                          </div>
+                          <SeparateDocumentCard
+                            title={row.docTitle}
+                            subtitle="Separate certificate file (PDF / JPG / PNG)"
+                            url={row.docUrl}
+                            downloadName={row.downloadName}
+                            uploading={uploadingField === row.docField}
+                            onUpload={(f) => handleUploadFile(row.docField, f)}
+                            onRemove={() => setFormData((prev) => ({ ...prev, [row.docField]: "" }))}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                );
+              })()}
+
+              {/* Form Buttons */}
+              <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+                <div className="flex items-center gap-2">
+                  {modalKycTab !== "profile" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (modalKycTab === "education") setModalKycTab("bank");
+                        else if (modalKycTab === "bank") setModalKycTab("kyc");
+                        else if (modalKycTab === "kyc") setModalKycTab("profile");
+                      }}
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 font-semibold transition"
+                    >
+                      ← Previous
+                    </button>
+                  )}
+                  {modalKycTab !== "education" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (modalKycTab === "profile") setModalKycTab("kyc");
+                        else if (modalKycTab === "kyc") setModalKycTab("bank");
+                        else if (modalKycTab === "bank") setModalKycTab("education");
+                      }}
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition"
+                    >
+                      Next Step →
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddEditModal(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold hover:bg-slate-50 transition shadow-xs"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold transition shadow-md shadow-blue-500/20"
+                  >
+                    Save Profile & KYC
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </ViewportPortal>
+      )}
+
+      {/* 10. ARCHIVE / SOFT-DELETE CONFIRM MODAL */}
+      {showDeleteModal && selectedWorkerForAction && (
+        <ArchiveConfirmModal
+          isOpen={showDeleteModal}
+          onClose={() => {
+            setShowDeleteModal(false);
+            setSelectedWorkerForAction(null);
+          }}
+          onConfirm={handleDeleteWorker}
+          title={`Archive ${selectedWorkerForAction.name} (${selectedWorkerForAction.employeeCode || selectedWorkerForAction.code})`}
+          message={`Are you sure you want to move this record to the Recycle Bin? All attendance logs and historical wage entries will remain preserved.`}
+          isRestore={false}
+        />
+      )}
+    </div>
+  );
+}

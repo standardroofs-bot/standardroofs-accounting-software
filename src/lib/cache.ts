@@ -171,7 +171,7 @@ export async function withCache<T>(
 export function invalidateRouteCache(pathname: string): void {
   if (pathname.includes("/attendance") || pathname.includes("/leave-requests")) {
     serverCache.invalidateTags(["attendance", "dashboard"]);
-  } else if (pathname.includes("/labour") || pathname.includes("/contractors")) {
+  } else if (pathname.includes("/people") || pathname.includes("/labour") || pathname.includes("/contractors")) {
     serverCache.invalidateTags(["labour", "attendance", "dashboard"]);
   } else if (pathname.includes("/inventory") || pathname.includes("/price-catalog")) {
     serverCache.invalidateTags(["inventory", "catalog", "dashboard"]);

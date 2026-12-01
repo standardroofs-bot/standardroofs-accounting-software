@@ -260,7 +260,7 @@ const WORKSPACES: WorkspaceConfig[] = [
         title: "Workforce Management",
         items: [
           { name: "Standard Attendance", href: "/attendance", icon: Clock, badge: "Live", moduleKey: "attendance" },
-          { name: "Standard People", href: "/labour", icon: Users2, badge: "HRIS", moduleKey: "labour" },
+          { name: "Standard People", href: "/people", icon: Users2, badge: "HRIS", moduleKey: "labour" },
           { name: "Standard Payroll", href: "/payroll", icon: Coins, moduleKey: "payroll" },
           { name: "Staff & Crew Advances", href: "/advances", icon: Wallet, badge: "Pay Sync", moduleKey: "advances" },
           { name: "Standard Recycle Bin", href: "/recycle-bin", icon: Trash2, badge: "Restore", moduleKey: "recycle_bin" },
@@ -378,7 +378,7 @@ export function Sidebar() {
       if (currentWorkspace !== "site_fleet" && currentWorkspace !== "all") {
         setCurrentWorkspace("site_fleet");
       }
-    } else if (pathname.startsWith("/labour") || pathname.startsWith("/attendance") || pathname.startsWith("/payroll") || pathname.startsWith("/e-sign")) {
+    } else if (pathname.startsWith("/people") || pathname.startsWith("/labour") || pathname.startsWith("/attendance") || pathname.startsWith("/payroll") || pathname.startsWith("/e-sign")) {
       if (currentWorkspace !== "hr_payroll" && currentWorkspace !== "all") {
         setCurrentWorkspace("hr_payroll");
       }

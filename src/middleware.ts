@@ -59,6 +59,7 @@ const ROUTE_MODULE_MAP: Record<string, ModuleKey> = {
   "/api/fleet": "fleet",
   "/inventory": "inventory",
   "/api/inventory": "inventory",
+  "/people": "labour",
   "/labour": "labour",
   "/api/labour": "labour",
   "/payroll": "labour",
@@ -256,6 +257,8 @@ export async function middleware(request: NextRequest) {
     const isHrAllowed =
       pathname === "/attendance" ||
       pathname.startsWith("/attendance/") ||
+      pathname === "/people" ||
+      pathname.startsWith("/people/") ||
       pathname === "/labour" ||
       pathname.startsWith("/labour/") ||
       pathname === "/payroll" ||

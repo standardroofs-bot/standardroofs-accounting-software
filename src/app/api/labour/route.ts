@@ -139,6 +139,15 @@ export async function GET(request: Request) {
           where: {
             companyId: tenant.companyId,
             ...(status !== "ALL" ? { status } : {}),
+            ...(search
+              ? {
+                  OR: [
+                    { name: { contains: search, mode: "insensitive" } },
+                    { code: { contains: search, mode: "insensitive" } },
+                    { phone: { contains: search, mode: "insensitive" } },
+                  ],
+                }
+              : {}),
           },
           include: {
             dailyLogs: {
