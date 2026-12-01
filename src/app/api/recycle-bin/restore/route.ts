@@ -199,6 +199,67 @@ export async function POST(request: Request) {
         break;
       }
 
+      case "ESIGN_TEMPLATE": {
+        const { id: origId, requests, ...tplData } = payload;
+        await prisma.eSignTemplate.create({
+          data: {
+            ...tplData,
+            id: origId,
+            createdAt: tplData.createdAt ? new Date(tplData.createdAt) : new Date(),
+            updatedAt: new Date(),
+          },
+        });
+        break;
+      }
+
+      case "ESIGN_REQUEST": {
+        const { id: origId, signers, auditEvents, template, ...reqData } = payload;
+        let validTemplateId: string | null = reqData.templateId || null;
+        if (validTemplateId) {
+          const tplExists = await prisma.eSignTemplate.findUnique({
+            where: { id: validTemplateId },
+            select: { id: true },
+          });
+          if (!tplExists) validTemplateId = null;
+        }
+        await prisma.eSignRequest.create({
+          data: {
+            ...reqData,
+            id: origId,
+            templateId: validTemplateId,
+            expiresAt: reqData.expiresAt ? new Date(reqData.expiresAt) : null,
+            completedAt: reqData.completedAt ? new Date(reqData.completedAt) : null,
+            createdAt: reqData.createdAt ? new Date(reqData.createdAt) : new Date(),
+            updatedAt: new Date(),
+            ...(Array.isArray(signers) && signers.length > 0
+              ? {
+                  signers: {
+                    create: signers.map(({ requestId, ...s }: any) => ({
+                      ...s,
+                      viewedAt: s.viewedAt ? new Date(s.viewedAt) : null,
+                      signedAt: s.signedAt ? new Date(s.signedAt) : null,
+                      declinedAt: s.declinedAt ? new Date(s.declinedAt) : null,
+                      createdAt: s.createdAt ? new Date(s.createdAt) : new Date(),
+                      updatedAt: new Date(),
+                    })),
+                  },
+                }
+              : {}),
+            ...(Array.isArray(auditEvents) && auditEvents.length > 0
+              ? {
+                  auditEvents: {
+                    create: auditEvents.map(({ id: _eid, requestId, ...ev }: any) => ({
+                      ...ev,
+                      createdAt: ev.createdAt ? new Date(ev.createdAt) : new Date(),
+                    })),
+                  },
+                }
+              : {}),
+          },
+        });
+        break;
+      }
+
       default: {
         return NextResponse.json({ success: false, error: `Unsupported entity type: ${item.entityType}` }, { status: 400 });
       }

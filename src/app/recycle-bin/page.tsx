@@ -180,6 +180,18 @@ export default function RecycleBinPage() {
           color: "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border-rose-200",
           icon: DollarSign,
         };
+      case "ESIGN_TEMPLATE":
+        return {
+          label: "E-Sign Template",
+          color: "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300 border-violet-200",
+          icon: FileText,
+        };
+      case "ESIGN_REQUEST":
+        return {
+          label: "E-Sign Document",
+          color: "bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 border-purple-200",
+          icon: FileText,
+        };
       default:
         return {
           label: type,
@@ -263,6 +275,8 @@ export default function RecycleBinPage() {
             { id: "COMPANY_HOLIDAY", label: "Holidays" },
             { id: "INVOICE", label: "Invoices" },
             { id: "EXPENSE", label: "Expenses" },
+            { id: "ESIGN_REQUEST", label: "E-Sign Documents" },
+            { id: "ESIGN_TEMPLATE", label: "E-Sign Templates" },
           ].map((cat) => (
             <button
               key={cat.id}

@@ -119,11 +119,31 @@ export async function DELETE(
   const { id } = await context.params;
   const existing = await prisma.eSignRequest.findFirst({
     where: { id, companyId: tenant.companyId },
+    include: {
+      signers: true,
+      auditEvents: true,
+    },
   });
   if (!existing) {
     return NextResponse.json({ error: "Request not found" }, { status: 404 });
   }
 
+  await prisma.recycleBinItem.create({
+    data: {
+      companyId: tenant.companyId,
+      entityType: "ESIGN_REQUEST",
+      entityId: existing.id,
+      title: existing.title,
+      subtitle: `E-Sign Document (${existing.status})${
+        existing.signers.length > 0
+          ? ` · ${existing.signers.map((s) => s.name).join(", ")}`
+          : ""
+      }`,
+      payloadJson: JSON.stringify(existing),
+      deletedBy: tenant.session.name || "Admin",
+    },
+  });
+
   await prisma.eSignRequest.delete({ where: { id } });
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, movedToRecycleBin: true });
 }

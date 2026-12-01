@@ -81,10 +81,22 @@ export async function DELETE(
     return NextResponse.json({ error: "Template not found" }, { status: 404 });
   }
 
+  await prisma.recycleBinItem.create({
+    data: {
+      companyId: tenant.companyId,
+      entityType: "ESIGN_TEMPLATE",
+      entityId: existing.id,
+      title: existing.name,
+      subtitle: `E-Sign Template (${existing.category})`,
+      payloadJson: JSON.stringify(existing),
+      deletedBy: tenant.session.name || "Admin",
+    },
+  });
+
   await prisma.eSignRequest.updateMany({
     where: { templateId: id },
     data: { templateId: null },
   });
   await prisma.eSignTemplate.delete({ where: { id } });
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, movedToRecycleBin: true });
 }
