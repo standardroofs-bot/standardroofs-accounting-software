@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
+import { getPublicAppUrlFromHeaders } from "@/lib/esignUrl";
 import NewRequestClient from "@/components/esign/NewRequestClient";
 import type { DocumentField, SignerRole } from "@/lib/esignTypes";
 
@@ -24,11 +25,7 @@ export default async function ESignNewRequestPage({
   });
 
   const h = await headers();
-  const host = h.get("host") || "localhost:3000";
-  const proto = h.get("x-forwarded-proto") || "http";
-  const publicBaseUrl = (
-    process.env.NEXT_PUBLIC_APP_URL || `${proto}://${host}`
-  ).replace(/\/+$/, "");
+  const publicBaseUrl = getPublicAppUrlFromHeaders(h);
 
   const options = templates.map((t) => {
     const roles = JSON.parse(t.rolesJson || "[]") as SignerRole[];

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { readPdfBuffer, savePdfBuffer, generateSecureToken } from "@/lib/esignStorage";
 import { applySignaturesAndFinalizePdf } from "@/lib/esignPdf";
 import { dispatchInvite, sendCompletedCopiesEmail } from "@/lib/esignDispatch";
+import { getPublicAppUrl } from "@/lib/esignUrl";
 import { reverseGeocode } from "@/lib/esignGeocode";
 import { CATEGORY_LABELS, type DocumentField } from "@/lib/esignTypes";
 
@@ -269,14 +270,7 @@ export async function POST(
       },
     });
 
-    const originHeader = req.headers.get("origin") || "";
-    const hostHeader = req.headers.get("host") || "localhost:3000";
-    const protoHeader = req.headers.get("x-forwarded-proto") || "http";
-    const baseUrl = (
-      process.env.NEXT_PUBLIC_APP_URL ||
-      originHeader ||
-      `${protoHeader}://${hostHeader}`
-    ).replace(/\/+$/, "");
+    const baseUrl = getPublicAppUrl(req);
     const signUrl = `${baseUrl}/sign/${newToken}`;
 
     await dispatchInvite({
@@ -415,14 +409,7 @@ export async function POST(
   const nextWaiting = updatedSigners.find((s) => s.status === "WAITING");
   const allSigned = updatedSigners.every((s) => s.status === "SIGNED");
 
-  const originHeader = req.headers.get("origin") || "";
-  const hostHeader = req.headers.get("host") || "localhost:3000";
-  const protoHeader = req.headers.get("x-forwarded-proto") || "http";
-  const baseUrl = (
-    process.env.NEXT_PUBLIC_APP_URL ||
-    originHeader ||
-    `${protoHeader}://${hostHeader}`
-  ).replace(/\/+$/, "");
+  const baseUrl = getPublicAppUrl(req);
 
   const companyName =
     signer.request.companyId === "invi-creation" ? "Invi Creation" : "Standard Roofs";

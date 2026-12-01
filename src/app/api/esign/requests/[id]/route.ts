@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
+import { getPublicAppUrl } from "@/lib/esignUrl";
 import { dispatchInvite } from "@/lib/esignDispatch";
 
 export async function GET(
@@ -72,14 +73,7 @@ export async function PATCH(
         (s.status === "PENDING" || s.status === "VIEWED") &&
         (!signerId || s.id === signerId)
     );
-    const originHeader = req.headers.get("origin") || "";
-    const hostHeader = req.headers.get("host") || "localhost:3000";
-    const protoHeader = req.headers.get("x-forwarded-proto") || "http";
-    const baseUrl = (
-      process.env.NEXT_PUBLIC_APP_URL ||
-      originHeader ||
-      `${protoHeader}://${hostHeader}`
-    ).replace(/\/+$/, "");
+    const baseUrl = getPublicAppUrl(req);
 
     const results = [];
     for (const s of pendingSigners) {

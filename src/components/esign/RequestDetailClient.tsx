@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -17,6 +17,10 @@ import {
   Smartphone,
   Trash2,
   RefreshCw,
+  Mail,
+  QrCode,
+  X,
+  Info,
 } from "lucide-react";
 import { CATEGORY_LABELS, type DocumentCategory } from "@/lib/esignTypes";
 
@@ -66,6 +70,21 @@ export default function RequestDetailClient({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [voiding, setVoiding] = useState(false);
   const [isLiveSyncing, setIsLiveSyncing] = useState(false);
+  const [sendingKey, setSendingKey] = useState<string | null>(null);
+  const [deliveryNotice, setDeliveryNotice] = useState<{
+    type: "success" | "info" | "error";
+    text: string;
+  } | null>(null);
+  const [smsFallbackModal, setSmsFallbackModal] = useState<{
+    signerName: string;
+    phone: string;
+    smsUrl: string;
+    smsText: string;
+    signUrl: string;
+    qrDataUrl: string | null;
+    reason?: string;
+  } | null>(null);
+  const [copiedSms, setCopiedSms] = useState(false);
 
   // Real-time live status synchronization: polls every 2.5s while pending/partial
   useEffect(() => {
@@ -166,29 +185,96 @@ export default function RequestDetailClient({
     } for electronic signature.\n\nReview & Sign here:\n${signUrl}`;
   }
 
-  function openWhatsApp(
+  async function sendChannel(
     signer: RequestDetailProps["request"]["signers"][number],
-    useDesktopApp = false
+    channel: "WHATSAPP" | "EMAIL" | "SMS",
+    useWhatsappApp = false
   ) {
-    let digits = signer.phone.replace(/\D/g, "");
-    if (digits.length === 10) digits = `91${digits}`;
-    const text = encodeURIComponent(buildShareMessage(signer));
-    if (useDesktopApp) {
-      window.location.href = digits
-        ? `whatsapp://send?phone=${digits}&text=${text}`
-        : `whatsapp://send?text=${text}`;
-      return;
-    }
-    const waUrl = digits
-      ? `https://web.whatsapp.com/send?phone=${digits}&text=${text}`
-      : `https://web.whatsapp.com/send?text=${text}`;
-    window.open(waUrl, "_blank", "noopener,noreferrer");
-  }
+    const key = `${signer.id}:${channel}`;
+    setSendingKey(key);
+    setDeliveryNotice(null);
+    try {
+      const res = await fetch("/api/esign/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestId: request.id,
+          signerId: signer.id,
+          channel,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setDeliveryNotice({
+          type: "error",
+          text: data.error || `Failed to dispatch via ${channel}.`,
+        });
+        return;
+      }
 
-  function openSms(signer: RequestDetailProps["request"]["signers"][number]) {
-    const cleanPhone = signer.phone.replace(/[^\d+]/g, "");
-    const text = encodeURIComponent(buildShareMessage(signer));
-    window.location.href = `sms:${cleanPhone}?body=${text}`;
+      router.refresh();
+
+      if (channel === "WHATSAPP") {
+        const waUrl: string = data.dispatch?.whatsapp?.deepLink || "";
+        if (useWhatsappApp) {
+          const digits = signer.phone.replace(/\D/g, "");
+          const normDigits = digits.length === 10 ? `91${digits}` : digits;
+          const textParam = encodeURIComponent(data.dispatch?.whatsapp?.message || buildShareMessage(signer));
+          window.location.href = normDigits
+            ? `whatsapp://send?phone=${normDigits}&text=${textParam}`
+            : `whatsapp://send?text=${textParam}`;
+        } else if (waUrl) {
+          window.open(waUrl, "_blank", "noopener,noreferrer");
+        }
+        setDeliveryNotice({
+          type: "success",
+          text: `WhatsApp invite prepared & logged for ${signer.name}.`,
+        });
+      } else if (channel === "EMAIL") {
+        const em = data.dispatch?.email;
+        if (em?.sent) {
+          setDeliveryNotice({
+            type: "success",
+            text: `Signing email sent to ${signer.email} via ${em.provider?.toUpperCase() || "SMTP"}.`,
+          });
+        } else {
+          if (em?.mailtoUrl) {
+            window.location.href = em.mailtoUrl;
+          }
+          setDeliveryNotice({
+            type: "info",
+            text: `Opened your default email client (mailto fallback). Tip: ${
+              em?.reason || "Add SMTP_HOST/SMTP_USER/SMTP_PASS or RESEND_API_KEY in .env for 1-click background email."
+            }`,
+          });
+        }
+      } else if (channel === "SMS") {
+        const sm = data.dispatch?.sms;
+        if (sm?.autoSent) {
+          setDeliveryNotice({
+            type: "success",
+            text: `SMS dispatched to ${signer.phone} via ${sm.provider?.toUpperCase() || "Gateway"}.`,
+          });
+        } else {
+          setSmsFallbackModal({
+            signerName: signer.name,
+            phone: signer.phone,
+            smsUrl: sm?.smsUrl || `sms:${signer.phone}`,
+            smsText: sm?.smsText || buildShareMessage(signer),
+            signUrl: data.signUrl || getSignUrl(signer.token),
+            qrDataUrl: data.qrDataUrl || null,
+            reason: sm?.reason,
+          });
+        }
+      }
+    } catch {
+      setDeliveryNotice({
+        type: "error",
+        text: "Network error while dispatching invitation.",
+      });
+    } finally {
+      setSendingKey(null);
+    }
   }
 
   async function handleVoid() {
@@ -313,9 +399,36 @@ export default function RequestDetailClient({
 
       {/* Signers & Share Links */}
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-        <div className="px-5 py-4 border-b border-slate-200 font-semibold text-slate-900">
-          Signers &amp; Sharing Links
+        <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold text-slate-900">Signers &amp; Sharing Links</span>
+          <span className="text-[11px] text-slate-500">
+            External signers open <code className="bg-slate-100 px-1.5 py-0.5 rounded">/sign/...</code> directly without ERP login
+          </span>
         </div>
+
+        {deliveryNotice && (
+          <div
+            className={`mx-4 mt-4 p-3 rounded-xl border text-xs font-medium flex items-start justify-between gap-3 ${
+              deliveryNotice.type === "success"
+                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                : deliveryNotice.type === "error"
+                ? "bg-rose-50 border-rose-200 text-rose-800"
+                : "bg-indigo-50 border-indigo-200 text-indigo-800"
+            }`}
+          >
+            <div className="flex items-start gap-2">
+              <Info className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{deliveryNotice.text}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDeliveryNotice(null)}
+              className="p-0.5 rounded hover:bg-black/5 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
         <div className="divide-y divide-slate-100">
           {request.signers.map((s) => (
             <div
@@ -378,17 +491,19 @@ export default function RequestDetailClient({
 
                 <button
                   type="button"
-                  onClick={() => openWhatsApp(s, false)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
-                  title="Opens directly in WhatsApp Web (skips api.whatsapp.com screen)"
+                  disabled={sendingKey === `${s.id}:WHATSAPP`}
+                  onClick={() => sendChannel(s, "WHATSAPP", false)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                  title="Send clickable signing link via WhatsApp & log in Audit Trail"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
-                  WhatsApp Web
+                  {sendingKey === `${s.id}:WHATSAPP` ? "Sending..." : "WhatsApp"}
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => openWhatsApp(s, true)}
+                  disabled={sendingKey === `${s.id}:WHATSAPP`}
+                  onClick={() => sendChannel(s, "WHATSAPP", true)}
                   className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold cursor-pointer"
                   title="Opens directly in WhatsApp Desktop App"
                 >
@@ -397,11 +512,24 @@ export default function RequestDetailClient({
 
                 <button
                   type="button"
-                  onClick={() => openSms(s)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+                  disabled={sendingKey === `${s.id}:EMAIL`}
+                  onClick={() => sendChannel(s, "EMAIL")}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                  title="Send via SMTP/Resend (or pre-filled Email client fallback)"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  {sendingKey === `${s.id}:EMAIL` ? "Sending..." : "Email"}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={sendingKey === `${s.id}:SMS`}
+                  onClick={() => sendChannel(s, "SMS")}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                  title="Send via Fast2SMS/Twilio or open SMS + QR modal"
                 >
                   <Smartphone className="w-3.5 h-3.5" />
-                  Send via SMS
+                  {sendingKey === `${s.id}:SMS` ? "Sending..." : "SMS / QR"}
                 </button>
 
                 <Link
@@ -467,6 +595,76 @@ export default function RequestDetailClient({
           </div>
         </div>
       </div>
+      {/* SMS Fallback + Mobile QR Code Modal */}
+      {smsFallbackModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <div className="flex items-center gap-2">
+                <QrCode className="w-4 h-4 text-blue-600" />
+                <span className="font-bold text-sm text-slate-900">
+                  SMS &amp; Mobile QR • {smsFallbackModal.signerName}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSmsFallbackModal(null)}
+                className="p-1 rounded-lg text-slate-500 hover:bg-slate-200/70 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 text-xs">
+              {smsFallbackModal.qrDataUrl && (
+                <div className="flex flex-col items-center bg-slate-50 border border-slate-200 rounded-xl p-4">
+                  <img
+                    src={smsFallbackModal.qrDataUrl}
+                    alt="Scan to Sign QR"
+                    className="w-40 h-40 rounded-lg border border-slate-200 bg-white p-1.5"
+                  />
+                  <span className="text-[11px] font-semibold text-slate-600 mt-2">
+                    Scan with phone camera to open signing page directly
+                  </span>
+                </div>
+              )}
+
+              <div>
+                <div className="font-semibold text-slate-700 mb-1">SMS Message Ready to Send</div>
+                <pre className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-700 whitespace-pre-wrap break-all font-sans">
+                  {smsFallbackModal.smsText}
+                </pre>
+              </div>
+
+              {smsFallbackModal.reason && (
+                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px]">
+                  <strong>Gateway Tip:</strong> {smsFallbackModal.reason}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                <a
+                  href={smsFallbackModal.smsUrl}
+                  className="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 font-bold"
+                >
+                  Open Device SMS App
+                </a>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(smsFallbackModal.smsText);
+                    setCopiedSms(true);
+                    setTimeout(() => setCopiedSms(false), 2000);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer"
+                >
+                  {copiedSms ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedSms ? "Copied SMS Text!" : "Copy SMS Text"}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

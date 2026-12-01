@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
+import { getPublicAppUrl } from "@/lib/esignUrl";
 import { dispatchInvite } from "@/lib/esignDispatch";
 import {
   generateSecureToken,
@@ -231,14 +232,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const originHeader = req.headers.get("origin") || "";
-    const hostHeader = req.headers.get("host") || "localhost:3000";
-    const protoHeader = req.headers.get("x-forwarded-proto") || "http";
-    const baseUrl = (
-      process.env.NEXT_PUBLIC_APP_URL ||
-      originHeader ||
-      `${protoHeader}://${hostHeader}`
-    ).replace(/\/+$/, "");
+    const baseUrl = getPublicAppUrl(req);
 
     if (mode === "BULK") {
       const bulkRows = Array.isArray(body.bulkRecipients)
