@@ -23,6 +23,8 @@ import {
   Pencil,
   Receipt,
   History,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { exportToExcel } from "@/lib/exportUtils";
 import { BrandedPayslip, BrandedPayslipItem } from "@/components/payroll/BrandedPayslip";
@@ -170,6 +172,26 @@ export default function StandardPayrollPage() {
     recommendedIncentive: 500,
     reviewerNotes: "",
   });
+  const [canRevealSalaries, setCanRevealSalaries] = useState(false);
+  const [showSalaries, setShowSalaries] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success) {
+          const role = String(d.user?.role || "").toUpperCase();
+          if (role === "SUPER_ADMIN" || role === "MANAGING_DIRECTOR") {
+            setCanRevealSalaries(true);
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const isSalaryVisible = canRevealSalaries && showSalaries;
+  const maskMoney = (val: number) => (isSalaryVisible ? formatINR(val) : "₹••••••");
+
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [registerMode, setRegisterMode] = useState<"projected" | "accrued">("projected");
   const [showAddModal, setShowAddModal] = useState(false);
@@ -889,7 +911,7 @@ export default function StandardPayrollPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <TactileKpiCard
           label="Total Gross Payroll"
-          value={formatINR(displayGross)}
+          value={maskMoney(displayGross)}
           subtext="Earned base wages before deductions"
           accent="indigo"
           icon={<Users size={16} />}
@@ -903,7 +925,7 @@ export default function StandardPayrollPage() {
 
         <TactileKpiCard
           label="Total Deductions"
-          value={formatINR(displayDeductions)}
+          value={maskMoney(displayDeductions)}
           subtext="Mid-cycle cash advances & expense balances"
           accent="rose"
           icon={<Wallet size={16} />}
@@ -912,7 +934,7 @@ export default function StandardPayrollPage() {
 
         <TactileKpiCard
           label="Net Payable"
-          value={formatINR(displayNet)}
+          value={maskMoney(displayNet)}
           subtext={`${formatMonthLabel(month)} • Includes OT, Vehicle & Prev Bal`}
           accent="emerald"
           icon={<Coins size={16} />}
@@ -921,8 +943,12 @@ export default function StandardPayrollPage() {
 
         <TactileKpiCard
           label="Disbursed (Cash + Bank)"
-          value={formatINR(displayCash + displayBank)}
-          subtext={`Cash ${formatINR(displayCash)} • Bank ${formatINR(displayBank)} • Bal ${formatINR(displayCarryForward)}`}
+          value={maskMoney(displayCash + displayBank)}
+          subtext={
+            isSalaryVisible
+              ? `Cash ${formatINR(displayCash)} • Bank ${formatINR(displayBank)} • Bal ${formatINR(displayCarryForward)}`
+              : "Cash ₹•••••• • Bank ₹•••••• • Bal ₹••••••"
+          }
           accent="amber"
           icon={<CheckCircle2 size={16} />}
           progressPercent={displayNet > 0 ? Math.min(100, ((displayCash + displayBank) / displayNet) * 100) : 0}
@@ -1015,6 +1041,21 @@ export default function StandardPayrollPage() {
                 Monthly Summary Sheet
               </button>
             </div>
+            {canRevealSalaries && (
+              <button
+                type="button"
+                onClick={() => setShowSalaries((prev) => !prev)}
+                className={`flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer transition ${
+                  showSalaries
+                    ? "bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100"
+                    : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                }`}
+                title="Only Super Admin & MD can reveal salaries"
+              >
+                {showSalaries ? <EyeOff size={13} /> : <Eye size={13} />}
+                <span>{showSalaries ? "Hide Salaries" : "Show Salaries"}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleExportExcel}
@@ -1093,15 +1134,15 @@ export default function StandardPayrollPage() {
                       <td className="py-2.5 px-3 font-bold text-slate-900">{it.employeeName}</td>
                       <td className="py-2.5 px-2 text-right tabular-nums">{it.totalWorkingDays}</td>
                       <td className="py-2.5 px-2 text-right tabular-nums font-semibold">{it.daysPresent}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums">{formatINR(it.baseRate)}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums font-semibold">{formatINR(it.grossSalary)}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums">{formatINR(it.expenseBalanceDeduction || 0)}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums text-rose-700">{formatINR(it.advanceDeduction || 0)}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums text-emerald-700">{formatINR(otLastInc)}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums font-extrabold text-indigo-700">{formatINR(it.netSalary)}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums">{formatINR(it.paidCash || 0)}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums">{formatINR(bankTotal)}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums font-bold">{formatINR(it.carryForwardBalance || 0)}</td>
+                      <td className="py-2.5 px-2 text-right tabular-nums">{maskMoney(it.baseRate)}</td>
+                      <td className="py-2.5 px-2 text-right tabular-nums font-semibold">{maskMoney(it.grossSalary)}</td>
+                      <td className="py-2.5 px-2 text-right tabular-nums">{maskMoney(it.expenseBalanceDeduction || 0)}</td>
+                      <td className="py-2.5 px-2 text-right tabular-nums text-rose-700">{maskMoney(it.advanceDeduction || 0)}</td>
+                      <td className="py-2.5 px-2 text-right tabular-nums text-emerald-700">{maskMoney(otLastInc)}</td>
+                      <td className="py-2.5 px-2 text-right tabular-nums font-extrabold text-indigo-700">{maskMoney(it.netSalary)}</td>
+                      <td className="py-2.5 px-2 text-right tabular-nums">{maskMoney(it.paidCash || 0)}</td>
+                      <td className="py-2.5 px-2 text-right tabular-nums">{maskMoney(bankTotal)}</td>
+                      <td className="py-2.5 px-2 text-right tabular-nums font-bold">{maskMoney(it.carryForwardBalance || 0)}</td>
                       <td className="py-2.5 px-3 text-slate-500 max-w-[160px] truncate">{it.notes || "—"}</td>
                     </tr>
                   );
@@ -1110,17 +1151,17 @@ export default function StandardPayrollPage() {
                   <td className="py-3 px-3">Total Salary</td>
                   <td className="py-3 px-2 text-right tabular-nums">{visibleItems.reduce((s, it) => s + it.totalWorkingDays, 0)}</td>
                   <td className="py-3 px-2 text-right tabular-nums">{visibleItems.reduce((s, it) => s + it.daysPresent, 0)}</td>
-                  <td className="py-3 px-2 text-right tabular-nums">{formatINR(visibleItems.reduce((s, it) => s + it.baseRate, 0))}</td>
-                  <td className="py-3 px-2 text-right tabular-nums">{formatINR(displayGross)}</td>
-                  <td className="py-3 px-2 text-right tabular-nums">{formatINR(visibleItems.reduce((s, it) => s + (it.expenseBalanceDeduction || 0), 0))}</td>
-                  <td className="py-3 px-2 text-right tabular-nums text-rose-700">{formatINR(visibleItems.reduce((s, it) => s + (it.advanceDeduction || 0), 0))}</td>
+                  <td className="py-3 px-2 text-right tabular-nums">{maskMoney(visibleItems.reduce((s, it) => s + it.baseRate, 0))}</td>
+                  <td className="py-3 px-2 text-right tabular-nums">{maskMoney(displayGross)}</td>
+                  <td className="py-3 px-2 text-right tabular-nums">{maskMoney(visibleItems.reduce((s, it) => s + (it.expenseBalanceDeduction || 0), 0))}</td>
+                  <td className="py-3 px-2 text-right tabular-nums text-rose-700">{maskMoney(visibleItems.reduce((s, it) => s + (it.advanceDeduction || 0), 0))}</td>
                   <td className="py-3 px-2 text-right tabular-nums text-emerald-700">
-                    {formatINR(visibleItems.reduce((s, it) => s + it.otAndIncentive + (it.performanceIncentive || 0) + it.nightDutyAmount + (it.vehicleAllowance || 0) + it.lastMonthBalance, 0))}
+                    {maskMoney(visibleItems.reduce((s, it) => s + it.otAndIncentive + (it.performanceIncentive || 0) + it.nightDutyAmount + (it.vehicleAllowance || 0) + it.lastMonthBalance, 0))}
                   </td>
-                  <td className="py-3 px-2 text-right tabular-nums text-indigo-700">{formatINR(displayNet)}</td>
-                  <td className="py-3 px-2 text-right tabular-nums">{formatINR(displayCash)}</td>
-                  <td className="py-3 px-2 text-right tabular-nums">{formatINR(visibleItems.reduce((s, it) => s + (it.paidBankOrGpay || 0) + (it.paidGpay || 0), 0))}</td>
-                  <td className="py-3 px-2 text-right tabular-nums">{formatINR(displayCarryForward)}</td>
+                  <td className="py-3 px-2 text-right tabular-nums text-indigo-700">{maskMoney(displayNet)}</td>
+                  <td className="py-3 px-2 text-right tabular-nums">{maskMoney(displayCash)}</td>
+                  <td className="py-3 px-2 text-right tabular-nums">{maskMoney(visibleItems.reduce((s, it) => s + (it.paidBankOrGpay || 0) + (it.paidGpay || 0), 0))}</td>
+                  <td className="py-3 px-2 text-right tabular-nums">{maskMoney(displayCarryForward)}</td>
                   <td className="py-3 px-3"></td>
                 </tr>
               </tbody>
@@ -1159,6 +1200,7 @@ export default function StandardPayrollPage() {
                     item={item}
                     rowIndex={idx}
                     registerMode={registerMode}
+                    salaryVisible={isSalaryVisible}
                     selected={selectedIds.includes(item.id)}
                     onToggleSelect={() =>
                       setSelectedIds((prev) =>
@@ -1231,7 +1273,7 @@ export default function StandardPayrollPage() {
                     {visibleItems.length === 1 ? "person" : "people"})
                   </td>
                   <td className="py-3.5 px-4 font-extrabold text-slate-900 whitespace-nowrap">
-                    {formatINR(
+                    {maskMoney(
                       registerMode === "accrued" && cycleType === "MONTHLY_OFFICE"
                         ? displayEarnedTillDate
                         : displayGross
@@ -1244,7 +1286,7 @@ export default function StandardPayrollPage() {
                     <div className="flex flex-wrap items-center gap-1.5 font-bold">
                       <span className="text-emerald-700">
                         +
-                        {formatINR(
+                        {maskMoney(
                           visibleItems.reduce(
                             (s, it) =>
                               s +
@@ -1259,18 +1301,18 @@ export default function StandardPayrollPage() {
                         Adj
                       </span>
                       <span className="text-slate-300">|</span>
-                      <span className="text-rose-700">−{formatINR(displayDeductions)} Adv</span>
+                      <span className="text-rose-700">−{maskMoney(displayDeductions)} Adv</span>
                     </div>
                   </td>
                   <td className="py-3.5 px-5 text-right bg-slate-100/90 whitespace-nowrap">
                     <div className="flex items-center justify-end gap-4">
                       <span className="text-[11px] font-semibold text-slate-600">
-                        Paid {formatINR(displayCash + displayBank)} • Bal C/F{" "}
-                        <strong className="text-amber-700">{formatINR(displayCarryForward)}</strong>
+                        Paid {maskMoney(displayCash + displayBank)} • Bal C/F{" "}
+                        <strong className="text-amber-700">{maskMoney(displayCarryForward)}</strong>
                       </span>
                       <div>
                         <div className="text-[15px] font-extrabold text-slate-950">
-                          {formatINR(
+                          {maskMoney(
                             registerMode === "accrued" && cycleType === "MONTHLY_OFFICE"
                               ? visibleItems.reduce((s, it) => {
                                   const marked = it.actualMarkedDays ?? it.attendanceSummary?.markedPayableSoFar ?? it.daysPresent;
@@ -2378,6 +2420,7 @@ function PayrollTableRow({
   item,
   rowIndex,
   registerMode,
+  salaryVisible,
   selected,
   onToggleSelect,
   onOpenDrawer,
@@ -2392,6 +2435,7 @@ function PayrollTableRow({
   item: PayrollItem;
   rowIndex: number;
   registerMode: "projected" | "accrued";
+  salaryVisible: boolean;
   selected: boolean;
   onToggleSelect: () => void;
   onOpenDrawer: () => void;
@@ -2414,7 +2458,14 @@ function PayrollTableRow({
     ((totalPaid >= item.netSalary && (item.netSalary > 0 || totalPaid > 0)) ||
       (item.paymentStatus === "PAID" && balanceDue === 0));
   const isPartial = !isHold && !isPaidInFull && totalPaid > 0;
-  const rateLabel = item.category === "OFFICE" ? `${formatINR(item.baseRate)} / mo` : `${formatINR(item.baseRate)} / day`;
+  const rateLabel = salaryVisible
+    ? item.category === "OFFICE"
+      ? `${formatINR(item.baseRate)} / mo`
+      : `${formatINR(item.baseRate)} / day`
+    : item.category === "OFFICE"
+    ? "₹•••••• / mo"
+    : "₹•••••• / day";
+  const rowMask = (val: number) => (salaryVisible ? formatINR(val) : "₹••••••");
   const actualMarked = item.actualMarkedDays ?? item.attendanceSummary?.markedPayableSoFar ?? item.daysPresent;
   const remainingLeft = item.remainingWorkingDays ?? item.attendanceSummary?.remainingScheduledDays ?? 0;
   const earnedTillToday =
@@ -2528,7 +2579,7 @@ function PayrollTableRow({
             isAccruedMode ? "text-indigo-700" : "text-slate-900"
           }`}
         >
-          {formatINR(displayGross)}
+          {rowMask(displayGross)}
         </div>
         {isAccruedMode ? (
           <div className="text-[11px] font-medium text-slate-500 mt-0.5 whitespace-nowrap">
@@ -2537,7 +2588,7 @@ function PayrollTableRow({
         ) : item.category === "OFFICE" ? (
           lopDays > 0 || lopAmount > 0 ? (
             <div className="text-[11px] font-semibold text-rose-600 mt-0.5 whitespace-nowrap">
-              −{formatINR(lopAmount)} LOP
+              −{rowMask(lopAmount)} LOP
             </div>
           ) : (
             <div className="text-[11px] font-semibold text-emerald-700 mt-0.5 whitespace-nowrap">
@@ -2546,7 +2597,7 @@ function PayrollTableRow({
           )
         ) : (
           <div className="text-[11px] font-medium text-slate-500 mt-0.5 whitespace-nowrap">
-            {item.daysPresent}d × {formatINR(item.baseRate)}/d
+            {item.daysPresent}d × {rowMask(item.baseRate)}/d
           </div>
         )}
       </td>
@@ -2625,7 +2676,7 @@ function PayrollTableRow({
         <div className="flex items-center justify-end gap-3.5">
           <div className="text-right">
             <div className="text-[16px] font-extrabold text-slate-950 whitespace-nowrap">
-              {formatINR(displayNet)}
+              {rowMask(displayNet)}
             </div>
             {isPaidInFull ? (
               <div
@@ -2636,7 +2687,7 @@ function PayrollTableRow({
               </div>
             ) : isPartial ? (
               <div className="text-[10.5px] font-semibold text-amber-700 whitespace-nowrap">
-                {formatINR(balanceDue)} Due
+                {rowMask(balanceDue)} Due
               </div>
             ) : isHold ? (
               <div className="text-[10.5px] font-semibold text-rose-600 whitespace-nowrap">On Hold</div>
@@ -2663,10 +2714,10 @@ function PayrollTableRow({
               {isPaidInFull ? (
                 <>
                   <CheckCircle2 size={12} className="text-white shrink-0" />
-                  <span>PAID • {formatINR(totalPaid > 0 ? totalPaid : item.netSalary)}</span>
+                  <span>PAID • {rowMask(totalPaid > 0 ? totalPaid : item.netSalary)}</span>
                 </>
               ) : isPartial ? (
-                <span>Pay {formatINR(balanceDue)}</span>
+                <span>Pay {rowMask(balanceDue)}</span>
               ) : (
                 <span>Pay Now</span>
               )}
