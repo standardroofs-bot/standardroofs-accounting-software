@@ -27,7 +27,7 @@ export function readActiveTunnelUrl(): string | null {
     ];
     for (const filePath of candidates) {
       if (!fs.existsSync(filePath)) continue;
-      const raw = fs.readFileSync(filePath, "utf8");
+      const raw = fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "").trim();
       const parsed = JSON.parse(raw);
       if (
         parsed?.status === "HEALTHY" &&
