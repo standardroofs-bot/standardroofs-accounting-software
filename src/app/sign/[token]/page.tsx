@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState, use } from "react";
 import PdfCanvasViewer from "@/components/esign/PdfCanvasViewer";
@@ -243,6 +243,22 @@ export default function SignDocumentPage({
       }
     }
 
+    // Validate required fields client-side & auto-scroll to first missing box
+    if (data.request.fields) {
+      const myReq = data.request.fields.filter(
+        (f) => f.role === data.signer.role && f.required
+      );
+      const firstMissing = myReq.find((f) => !String(fieldValues[f.id] || "").trim());
+      if (firstMissing) {
+        const el = document.getElementById(`esign-field-${firstMissing.id}`);
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        setError(
+          `Please complete "${firstMissing.label}" on Page ${firstMissing.page} before submitting.`
+        );
+        return;
+      }
+    }
+
     setSubmitting(true);
     try {
       const res = await fetch(`/api/esign/sign/${token}`, {
@@ -394,6 +410,19 @@ export default function SignDocumentPage({
   const completedRequired = requiredFields.filter((f) =>
     Boolean(String(fieldValues[f.id] || "").trim())
   ).length;
+  const nextIncompleteField =
+    requiredFields.find((f) => !String(fieldValues[f.id] || "").trim()) ||
+    myFields.find((f) => !String(fieldValues[f.id] || "").trim()) ||
+    null;
+
+  function jumpToField(fieldId?: string) {
+    const targetId = fieldId || nextIncompleteField?.id || myFields[0]?.id;
+    if (!targetId) return;
+    const el = document.getElementById(`esign-field-${targetId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }
 
   const isCompleted = data.request.status === "COMPLETED";
   const isVoided = data.request.status === "VOIDED";
@@ -495,13 +524,24 @@ export default function SignDocumentPage({
           )}
 
           {!alreadySigned && !isVoided && !isWaiting && (
-            <div className="flex items-center justify-between text-xs text-slate-600 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 pt-1">
               <span>
                 Click each highlighted field on the document below to complete it.
               </span>
-              <span className="font-semibold text-orange-800">
-                {completedRequired} / {requiredFields.length} required fields ready
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-orange-800">
+                  {completedRequired} / {requiredFields.length} required fields ready
+                </span>
+                {nextIncompleteField && (
+                  <button
+                    type="button"
+                    onClick={() => jumpToField(nextIncompleteField.id)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-xs cursor-pointer transition"
+                  >
+                    <span>Jump to {nextIncompleteField.label} (Page {nextIncompleteField.page}) ↓</span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -748,6 +788,7 @@ export default function SignDocumentPage({
         )}
 
         {/* PDF Canvas with Interactive Fields */}
+        <div className="pb-20">
         <PdfCanvasViewer
           pdfUrl={`/api/esign/sign/${token}/pdf${data.request.hasSignedPdf ? "?variant=signed" : ""}`}
           renderOverlay={(pageNumber) => {
@@ -764,6 +805,7 @@ export default function SignDocumentPage({
                 return (
                   <div
                     key={f.id}
+                    id={`esign-field-${f.id}`}
                     style={{
                       left: `${f.x * 100}%`,
                       top: `${f.y * 100}%`,
@@ -829,7 +871,47 @@ export default function SignDocumentPage({
               });
           }}
         />
+        </div>
       </main>
+
+      {/* Sticky Bottom Mobile Action Bar */}
+      {canAct && myFields.length > 0 && (
+        <div className="sticky bottom-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-3 shadow-[0_-4px_20px_rgba(15,23,42,0.08)]">
+          <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
+            {nextIncompleteField ? (
+              <button
+                type="button"
+                onClick={() => jumpToField(nextIncompleteField.id)}
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer transition"
+              >
+                <PenTool className="w-4 h-4" />
+                <span className="truncate">
+                  Go to {nextIncompleteField.label} (Pg {nextIncompleteField.page}) ↓
+                </span>
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl">
+                <CheckCircle2 className="w-4 h-4" />
+                All {requiredFields.length}/{requiredFields.length} fields ready!
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={submitting}
+              className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-orange-700 hover:bg-orange-800 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer transition shrink-0"
+            >
+              {submitting ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4" />
+              )}
+              <span>Sign &amp; Submit</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Decline to Sign Modal */}
       {showDeclineModal && (
