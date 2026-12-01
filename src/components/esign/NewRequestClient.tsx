@@ -175,13 +175,21 @@ export default function NewRequestClient({
       }
       for (let i = 0; i < filledSigners.length; i++) {
         const s = filledSigners[i];
+        const label = isMultiRoleContract ? s.role : `Recipient #${i + 1}`;
         if (!s.name.trim() || (!s.email.trim() && !s.phone.trim())) {
           setError(
-            `Enter Name and at least WhatsApp/Phone or Email for ${
-              isMultiRoleContract ? s.role : `Recipient #${i + 1}`
-            }.`
+            `Enter Name and at least WhatsApp/Phone or Email for ${label}.`
           );
           return;
+        }
+        if (s.phone.trim()) {
+          const phoneDigits = s.phone.replace(/\D/g, "");
+          if (phoneDigits.length < 10) {
+            setError(
+              `Enter a valid 10-digit WhatsApp/SMS phone number for ${label} (${s.name.trim()}).`
+            );
+            return;
+          }
         }
       }
     }
@@ -522,6 +530,7 @@ export default function NewRequestClient({
                 <div className="grid sm:grid-cols-3 gap-2">
                   <input
                     type="text"
+                    autoComplete="off"
                     required={idx === 0}
                     placeholder={idx === 0 ? "Full Name *" : "Full Name (optional)"}
                     value={signer.name}
@@ -536,6 +545,7 @@ export default function NewRequestClient({
                   />
                   <input
                     type="tel"
+                    autoComplete="off"
                     placeholder="WhatsApp / SMS (+91...)"
                     value={signer.phone}
                     onChange={(e) =>
