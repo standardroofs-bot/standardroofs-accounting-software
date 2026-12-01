@@ -759,7 +759,7 @@ export default function SignDocumentPage({
           </div>
         )}
 
-        {!alreadySigned && !isVoided && !isWaiting && (
+        {!alreadySigned && !isVoided && !isWaiting && Boolean(data.request.requirePhotoLocation) && (
           <PhotoLocationCapture
             required={Boolean(data.request.requirePhotoLocation)}
             signerName={data.signer.name}

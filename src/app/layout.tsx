@@ -14,6 +14,20 @@ export const metadata: Metadata = {
   title: "Standard Roofs Books (SR-Books) — HR & ERP",
   description: "Enterprise Workforce Attendance, Employee Self-Service & ERP System for Standard Roofs",
   manifest: "/manifest.webmanifest",
+  openGraph: {
+    title: "Standard Roofs Books (SR-Books) — HR & ERP",
+    description: "Enterprise Workforce Attendance, Employee Self-Service & ERP System for Standard Roofs",
+    siteName: "Standard Roofs",
+    type: "website",
+    images: [
+      {
+        url: "/logo.png",
+        width: 512,
+        height: 512,
+        alt: "Standard Roofs Logo",
+      },
+    ],
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
