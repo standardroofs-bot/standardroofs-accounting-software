@@ -39,6 +39,15 @@ interface PayrollItem extends BrandedPayslipItem {
   actualMarkedDays?: number;
   remainingWorkingDays?: number;
   earnedTillDate?: number;
+  advanceBreakdown?: Array<{
+    id: string;
+    amount: number;
+    advanceDate: string;
+    paymentMode: string;
+    notes: string | null;
+    status: string;
+    deductedPayrollMonth?: string | null;
+  }>;
   performanceReview?: {
     overallRating: number;
     recommendedIncentive: number;
@@ -151,6 +160,7 @@ export default function StandardPayrollPage() {
     syncToCashBook: true,
   });
   const [drawerItem, setDrawerItem] = useState<PayrollItem | null>(null);
+  const [advBreakdownItem, setAdvBreakdownItem] = useState<PayrollItem | null>(null);
   const [kpiItem, setKpiItem] = useState<PayrollItem | null>(null);
   const [kpiForm, setKpiForm] = useState({
     attendanceScore: 24,
@@ -1156,6 +1166,7 @@ export default function StandardPayrollPage() {
                       )
                     }
                     onOpenDrawer={() => setDrawerItem(item)}
+                    onOpenAdvanceBreakdown={() => setAdvBreakdownItem(item)}
                     onOpenKpi={() => {
                       setKpiForm({
                         attendanceScore: item.performanceReview?.attendanceScore ?? 24,
@@ -1950,6 +1961,93 @@ export default function StandardPayrollPage() {
           employeeName={historyTarget.employeeName}
         />
       )}
+
+      {/* ITEMIZED ADVANCE DEDUCTION BREAKDOWN MODAL */}
+      {advBreakdownItem && (
+        <ViewportPortal onBackdropClick={() => setAdvBreakdownItem(null)}>
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-rose-50/70">
+              <div>
+                <div className="font-bold text-sm text-slate-900">
+                  Advance Breakdown • {toTitleCase(advBreakdownItem.employeeName)}
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  {advBreakdownItem.employeeCode} • Total Payroll Deduction:{" "}
+                  <strong className="text-rose-700">{formatINR(advBreakdownItem.advanceDeduction || 0)}</strong>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAdvBreakdownItem(null)}
+                className="text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="p-5 space-y-3 text-xs max-h-80 overflow-y-auto">
+              {advBreakdownItem.advanceBreakdown && advBreakdownItem.advanceBreakdown.length > 0 ? (
+                <div className="space-y-2">
+                  {advBreakdownItem.advanceBreakdown.map((adv) => (
+                    <div
+                      key={adv.id}
+                      className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/60"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-800">
+                          {new Date(adv.advanceDate).toLocaleDateString("en-IN", {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                          })}{" "}
+                          <span className="ml-1 px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-semibold text-slate-600">
+                            {adv.paymentMode}
+                          </span>
+                        </div>
+                        {adv.notes && <div className="text-[11px] text-slate-500 mt-0.5 truncate">{adv.notes}</div>}
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="font-extrabold text-rose-700 tabular-nums">{formatINR(adv.amount)}</div>
+                        <div className="text-[10px] font-semibold text-slate-500">
+                          {adv.status === "PENDING_DEDUCTION" ? "Pending" : `Deducted ${adv.deductedPayrollMonth || ""}`}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 text-center">
+                  No itemized Staff Advance entries linked yet (deduction may be from daily site petty advances or manual payroll edit).
+                </div>
+              )}
+              {(advBreakdownItem.expenseBalanceDeduction || 0) > 0 && (
+                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
+                  <span>Expense Balance Deduction</span>
+                  <span>{formatINR(advBreakdownItem.expenseBalanceDeduction)}</span>
+                </div>
+              )}
+            </div>
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+              <Link
+                href="/advances"
+                className="text-xs font-bold text-indigo-600 hover:text-indigo-700"
+              >
+                Manage in Staff Advances →
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = advBreakdownItem;
+                  setAdvBreakdownItem(null);
+                  setDrawerItem(target);
+                }}
+                className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer"
+              >
+                Edit in Drawer
+              </button>
+            </div>
+          </div>
+        </ViewportPortal>
+      )}
     </div>
   );
 }
@@ -2161,6 +2259,34 @@ function PayrollDetailDrawer({
             <input type="text" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-200 text-slate-900 focus:outline-none focus:border-[#4F46E5]" />
           </div>
 
+          {item.advanceBreakdown && item.advanceBreakdown.length > 0 && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-rose-800">
+                  Itemized Advances ({item.advanceBreakdown.length})
+                </span>
+                <Link href="/advances" className="text-[11px] font-bold text-indigo-700 hover:underline">
+                  Manage Advances →
+                </Link>
+              </div>
+              <div className="space-y-1 max-h-32 overflow-y-auto">
+                {item.advanceBreakdown.map((adv) => (
+                  <div
+                    key={adv.id}
+                    className="flex items-center justify-between bg-white/90 rounded-lg px-2.5 py-1.5 text-[11px] border border-rose-100"
+                  >
+                    <span className="text-slate-700 font-medium truncate pr-2">
+                      {new Date(adv.advanceDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })} •{" "}
+                      {adv.paymentMode}
+                      {adv.notes ? ` (${adv.notes})` : ""}
+                    </span>
+                    <span className="font-bold text-rose-700 tabular-nums shrink-0">{formatINR(adv.amount)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Live 4-Step Formula Breakdown */}
           <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3.5 space-y-2">
             <div className="grid grid-cols-2 gap-1.5 text-[11px] font-semibold">
@@ -2255,6 +2381,7 @@ function PayrollTableRow({
   selected,
   onToggleSelect,
   onOpenDrawer,
+  onOpenAdvanceBreakdown,
   onOpenKpi: _onOpenKpi,
   onPatch: _onPatch,
   onDelete,
@@ -2268,6 +2395,7 @@ function PayrollTableRow({
   selected: boolean;
   onToggleSelect: () => void;
   onOpenDrawer: () => void;
+  onOpenAdvanceBreakdown: () => void;
   onOpenKpi: () => void;
   onPatch: (id: string, patch: Partial<PayrollItem>) => void;
   onDelete: () => void;
@@ -2453,7 +2581,23 @@ function PayrollTableRow({
                 </span>
               )}
               {totalAdvDed > 0 && (
-                <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold whitespace-nowrap">
+                <span
+                  role="button"
+                  tabIndex={0}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenAdvanceBreakdown();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onOpenAdvanceBreakdown();
+                    }
+                  }}
+                  className="px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold whitespace-nowrap cursor-pointer"
+                  title="Click to inspect itemized advance deduction dates & wallets"
+                >
                   −{formatINR(totalAdvDed)} Adv
                 </span>
               )}

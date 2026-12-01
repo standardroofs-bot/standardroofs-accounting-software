@@ -48,6 +48,7 @@ import EmployeeMultiYearDossierModal from "@/components/attendance/EmployeeMulti
 import WorkerKycProfileDrawer, { WorkerKycData } from "@/components/labour/WorkerKycProfileDrawer";
 import { OfferLetterAndExitModal } from "@/components/labour/OfferLetterAndExitModal";
 import LabourSmartImportModal from "@/components/labour/LabourSmartImportModal";
+import QuickEmployeeAdvanceModal from "@/components/advances/QuickEmployeeAdvanceModal";
 import { exportToExcel } from "@/lib/exportUtils";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
 import { InitialsAvatar } from "@/components/ui/ErpPrimitives";
@@ -258,6 +259,7 @@ export default function LabourWorkforceMasterPage() {
   const [showSalaries, setShowSalaries] = useState(false);
   const [copiedPhoneId, setCopiedPhoneId] = useState<string | null>(null);
   const [spotlightWorkerId, setSpotlightWorkerId] = useState<string | null>(null);
+  const [advanceModalWorker, setAdvanceModalWorker] = useState<WorkerKycData | null>(null);
   const [quickFilter, setQuickFilter] = useState<"ALL" | "KYC_COMPLETE" | "MISSING_KYC" | "ACTIVE">("ALL");
   const [kycHealth, setKycHealth] = useState({
     srOffice: 0,
@@ -1583,22 +1585,29 @@ export default function LabourWorkforceMasterPage() {
                           <ShieldCheck className="w-4 h-4" />
                           <span>Manage KYC &amp; Bank</span>
                         </button>
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-3 gap-2">
                           <button
                             type="button"
                             onClick={() => handleOpenEdit(sw)}
-                            className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5"
+                            className="py-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
-                            <span>Edit Profile</span>
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAdvanceModalWorker(sw)}
+                            className="py-2 px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1"
+                          >
+                            <span>+ Advance</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => setOfferExitModal({ mode: "OFFER_LETTER", worker: sw })}
-                            className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5"
+                            className="py-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1"
                           >
                             <FileText className="w-3.5 h-3.5" />
-                            <span>Offer / Exit Letter</span>
+                            <span>Letter</span>
                           </button>
                         </div>
                       </div>
@@ -1834,6 +1843,24 @@ export default function LabourWorkforceMasterPage() {
         onRefresh={fetchWorkers}
         onOpenOfferLetter={(w) => setOfferExitModal({ mode: "OFFER_LETTER", worker: w })}
         onOpenExitFnf={(w) => setOfferExitModal({ mode: "EXIT_FNF", worker: w })}
+        onGiveAdvance={(w) => setAdvanceModalWorker(w)}
+      />
+
+      <QuickEmployeeAdvanceModal
+        isOpen={Boolean(advanceModalWorker)}
+        onClose={() => setAdvanceModalWorker(null)}
+        lockedEmployee={
+          advanceModalWorker
+            ? {
+                id: advanceModalWorker.id,
+                name: advanceModalWorker.name,
+                employeeCode: advanceModalWorker.employeeCode,
+                category: advanceModalWorker.category,
+                designation: advanceModalWorker.designation,
+              }
+            : null
+        }
+        onSuccess={fetchWorkers}
       />
 
       {offerExitModal && (

@@ -5,6 +5,7 @@ import {
   computeGrossForCycle,
   computeHourlyOtAmount,
   computeMonthWorkingDaysInfo,
+  computePendingEmployeeAdvancesMap,
   computePreviousCycleBalanceMap,
   getCycleDateRange,
   syncLinkedCashBookForPaidRun,
@@ -94,7 +95,7 @@ export async function POST(req: NextRequest) {
     }
 
     const advanceCategory = cycleType === "MONTHLY_OFFICE" ? "Employee Advance" : "Labour Advance";
-    const [existingRun, prevBalMap, attBreakdownMap, cbAdvances] = await Promise.all([
+    const [existingRun, prevBalMap, attBreakdownMap, cbAdvances, empAdvMap, linkedCbRows] = await Promise.all([
       prisma.payrollRun.findUnique({
         where: {
           cycleType_month_halfPeriod_companyFilter_companyId: {
@@ -120,9 +121,21 @@ export async function POST(req: NextRequest) {
           date: { gte: start, lte: new Date(end.getTime() + 86399999) },
           category: advanceCategory,
         },
-        select: { amount: true, counterpartyName: true, purpose: true },
+        select: { id: true, amount: true, counterpartyName: true, purpose: true },
+      }),
+      computePendingEmployeeAdvancesMap(
+        employees.map((e) => e.id),
+        month,
+        halfPeriod,
+        tenant.companyId
+      ),
+      prisma.employeeAdvance.findMany({
+        where: { companyId: tenant.companyId, cashBookEntryId: { not: null } },
+        select: { cashBookEntryId: true },
       }),
     ]);
+    const linkedCbSet = new Set(linkedCbRows.map((x) => x.cashBookEntryId).filter(Boolean));
+    const legacyCbAdvances = cbAdvances.filter((a) => !linkedCbSet.has(a.id));
 
     const existingByEmp = new Map(existingRun?.items.map((it) => [it.employeeId, it]) || []);
 
@@ -177,7 +190,7 @@ export async function POST(req: NextRequest) {
       const wordRe = firstWord.length >= 3 ? new RegExp(`\\b${escapedFirst}\\b`, "i") : null;
       const specRe = firstWord.length >= 3 ? new RegExp(`\\b${escapedFirst}[^0-9]{0,6}(\\d+)`, "i") : null;
       const cashBookAdv = wordRe
-        ? cbAdvances.reduce((s, a) => {
+        ? legacyCbAdvances.reduce((s, a) => {
             const text = `${a.counterpartyName || ""} ${a.purpose || ""}`;
             if (!wordRe.test(text)) return s;
             const m = specRe ? text.match(specRe) : null;
@@ -185,7 +198,10 @@ export async function POST(req: NextRequest) {
             return text.includes(",") ? s : s + Number(a.amount || 0);
           }, 0)
         : 0;
-      const advanceDeduction = prevIt ? prevIt.advanceDeduction : Math.round(dailyAdvSum + cashBookAdv);
+      const empAdvSum = empAdvMap.get(emp.id)?.sum || 0;
+      const advanceDeduction = prevIt
+        ? Math.max(prevIt.advanceDeduction, Math.round(dailyAdvSum + cashBookAdv + empAdvSum))
+        : Math.round(dailyAdvSum + cashBookAdv + empAdvSum);
       const expenseBalanceDeduction = prevIt?.expenseBalanceDeduction || 0;
 
       const netSalary = Math.round(

@@ -926,6 +926,7 @@ model EmployeeOrLabour {
   attendances        AttendanceRecord[]
   leaveRequests      LeaveRequest[]
   performanceReviews PerformanceReview[]
+  employeeAdvances   EmployeeAdvance[]
 
   @@index([companyId])
 }
@@ -1099,6 +1100,28 @@ model LabourAdvance {
 
   employee       EmployeeOrLabour  @relation(fields: [employeeId], references: [id])
   journalEntry   JournalEntry?     @relation(fields: [journalEntryId], references: [id])
+}
+
+model EmployeeAdvance {
+  id                   String           @id @default(cuid())
+  companyId            String           @default("standard-roofs")
+  employeeId           String
+  amount               Float
+  advanceDate          DateTime         @db.Date
+  paymentMode          String           @default("Office Cash") // Office Cash | ICICI | RBL | GPay | Office Gpay | Ravi Gpay | Prabha Gpay
+  notes                String?
+  status               String           @default("PENDING_DEDUCTION") // PENDING_DEDUCTION | DEDUCTED | SETTLED
+  deductedPayrollMonth String?
+  deductedPayrollRunId String?
+  cashBookEntryId      String?
+  createdBy            String?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  employee             EmployeeOrLabour @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, advanceDate])
+  @@index([employeeId, status])
 }
 
 // -------------------------------------------------------------

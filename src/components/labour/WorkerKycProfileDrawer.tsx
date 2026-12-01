@@ -26,6 +26,7 @@ import {
   Users2,
   Copy,
   ExternalLink,
+  Wallet,
 } from "lucide-react";
 import { exportToExcel } from "@/lib/exportUtils";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
@@ -95,6 +96,7 @@ interface Props {
   onRefresh: () => void;
   onOpenOfferLetter?: (worker: WorkerKycData) => void;
   onOpenExitFnf?: (worker: WorkerKycData) => void;
+  onGiveAdvance?: (worker: WorkerKycData) => void;
 }
 
 export default function WorkerKycProfileDrawer({
@@ -106,6 +108,7 @@ export default function WorkerKycProfileDrawer({
   onRefresh,
   onOpenOfferLetter,
   onOpenExitFnf,
+  onGiveAdvance,
 }: Props) {
   const [activeTab, setActiveTab] = useState<"DOCS" | "BANK" | "EDUCATION" | "EXPERIENCE" | "WAGE">("DOCS");
   const [uploadingDoc, setUploadingDoc] = useState<string | null>(null);
@@ -593,6 +596,17 @@ export default function WorkerKycProfileDrawer({
               <Printer size={13} className="text-blue-600" />
               <span>Print A4</span>
             </button>
+            {onGiveAdvance && (
+              <button
+                type="button"
+                onClick={() => onGiveAdvance(worker)}
+                className="px-3 py-1.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs transition cursor-pointer flex items-center gap-1.5"
+                title="Record or view employee salary advances"
+              >
+                <Wallet size={13} />
+                <span>+ Give Advance</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onEdit(worker)}

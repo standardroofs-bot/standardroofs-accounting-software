@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -287,9 +287,9 @@ export default function TemplateBuilderClient({
   }
 
   return (
-    <div className="space-y-4">
-      {/* Top Toolbar */}
-      <div className="bg-white p-3.5 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+    <div className="h-[calc(100vh-5.5rem)] flex flex-col gap-3 overflow-hidden">
+      {/* Top Toolbar (Locked Pinned) */}
+      <div className="bg-white p-3 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 shadow-2xs shrink-0">
         <div className="flex items-center gap-2.5 flex-wrap">
           <Link
             href="/e-sign/templates"
@@ -353,9 +353,9 @@ export default function TemplateBuilderClient({
         </div>
       </div>
 
-      <div className="grid lg:grid-cols-[260px_1fr_240px] gap-5 items-start">
-        {/* Left Sidebar: Roles & Drag-or-Click Fields */}
-        <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-5 lg:sticky lg:top-20">
+      <div className="flex-1 min-h-0 grid lg:grid-cols-[260px_1fr_240px] gap-4 overflow-hidden">
+        {/* Left Sidebar: Fixed/Independently Scrollable Signer Party & Field Palette */}
+        <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-5 h-full overflow-y-auto">
           <div>
             <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
               1. Signer Party
@@ -450,9 +450,9 @@ export default function TemplateBuilderClient({
           </div>
         </div>
 
-        {/* Center: PDF Pages */}
+        {/* Center: Independently Scrollable PDF Pages Container */}
         <div
-          className={`min-w-0 ${placeTool ? "cursor-crosshair" : ""}`}
+          className={`min-w-0 h-full overflow-y-auto pr-1.5 pb-6 ${placeTool ? "cursor-crosshair" : ""}`}
         >
           <PdfCanvasViewer
             pdfUrl={`/api/esign/templates/${template.id}/pdf`}
@@ -551,8 +551,8 @@ export default function TemplateBuilderClient({
           />
         </div>
 
-        {/* Right Sidebar: Field Properties */}
-        <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-4 lg:sticky lg:top-20">
+        {/* Right Sidebar: Fixed Field Properties */}
+        <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-4 h-full overflow-y-auto">
           <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
             Field Properties ({fields.length})
           </h3>

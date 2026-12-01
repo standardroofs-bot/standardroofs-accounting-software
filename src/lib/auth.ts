@@ -151,8 +151,9 @@ export function getDefaultPermissionsForRole(role: UserRole): UserPermissions {
   }
 
   if (role === UserRole.HR_MANAGER) {
-    // HR Manager gets access ONLY to labour, expenses, machines, esign. Financial pages are blocked!
+    // HR Manager gets access to labour, advances, expenses, machines, esign. Financial pages remain blocked!
     perms.labour = { view: true, create: true, edit: true, approve: true };
+    perms.advances = { view: true, create: true, edit: true, approve: true };
     perms.expenses = { view: true, create: true, edit: true, approve: false };
     perms.machines = { view: true, create: false, edit: false, approve: false };
     perms.approvals = { view: true, create: false, edit: false, approve: true };

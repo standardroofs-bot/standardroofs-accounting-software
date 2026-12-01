@@ -380,6 +380,63 @@ export async function computeAttendanceBreakdownMap(
   return map;
 }
 
+export async function computePendingEmployeeAdvancesMap(
+  empIds: string[],
+  month: string,
+  halfPeriod: string,
+  companyId: string,
+  payrollRunId?: string
+) {
+  const { end } = getCycleDateRange(month, halfPeriod);
+  const cycleEnd = new Date(end.getTime() + 86399999);
+  const map = new Map<
+    string,
+    {
+      sum: number;
+      items: Array<{
+        id: string;
+        amount: number;
+        advanceDate: string;
+        paymentMode: string;
+        notes: string | null;
+        status: string;
+        deductedPayrollMonth: string | null;
+      }>;
+    }
+  >();
+
+  if (empIds.length === 0) return map;
+
+  const rows = await prisma.employeeAdvance.findMany({
+    where: {
+      companyId,
+      employeeId: { in: empIds },
+      OR: [
+        { status: "PENDING_DEDUCTION", advanceDate: { lte: cycleEnd } },
+        ...(payrollRunId ? [{ deductedPayrollRunId: payrollRunId }] : []),
+      ],
+    },
+    orderBy: [{ advanceDate: "desc" }, { createdAt: "desc" }],
+  });
+
+  for (const r of rows) {
+    const cur = map.get(r.employeeId) || { sum: 0, items: [] };
+    cur.sum += Number(r.amount || 0);
+    cur.items.push({
+      id: r.id,
+      amount: Number(r.amount || 0),
+      advanceDate: r.advanceDate.toISOString().slice(0, 10),
+      paymentMode: r.paymentMode,
+      notes: r.notes,
+      status: r.status,
+      deductedPayrollMonth: r.deductedPayrollMonth,
+    });
+    map.set(r.employeeId, cur);
+  }
+
+  return map;
+}
+
 export async function syncLinkedCashBookForPaidRun(payrollRunId: string) {
   try {
     const run = await prisma.payrollRun.findUnique({
@@ -513,7 +570,7 @@ export async function syncOpenDraftPayrollRunsForMonth(month: string, targetComp
  * Propagates employee additions, salary/rate updates, restores, or archives
  * from Standard People (/labour) into open DRAFT PayrollRuns (>= current month).
  */
-export async function syncEmployeeToOpenDraftRuns(targetCompanyId?: string) {
+export async function syncEmployeeToOpenDraftRuns(targetCompanyId?: string, forceSyncAdvances = false) {
   try {
     const currentMonthIST = getTodayISTDateString().slice(0, 7);
     const draftRuns = await prisma.payrollRun.findMany({
@@ -556,14 +613,11 @@ export async function syncEmployeeToOpenDraftRuns(targetCompanyId?: string) {
         isOfficeCycle ? computeMonthWorkingDaysInfo(run.month, run.halfPeriod, runCompanyId) : Promise.resolve(null),
       ]);
 
-      const [attMap, prevBalMap] = await Promise.all([
-        computeAttendanceBreakdownMap(
-          employees.map((e) => e.id),
-          run.month,
-          run.halfPeriod,
-          runCompanyId
-        ),
+      const empIds = employees.map((e) => e.id);
+      const [attMap, prevBalMap, advMap] = await Promise.all([
+        computeAttendanceBreakdownMap(empIds, run.month, run.halfPeriod, runCompanyId),
         computePreviousCycleBalanceMap(runCompanyId, run.cycleType, run.month, run.halfPeriod),
+        computePendingEmployeeAdvancesMap(empIds, run.month, run.halfPeriod, runCompanyId),
       ]);
       const existingByEmp = new Map(run.items.map((it) => [it.employeeId, it]));
       const activeEmpIds = new Set(employees.map((e) => e.id));
@@ -620,7 +674,14 @@ export async function syncEmployeeToOpenDraftRuns(targetCompanyId?: string) {
           (emp.employeeCode ? prevBalMap.get(`CODE:${emp.employeeCode}`) : undefined) ??
           prevIt?.lastMonthBalance ??
           0;
-        const advanceDeduction = prevIt?.advanceDeduction ?? Math.round(summary?.dailyAdvanceSum || 0);
+        const pendingEmpAdvSum = Math.round(advMap.get(emp.id)?.sum || 0);
+        const dailyAdvSum = Math.round(summary?.dailyAdvanceSum || 0);
+        const computedAdvSum = pendingEmpAdvSum + dailyAdvSum;
+        const advanceDeduction = forceSyncAdvances
+          ? computedAdvSum
+          : pendingEmpAdvSum > 0
+          ? Math.max(prevIt?.advanceDeduction ?? 0, computedAdvSum)
+          : prevIt?.advanceDeduction ?? dailyAdvSum;
         const expenseBalanceDeduction = prevIt?.expenseBalanceDeduction ?? 0;
 
         const netSalary = Math.round(
@@ -660,6 +721,7 @@ export async function syncEmployeeToOpenDraftRuns(targetCompanyId?: string) {
           grossSalary,
           vehicleAllowance,
           lastMonthBalance,
+          ...(forceSyncAdvances || pendingEmpAdvSum > 0 ? { advanceDeduction } : {}),
           netSalary,
           carryForwardBalance,
           paymentStatus,

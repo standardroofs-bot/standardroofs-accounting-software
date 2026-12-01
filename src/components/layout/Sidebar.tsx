@@ -239,7 +239,7 @@ const WORKSPACES: WorkspaceConfig[] = [
           { name: "Standard Fleet & Fuel", href: "/fleet", icon: Truck, badge: "2 Cargo", moduleKey: "fleet" },
           { name: "Standard Materials", href: "/inventory", icon: Warehouse, moduleKey: "inventory" },
           { name: "Standard Site Expenses", href: "/expenses", icon: ReceiptIndianRupee, moduleKey: "expenses" },
-          { name: "Standard Site Advances", href: "/advances", icon: Wallet, moduleKey: "advances" },
+          { name: "Standard Site Advances", href: "/advances?tab=CUSTOMER", icon: Wallet, moduleKey: "advances" },
         ],
       },
     ],
@@ -262,6 +262,7 @@ const WORKSPACES: WorkspaceConfig[] = [
           { name: "Standard Attendance", href: "/attendance", icon: Clock, badge: "Live", moduleKey: "attendance" },
           { name: "Standard People", href: "/labour", icon: Users2, badge: "HRIS", moduleKey: "labour" },
           { name: "Standard Payroll", href: "/payroll", icon: Coins, moduleKey: "payroll" },
+          { name: "Staff & Crew Advances", href: "/advances", icon: Wallet, badge: "Pay Sync", moduleKey: "advances" },
           { name: "Standard Recycle Bin", href: "/recycle-bin", icon: Trash2, badge: "Restore", moduleKey: "recycle_bin" },
         ],
       },
@@ -404,7 +405,7 @@ export function Sidebar() {
     if (role === "SUPER_ADMIN" || role === "MANAGING_DIRECTOR") return true;
 
     if (role === "HR_MANAGER") {
-      return ["labour", "attendance", "payroll", "recycle_bin", "esign"].includes(item.moduleKey);
+      return ["labour", "attendance", "payroll", "advances", "recycle_bin", "esign"].includes(item.moduleKey);
     }
     if (role === "EMPLOYEE") {
       return false;

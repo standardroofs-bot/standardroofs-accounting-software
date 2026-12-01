@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recalculatePayrollRunTotals } from "@/lib/payrollTotals";
 import { getActiveTenantContext } from "@/lib/tenant";
+import { computeAttendanceBreakdownMap, computePendingEmployeeAdvancesMap } from "@/lib/payrollAttendanceSync";
 
 function getCycleWindow(month: string, halfPeriod: string) {
   const [yStr, mStr] = month.split("-");
@@ -49,37 +50,53 @@ export async function POST(req: NextRequest) {
     const { start, end } = getCycleWindow(run.month, run.halfPeriod);
 
     const advanceCategory = run.cycleType === "MONTHLY_OFFICE" ? "Employee Advance" : "Labour Advance";
-    const advanceEntries = await prisma.cashBookEntry.findMany({
-      where: {
-        companyId: tenant.companyId,
-        date: { gte: start, lte: end },
-        category: advanceCategory,
-      },
-    });
+    const empIds = Array.from(new Set(run.items.map((it) => it.employeeId).filter(Boolean)));
+    const [advanceEntries, linkedCbRows, empAdvMap, attMap] = await Promise.all([
+      prisma.cashBookEntry.findMany({
+        where: {
+          companyId: tenant.companyId,
+          date: { gte: start, lte: end },
+          category: advanceCategory,
+        },
+      }),
+      prisma.employeeAdvance.findMany({
+        where: { companyId: tenant.companyId, cashBookEntryId: { not: null } },
+        select: { cashBookEntryId: true },
+      }),
+      computePendingEmployeeAdvancesMap(empIds, run.month, run.halfPeriod, tenant.companyId, run.id),
+      computeAttendanceBreakdownMap(empIds, run.month, run.halfPeriod, tenant.companyId),
+    ]);
+    const linkedCbSet = new Set(linkedCbRows.map((x) => x.cashBookEntryId).filter(Boolean));
+    const legacyAdvanceEntries = advanceEntries.filter((a) => !linkedCbSet.has(a.id));
 
     let matchedCount = 0;
 
     for (const item of run.items) {
       const firstName = item.employeeName.toLowerCase().split(/[\s.]+/)[0];
-      if (firstName.length < 3) continue;
       const escaped = firstName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const wordRe = new RegExp(`\\b${escaped}\\b`, "i");
-      const specificRe = new RegExp(`\\b${escaped}[^0-9]{0,6}(\\d+)`, "i");
+      const wordRe = firstName.length >= 3 ? new RegExp(`\\b${escaped}\\b`, "i") : null;
+      const specificRe = firstName.length >= 3 ? new RegExp(`\\b${escaped}[^0-9]{0,6}(\\d+)`, "i") : null;
 
-      let advTotal = 0;
-      for (const cb of advanceEntries) {
-        const text = `${cb.purpose || ""} ${cb.counterpartyName || ""}`;
-        if (wordRe.test(text)) {
-          const specificMatch = text.match(specificRe);
-          if (specificMatch) {
-            advTotal += Number(specificMatch[1]);
-          } else if (!text.includes(",")) {
-            advTotal += Number(cb.amount);
+      let cbTotal = 0;
+      if (wordRe) {
+        for (const cb of legacyAdvanceEntries) {
+          const text = `${cb.purpose || ""} ${cb.counterpartyName || ""}`;
+          if (wordRe.test(text)) {
+            const specificMatch = specificRe ? text.match(specificRe) : null;
+            if (specificMatch) {
+              cbTotal += Number(specificMatch[1]);
+            } else if (!text.includes(",")) {
+              cbTotal += Number(cb.amount);
+            }
           }
         }
       }
 
-      if (advTotal > 0) {
+      const empAdvSum = empAdvMap.get(item.employeeId)?.sum || 0;
+      const attAdvSum = attMap.get(item.employeeId)?.dailyAdvanceSum || 0;
+      const advTotal = Math.round(empAdvSum + attAdvSum + cbTotal);
+
+      if (advTotal !== item.advanceDeduction) {
         const netSalary = Math.round(
           item.grossSalary +
             item.otAndIncentive +

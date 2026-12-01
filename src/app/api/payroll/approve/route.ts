@@ -4,6 +4,7 @@ import { getNextVoucherNumber, postDoubleEntryTransaction } from "@/lib/accounti
 import { requireAuthorizedSession } from "@/lib/rbac";
 import { VoucherType, CashFlowType } from "@prisma/client";
 import { getActiveTenantContext } from "@/lib/tenant";
+import { getCycleDateRange } from "@/lib/payrollAttendanceSync";
 
 export async function POST(req: NextRequest) {
   try {
@@ -167,6 +168,40 @@ export async function POST(req: NextRequest) {
         items: { orderBy: { employeeName: "asc" } },
       },
     });
+
+    // Mark pending EmployeeAdvances for included employees in this cycle as DEDUCTED
+    try {
+      const { end } = getCycleDateRange(run.month, run.halfPeriod);
+      const cycleEnd = new Date(end.getTime() + 86399999);
+      const settledEmpIds = run.items.filter((it) => (it.advanceDeduction || 0) > 0).map((it) => it.employeeId);
+      if (settledEmpIds.length > 0) {
+        await prisma.employeeAdvance.updateMany({
+          where: {
+            companyId: tenant.companyId,
+            employeeId: { in: settledEmpIds },
+            status: "PENDING_DEDUCTION",
+            advanceDate: { lte: cycleEnd },
+          },
+          data: {
+            status: "DEDUCTED",
+            deductedPayrollMonth: run.month,
+            deductedPayrollRunId: run.id,
+          },
+        });
+        for (const empId of settledEmpIds) {
+          const rem = await prisma.employeeAdvance.aggregate({
+            where: { employeeId: empId, status: "PENDING_DEDUCTION" },
+            _sum: { amount: true },
+          });
+          await prisma.employeeOrLabour.updateMany({
+            where: { id: empId },
+            data: { cashAdvanceBalance: Number(rem._sum.amount || 0).toFixed(2) },
+          });
+        }
+      }
+    } catch (advErr) {
+      console.warn("[Payroll Approve] EmployeeAdvance settlement warn:", advErr);
+    }
 
     return NextResponse.json({
       success: true,

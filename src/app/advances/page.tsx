@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import ModuleHeaderWithAnalytics from "@/components/common/ModuleHeaderWithAnalytics";
 import ArchiveConfirmModal from "@/components/common/ArchiveConfirmModal";
+import StaffAdvancesPanel from "@/components/advances/StaffAdvancesPanel";
 import { exportToExcel, exportToPDF } from "@/lib/exportUtils";
 
 interface AdvanceItem {
@@ -37,7 +38,17 @@ interface AdvanceItem {
 }
 
 export default function AdvancesPage() {
-  const [activeTab, setActiveTab] = useState<"CUSTOMER" | "SUPPLIER">("CUSTOMER");
+  const [activeTab, setActiveTab] = useState<"EMPLOYEE" | "CUSTOMER" | "SUPPLIER">("EMPLOYEE");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      const t = sp.get("tab");
+      if (t === "CUSTOMER" || t === "SUPPLIER") {
+        setActiveTab(t);
+      }
+    }
+  }, []);
   const [advances, setAdvances] = useState<AdvanceItem[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [suppliers, setSuppliers] = useState<any[]>([]);
@@ -98,7 +109,11 @@ export default function AdvancesPage() {
   };
 
   useEffect(() => {
-    fetchData();
+    if (activeTab !== "EMPLOYEE") {
+      fetchData();
+    } else {
+      setLoading(false);
+    }
   }, [activeTab]);
 
   const handleRecordAdvance = async (e: React.FormEvent) => {
@@ -242,8 +257,70 @@ export default function AdvancesPage() {
     ? invoices.filter((i) => i.customerId === selectedAdvance?.customer?.id && parseFloat(i.balanceDue) > 0)
     : purchaseBills.filter((b) => b.supplierId === selectedAdvance?.supplier?.id && parseFloat(b.balanceDue) > 0);
 
+  if (activeTab === "EMPLOYEE") {
+    return (
+      <div className="p-6 space-y-5 max-w-7xl mx-auto">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+          <button
+            type="button"
+            onClick={() => setActiveTab("EMPLOYEE")}
+            className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold shadow-xs cursor-pointer"
+          >
+            Staff &amp; Crew Advances
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("CUSTOMER")}
+            className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+          >
+            Customer Project Advances
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("SUPPLIER")}
+            className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+          >
+            Supplier Material Advances
+          </button>
+        </div>
+        <StaffAdvancesPanel />
+      </div>
+    );
+  }
+
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab("EMPLOYEE")}
+          className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+        >
+          Staff &amp; Crew Advances
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("CUSTOMER")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+            activeTab === "CUSTOMER"
+              ? "bg-indigo-600 text-white shadow-xs"
+              : "bg-white border border-slate-200 hover:bg-slate-50 text-slate-700"
+          }`}
+        >
+          Customer Project Advances
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("SUPPLIER")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+            activeTab === "SUPPLIER"
+              ? "bg-indigo-600 text-white shadow-xs"
+              : "bg-white border border-slate-200 hover:bg-slate-50 text-slate-700"
+          }`}
+        >
+          Supplier Material Advances
+        </button>
+      </div>
       <ModuleHeaderWithAnalytics
         title="Advances & Retainer Invoices"
         subtitle="Record customer advance payments and vendor material advances, and apply them against final bills with 1-click double-entry posting"

@@ -2,12 +2,19 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { postDoubleEntryTransaction, getNextVoucherNumber } from "@/lib/accounting";
 import { toDecimal, Decimal } from "@/lib/decimal";
-import { VoucherType } from "@prisma/client";
+import { CashFlowType, VoucherType } from "@prisma/client";
+import { getActiveTenantContext } from "@/lib/tenant";
+import { getTodayISTDateString, syncEmployeeToOpenDraftRuns } from "@/lib/payrollAttendanceSync";
 
 export async function GET(request: Request) {
   try {
+    const tenant = await getActiveTenantContext();
     const { searchParams } = new URL(request.url);
-    const type = searchParams.get("type"); // CUSTOMER or SUPPLIER
+    const type = searchParams.get("type"); // EMPLOYEE (default) | CUSTOMER | SUPPLIER
+    const employeeId = searchParams.get("employeeId");
+    const statusFilter = searchParams.get("status");
+    const categoryFilter = searchParams.get("category");
+    const monthFilter = searchParams.get("month");
 
     if (type === "SUPPLIER") {
       const advances = await prisma.supplierAdvance.findMany({
@@ -15,13 +22,82 @@ export async function GET(request: Request) {
         orderBy: { createdAt: "desc" },
       });
       return NextResponse.json({ success: true, advances });
-    } else {
+    }
+
+    if (type === "CUSTOMER") {
       const advances = await prisma.customerAdvance.findMany({
         include: { customer: true },
         orderBy: { createdAt: "desc" },
       });
       return NextResponse.json({ success: true, advances });
     }
+
+    // Default / type === "EMPLOYEE": Staff & Crew Advances register
+    const allForSummary = await prisma.employeeAdvance.findMany({
+      where: {
+        companyId: tenant.companyId,
+        ...(employeeId ? { employeeId } : {}),
+      },
+      include: {
+        employee: {
+          select: {
+            id: true,
+            name: true,
+            employeeCode: true,
+            category: true,
+            designation: true,
+            companyUnit: true,
+          },
+        },
+      },
+      orderBy: [{ advanceDate: "desc" }, { createdAt: "desc" }],
+    });
+
+    const currentMonth = getTodayISTDateString().slice(0, 7);
+    const totalThisMonth = allForSummary
+      .filter((a) => a.advanceDate.toISOString().slice(0, 7) === currentMonth)
+      .reduce((s, a) => s + Number(a.amount || 0), 0);
+    const pendingRecovery = allForSummary
+      .filter((a) => a.status === "PENDING_DEDUCTION")
+      .reduce((s, a) => s + Number(a.amount || 0), 0);
+    const recoveredInPayroll = allForSummary
+      .filter((a) => a.status === "DEDUCTED" || a.status === "SETTLED")
+      .reduce((s, a) => s + Number(a.amount || 0), 0);
+    const activeCrewWithAdvances = new Set(
+      allForSummary.filter((a) => a.status === "PENDING_DEDUCTION").map((a) => a.employeeId)
+    ).size;
+
+    const advances = allForSummary.filter((a) => {
+      if (statusFilter && statusFilter !== "ALL" && a.status !== statusFilter) return false;
+      if (categoryFilter && categoryFilter !== "ALL" && a.employee?.category !== categoryFilter) return false;
+      if (monthFilter && a.advanceDate.toISOString().slice(0, 7) !== monthFilter) return false;
+      return true;
+    });
+
+    const employees = await prisma.employeeOrLabour.findMany({
+      where: { companyId: tenant.companyId, active: true, status: "ACTIVE" },
+      select: {
+        id: true,
+        name: true,
+        employeeCode: true,
+        category: true,
+        designation: true,
+        companyUnit: true,
+      },
+      orderBy: { name: "asc" },
+    });
+
+    return NextResponse.json({
+      success: true,
+      advances,
+      employees,
+      summary: {
+        totalThisMonth,
+        pendingRecovery,
+        recoveredInPayroll,
+        activeCrewWithAdvances,
+      },
+    });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
@@ -29,9 +105,10 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const tenant = await getActiveTenantContext();
     const body = await request.json();
     const {
-      type, // "RECORD_CUSTOMER_ADVANCE" | "RECORD_SUPPLIER_ADVANCE" | "APPLY_CUSTOMER_ADVANCE" | "APPLY_SUPPLIER_ADVANCE"
+      type, // "RECORD_EMPLOYEE_ADVANCE" | "RECORD_CUSTOMER_ADVANCE" | "RECORD_SUPPLIER_ADVANCE" | "APPLY_CUSTOMER_ADVANCE" | "APPLY_SUPPLIER_ADVANCE"
       customerId,
       supplierId,
       projectId,
@@ -43,10 +120,105 @@ export async function POST(request: Request) {
       advanceId,
       invoiceId,
       purchaseBillId,
+      employeeId,
+      advanceDate: advanceDateStr,
     } = body;
 
-    const fy = await prisma.financialYear.findFirstOrThrow({ where: { isCurrent: true } });
-    const user = await prisma.user.findFirstOrThrow();
+    const fy =
+      (await prisma.financialYear.findFirst({ where: { isCurrent: true } })) ||
+      (await prisma.financialYear.findFirstOrThrow());
+    const user =
+      (tenant.userId ? await prisma.user.findUnique({ where: { id: tenant.userId } }) : null) ||
+      (await prisma.user.findFirstOrThrow());
+
+    // 0. Record Staff / Crew Advance + CashBook Outflow + Auto-Sync Open Payroll Drafts
+    if (type === "RECORD_EMPLOYEE_ADVANCE" || (!type && employeeId)) {
+      const amtNum = Number(amountStr || 0);
+      if (!employeeId || !Number.isFinite(amtNum) || amtNum <= 0) {
+        return NextResponse.json(
+          { success: false, error: "Select an Employee/Worker and enter an amount greater than 0." },
+          { status: 400 }
+        );
+      }
+
+      const emp = await prisma.employeeOrLabour.findFirst({
+        where: { id: employeeId, companyId: tenant.companyId },
+      });
+      if (!emp) {
+        return NextResponse.json({ success: false, error: "Employee not found in active company." }, { status: 404 });
+      }
+
+      const dateStr = (advanceDateStr ? String(advanceDateStr) : getTodayISTDateString()).slice(0, 10);
+      const advDate = new Date(`${dateStr}T00:00:00.000Z`);
+      const walletUsed = String(paymentMode || "Office Cash").trim() || "Office Cash";
+      const cleanNotes = notes ? String(notes).trim() : null;
+
+      let cashBookEntryId: string | null = null;
+      try {
+        const voucherInfo = await getNextVoucherNumber(fy.id, "CASH_PAYMENT");
+        const cashCat = emp.category === "OFFICE_STAFF" ? "Employee Advance" : "Labour Advance";
+        const cb = await prisma.cashBookEntry.create({
+          data: {
+            voucherNumber: voucherInfo.voucherNumber,
+            date: advDate,
+            type: CashFlowType.CASH_OUTFLOW,
+            amount: amtNum.toFixed(2),
+            purpose: cleanNotes
+              ? `Salary Advance (${emp.name}): ${cleanNotes}`
+              : `Salary Advance (${emp.name} • ${emp.employeeCode})`,
+            category: cashCat,
+            walletName: walletUsed,
+            counterpartyName: emp.name,
+            isOfficeExpense: emp.category === "OFFICE_STAFF",
+            companyId: tenant.companyId,
+            financialYearId: fy.id,
+            createdById: user.id,
+          },
+        });
+        cashBookEntryId = cb.id;
+      } catch (cbErr) {
+        console.warn("[EmployeeAdvance CashBook log skipped]", cbErr);
+      }
+
+      const advance = await prisma.employeeAdvance.create({
+        data: {
+          companyId: tenant.companyId,
+          employeeId: emp.id,
+          amount: amtNum,
+          advanceDate: advDate,
+          paymentMode: walletUsed,
+          notes: cleanNotes,
+          status: "PENDING_DEDUCTION",
+          cashBookEntryId,
+          createdBy: tenant.session?.name || user.name,
+        },
+        include: {
+          employee: {
+            select: {
+              id: true,
+              name: true,
+              employeeCode: true,
+              category: true,
+              designation: true,
+              companyUnit: true,
+            },
+          },
+        },
+      });
+
+      const pendingAgg = await prisma.employeeAdvance.aggregate({
+        where: { employeeId: emp.id, status: "PENDING_DEDUCTION" },
+        _sum: { amount: true },
+      });
+      await prisma.employeeOrLabour.update({
+        where: { id: emp.id },
+        data: { cashAdvanceBalance: Number(pendingAgg._sum.amount || 0).toFixed(2) },
+      });
+
+      await syncEmployeeToOpenDraftRuns(tenant.companyId, true);
+
+      return NextResponse.json({ success: true, advance }, { status: 201 });
+    }
 
     // 1. Record Customer Advance (Dr Bank/Cash, Cr Customer Advance Liability 2020)
     if (type === "RECORD_CUSTOMER_ADVANCE") {
