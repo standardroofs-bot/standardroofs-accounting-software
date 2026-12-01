@@ -262,7 +262,6 @@ const WORKSPACES: WorkspaceConfig[] = [
           { name: "Standard Attendance", href: "/attendance", icon: Clock, badge: "Live", moduleKey: "attendance" },
           { name: "Standard People", href: "/people", icon: Users2, badge: "HRIS", moduleKey: "labour" },
           { name: "Standard Payroll", href: "/payroll", icon: Coins, moduleKey: "payroll" },
-          { name: "Staff & Crew Advances", href: "/advances", icon: Wallet, badge: "Pay Sync", moduleKey: "advances" },
           { name: "Standard Recycle Bin", href: "/recycle-bin", icon: Trash2, badge: "Restore", moduleKey: "recycle_bin" },
         ],
       },
