@@ -1,0 +1,9 @@
+.next
+node_modules
+backups
+storage
+.env
+.env.local
+*.bundle
+*.log
+tmp

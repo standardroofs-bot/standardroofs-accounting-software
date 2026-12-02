@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "crypto";
 import fs from "fs/promises";
 import path from "path";
+import { prisma } from "@/lib/prisma";
 
 const rawCwd = process.cwd();
 const projectRoot =
@@ -8,7 +9,9 @@ const projectRoot =
   rawCwd.endsWith(".next/standalone")
     ? path.resolve(rawCwd, "..", "..")
     : rawCwd;
-const ROOT_STORAGE = path.resolve(projectRoot, "storage", "esign");
+const ROOT_STORAGE = process.env.VERCEL
+  ? path.resolve("/tmp", "esign-storage")
+  : path.resolve(projectRoot, "storage", "esign");
 const UPLOADS_DIR = path.join(ROOT_STORAGE, "uploads");
 const SIGNED_DIR = path.join(ROOT_STORAGE, "signed");
 
@@ -39,7 +42,6 @@ export async function savePdfBuffer(
   filenameHint: string,
   buffer: Buffer
 ): Promise<{ relativePath: string; hash: string; sizeBytes: number }> {
-  await ensureDirs();
   const safeSlug =
     filenameHint
       .replace(/[^a-zA-Z0-9_-]/g, "_")
@@ -47,38 +49,73 @@ export async function savePdfBuffer(
       .slice(0, 48) || "document";
   const uniqueName = `${Date.now()}-${randomBytes(6).toString("hex")}-${safeSlug}.pdf`;
   const relativePath = `${kind}/${uniqueName}`;
-  const fullPath = resolveSafePath(relativePath);
+  const hash = sha256Buffer(buffer);
+  const sizeBytes = buffer.byteLength;
 
-  await fs.writeFile(fullPath, buffer);
+  // Persist in PostgreSQL so serverless (Vercel) & local standalone always share PDFs
+  const dbBytes = new Uint8Array(buffer) as Uint8Array<ArrayBuffer>;
+  await prisma.eSignStoredFile.upsert({
+    where: { path: relativePath },
+    create: { path: relativePath, data: dbBytes, sha256: hash, sizeBytes },
+    update: { data: dbBytes, sha256: hash, sizeBytes },
+  });
+
+  // Also cache to local disk when writable
+  try {
+    await ensureDirs();
+    const fullPath = resolveSafePath(relativePath);
+    await fs.writeFile(fullPath, buffer);
+  } catch {
+    // Serverless environments may have ephemeral/read-only local paths; DB copy is authoritative
+  }
+
   return {
     relativePath,
-    hash: sha256Buffer(buffer),
-    sizeBytes: buffer.byteLength,
+    hash,
+    sizeBytes,
   };
 }
 
 export async function readPdfBuffer(relativePath: string): Promise<Buffer> {
-  const fullPath = resolveSafePath(relativePath);
+  const normalized = relativePath.replace(/\\/g, "/");
+  const fullPath = resolveSafePath(normalized);
   try {
     return await fs.readFile(fullPath);
-  } catch (err) {
+  } catch {
     // Fallback if standalone server.js was started with cwd inside .next/standalone
-    const normalized = path.normalize(relativePath).replace(/^(\.\.(\/|\\|$))+/, "");
-    const parentStorage = path.resolve(process.cwd(), "..", "..", "storage", "esign");
-    const altPath = path.resolve(parentStorage, normalized);
-    if (altPath.startsWith(parentStorage)) {
-      return await fs.readFile(altPath);
+    try {
+      const parentStorage = path.resolve(process.cwd(), "..", "..", "storage", "esign");
+      const altPath = path.resolve(parentStorage, normalized);
+      if (altPath.startsWith(parentStorage)) {
+        return await fs.readFile(altPath);
+      }
+    } catch {
+      // ignore local miss and fall back to PostgreSQL
     }
-    throw err;
   }
+
+  const stored = await prisma.eSignStoredFile.findUnique({
+    where: { path: normalized },
+    select: { data: true },
+  });
+  if (!stored) {
+    throw new Error(`PDF file not found: ${relativePath}`);
+  }
+  return Buffer.from(stored.data);
 }
 
 export async function deletePdfBuffer(relativePath: string | null | undefined): Promise<void> {
   if (!relativePath) return;
+  const normalized = relativePath.replace(/\\/g, "/");
   try {
-    const fullPath = resolveSafePath(relativePath);
+    const fullPath = resolveSafePath(normalized);
     await fs.unlink(fullPath);
   } catch {
-    // ignore missing files
+    // ignore missing local files
+  }
+  try {
+    await prisma.eSignStoredFile.delete({ where: { path: normalized } });
+  } catch {
+    // ignore missing DB rows
   }
 }

@@ -2217,6 +2217,15 @@ model ESignAuditEvent {
   @@index([requestId, createdAt])
 }
 
+model ESignStoredFile {
+  path      String   @id
+  data      Bytes
+  sha256    String
+  sizeBytes Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 
 
 
