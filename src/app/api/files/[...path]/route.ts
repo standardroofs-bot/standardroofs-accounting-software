@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import { getCurrentUserSession, hasModulePermission, HR_AND_ADMIN_ROLES } from "@/lib/auth";
+import { isR2Configured, getFromR2, getSignedReadUrl } from "@/lib/r2Storage";
 
 const MIME_MAP: Record<string, string> = {
   ".png": "image/png",
@@ -56,15 +57,28 @@ export async function GET(
       return NextResponse.json({ success: false, error: "Invalid file path." }, { status: 400 });
     }
 
-    if (!fs.existsSync(targetPath) || !fs.statSync(targetPath).isFile()) {
+    const ext = path.extname(targetPath).toLowerCase();
+    const contentType = MIME_MAP[ext] || "application/octet-stream";
+    const searchParams = new URL(_req.url).searchParams;
+    const r2Key = segments.map((s) => s.replace(/^\/+|\/+$/g, "")).join("/");
+
+    let fileBuffer: Buffer;
+    if (fs.existsSync(targetPath) && fs.statSync(targetPath).isFile()) {
+      fileBuffer = fs.readFileSync(targetPath);
+    } else if (isR2Configured()) {
+      if (searchParams.get("presign") === "1") {
+        const signedUrl = await getSignedReadUrl(r2Key, 120);
+        return NextResponse.json({ success: true, url: signedUrl, expiresInSeconds: 120 });
+      }
+      try {
+        fileBuffer = await getFromR2(r2Key);
+      } catch {
+        return NextResponse.json({ success: false, error: "File not found." }, { status: 404 });
+      }
+    } else {
       return NextResponse.json({ success: false, error: "File not found." }, { status: 404 });
     }
 
-    const ext = path.extname(targetPath).toLowerCase();
-    const contentType = MIME_MAP[ext] || "application/octet-stream";
-    const fileBuffer = fs.readFileSync(targetPath);
-
-    const searchParams = new URL(_req.url).searchParams;
     const isDownload = searchParams.get("download") === "1" || searchParams.get("download") === "true";
     const requestedName = searchParams.get("filename")?.trim();
     const baseName = path.basename(targetPath);
@@ -75,7 +89,7 @@ export async function GET(
       ext && !safeRequested.toLowerCase().endsWith(ext) ? `${safeRequested}${ext}` : safeRequested;
     const dispositionType = isDownload ? "attachment" : "inline";
 
-    return new NextResponse(fileBuffer, {
+    return new NextResponse(new Uint8Array(fileBuffer), {
       status: 200,
       headers: {
         "Content-Type": contentType,

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "crypto";
 import fs from "fs/promises";
 import path from "path";
 import { prisma } from "@/lib/prisma";
+import { isR2Configured, uploadToR2, getFromR2, deleteFromR2 } from "@/lib/r2Storage";
 
 const rawCwd = process.cwd();
 const projectRoot =
@@ -52,6 +53,11 @@ export async function savePdfBuffer(
   const hash = sha256Buffer(buffer);
   const sizeBytes = buffer.byteLength;
 
+  // Upload to private Cloudflare R2 when configured in production
+  if (isR2Configured()) {
+    await uploadToR2(`esign/${relativePath}`, buffer, "application/pdf");
+  }
+
   // Persist in PostgreSQL so serverless (Vercel) & local standalone always share PDFs
   const dbBytes = new Uint8Array(buffer) as Uint8Array<ArrayBuffer>;
   await prisma.eSignStoredFile.upsert({
@@ -94,6 +100,14 @@ export async function readPdfBuffer(relativePath: string): Promise<Buffer> {
     }
   }
 
+  if (isR2Configured()) {
+    try {
+      return await getFromR2(`esign/${normalized}`);
+    } catch {
+      // fall back to PostgreSQL if object predates R2 migration
+    }
+  }
+
   const stored = await prisma.eSignStoredFile.findUnique({
     where: { path: normalized },
     select: { data: true },
@@ -112,6 +126,13 @@ export async function deletePdfBuffer(relativePath: string | null | undefined): 
     await fs.unlink(fullPath);
   } catch {
     // ignore missing local files
+  }
+  if (isR2Configured()) {
+    try {
+      await deleteFromR2(`esign/${normalized}`);
+    } catch {
+      // ignore missing R2 object
+    }
   }
   try {
     await prisma.eSignStoredFile.delete({ where: { path: normalized } });

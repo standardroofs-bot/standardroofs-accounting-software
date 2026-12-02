@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
 import fs from "fs";
 import path from "path";
+import { isR2Configured, uploadToR2 } from "@/lib/r2Storage";
 
 export async function POST(request: Request) {
   try {
@@ -50,19 +51,25 @@ export async function POST(request: Request) {
       );
     }
 
-    // Ensure upload directory exists in public/uploads/kyc
-    const uploadDir = path.join(process.cwd(), "public", "uploads", "kyc");
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true });
-    }
-
     const safePrefix = documentType.replace(/[^a-zA-Z0-9_-]/g, "_");
     const safeCode = (employeeCode || "emp").replace(/[^a-zA-Z0-9_-]/g, "_");
     const uniqueId = `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const filename = `${safePrefix}_${safeCode}_${uniqueId}.${ext}`;
-    const filePath = path.join(uploadDir, filename);
 
-    fs.writeFileSync(filePath, buffer);
+    if (isR2Configured()) {
+      await uploadToR2(
+        `kyc/${filename}`,
+        buffer,
+        file.type || "application/octet-stream"
+      );
+    } else {
+      const uploadDir = path.join(process.cwd(), "public", "uploads", "kyc");
+      if (!fs.existsSync(uploadDir)) {
+        fs.mkdirSync(uploadDir, { recursive: true });
+      }
+      const filePath = path.join(uploadDir, filename);
+      fs.writeFileSync(filePath, buffer);
+    }
     const publicUrl = `/api/files/kyc/${filename}`;
 
     // If employeeId is provided, optionally link directly to the database column

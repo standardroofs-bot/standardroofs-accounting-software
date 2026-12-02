@@ -46,7 +46,8 @@ export async function GET(request: Request) {
 
   // 2. Gather Platform Telemetry
   const healthData = {
-    status: isHealthy ? "healthy" : "degraded",
+    status: isHealthy ? "ok" : "degraded",
+    db: dbStatus === "UP" ? "connected" : "disconnected",
     service: "Standard Roofs Books (SR-Books)",
     version: "2.6.0-enterprise",
     timestamp: new Date().toISOString(),
