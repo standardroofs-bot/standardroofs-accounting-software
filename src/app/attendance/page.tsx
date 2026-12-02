@@ -77,6 +77,7 @@ interface AttendanceRecordItem {
   permissionSlot?: "MORNING" | "EVENING" | null;
   permissionTime?: string | null;
   otHours?: number;
+  otSlot?: "MORNING" | "EVENING" | null;
   otTimeRange?: string | null;
   otReason?: string | null;
   workNotes?: string | null;
@@ -310,6 +311,10 @@ export default function AttendancePage() {
   const [otValidationError, setOtValidationError] = useState<string>("");
   const [permSlotInput, setPermSlotInput] = useState<"MORNING" | "EVENING">("MORNING");
   const [permTimeInput, setPermTimeInput] = useState<string>("");
+  const [otSlotInput, setOtSlotInput] = useState<"MORNING" | "EVENING">("EVENING");
+  const [splitSitesEnabled, setSplitSitesEnabled] = useState<boolean>(false);
+  const [morningSiteInput, setMorningSiteInput] = useState<string>("SSM School");
+  const [eveningSiteInput, setEveningSiteInput] = useState<string>("SSM School");
 
   // Leave Requests state for HR drawer
   const [leaveRequests, setLeaveRequests] = useState<any[]>([]);
@@ -901,6 +906,9 @@ export default function AttendancePage() {
       permissionMinutes?: number;
       permissionStatus?: string;
       otApprovalStatus?: string;
+      otSlot?: "MORNING" | "EVENING";
+      morningSite?: string;
+      eveningSite?: string;
     }
   ) => {
     const markDate = dateOverride || selectedDate;
@@ -938,6 +946,9 @@ export default function AttendancePage() {
                   ...a,
                   status,
                   siteName: siteName || a.siteName,
+                  morningSite: extraTiming?.morningSite !== undefined ? extraTiming.morningSite : a.morningSite,
+                  eveningSite: extraTiming?.eveningSite !== undefined ? extraTiming.eveningSite : a.eveningSite,
+                  otSlot: extraTiming?.otSlot !== undefined ? extraTiming.otSlot : a.otSlot,
                   permissionNote: finalNote !== undefined ? finalNote : a.permissionNote,
                   permissionSlot: status === "1H" ? (permissionSlot || a.permissionSlot || "MORNING") : a.permissionSlot,
                   permissionTime: status === "1H" ? (permissionTime || a.permissionTime) : a.permissionTime,
@@ -1003,6 +1014,9 @@ export default function AttendancePage() {
             date: markDate,
             status,
             siteName: siteName || undefined,
+            morningSite: extraTiming?.morningSite || undefined,
+            eveningSite: extraTiming?.eveningSite || undefined,
+            otSlot: otHours && Number(otHours) > 0 ? (extraTiming?.otSlot || "EVENING") : undefined,
             permissionNote: finalNote || undefined,
             permissionSlot: status === "1H" ? (permissionSlot || "MORNING") : undefined,
             permissionTime: status === "1H" ? permissionTime : undefined,
@@ -3644,11 +3658,22 @@ export default function AttendancePage() {
                                 currentNote: savedNote,
                               });
                               setCellEditStatus(currentSt);
-                              setSiteInput(att?.siteName || (isOffice ? "Headquarters Office" : "SSM School"));
+                              const baseSite = att?.morningSite || att?.siteName || (isOffice ? "Headquarters Office" : "SSM School");
+                              const mSite = att?.morningSite || baseSite;
+                              const eSite = att?.eveningSite || mSite;
+                              const isSplit = Boolean(att?.morningSite && att?.eveningSite && att.morningSite !== att.eveningSite);
+                              setSiteInput(baseSite);
+                              setMorningSiteInput(mSite);
+                              setEveningSiteInput(eSite);
+                              setSplitSitesEnabled(isSplit);
                               setPermissionInput(savedNote);
                               setPermSlotInput(isEve ? "EVENING" : "MORNING");
                               setPermTimeInput(att?.permissionTime || "");
                               setOtHoursInput(att?.otHours || 0);
+                              const isOtMrgInit =
+                                att?.otSlot === "MORNING" ||
+                                (!att?.otSlot && String(att?.otTimeRange || "").toUpperCase().includes("AM"));
+                              setOtSlotInput(isOtMrgInit ? "MORNING" : "EVENING");
                               setOtTimeRangeInput(att?.otTimeRange || "");
                               setOtReasonInput(att?.otReason || "");
                               setInTimeInput((att as any)?.inTime || "09:00");
@@ -3673,26 +3698,48 @@ export default function AttendancePage() {
                             }`}
                           >
                             <div className="h-full flex flex-col items-center justify-end gap-0.5">
-                              {(status === "1H" || Number((att as any)?.permissionMinutes || 0) > 0 || Number(att?.otHours || 0) > 0) && (
+                              {(status === "1H" || Number((att as any)?.permissionMinutes || 0) > 0 || Number(att?.otHours || 0) > 0 || Boolean(att?.morningSite && att?.eveningSite && att.morningSite !== att.eveningSite)) && (
                                 <div className="flex flex-col items-center gap-0.5">
-                                  {Number(att?.otHours || 0) > 0 && (
+                                  {Boolean(att?.morningSite && att?.eveningSite && att.morningSite !== att.eveningSite) && (
                                     <span
-                                      className="text-[10px] leading-none font-semibold px-1.5 py-0.5 rounded-full bg-indigo-600 text-white shadow-xs whitespace-nowrap"
-                                      title={`OT: +${att?.otHours}h`}
+                                      className="text-[9px] leading-none font-bold px-1 py-0.5 rounded bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300 whitespace-nowrap"
+                                      title={`2 Sites: AM ${att?.morningSite} → PM ${att?.eveningSite}`}
                                     >
-                                      OT {att?.otHours}h
+                                      2S
                                     </span>
                                   )}
-                                  {(status === "1H" || Number((att as any)?.permissionMinutes || 0) > 0) && (
-                                    <span
-                                      className="text-[10px] leading-none font-semibold px-1.5 py-0.5 rounded-full bg-amber-500 text-white shadow-xs whitespace-nowrap"
-                                      title={`Permission: ${(att as any)?.permissionMinutes || 60}m`}
-                                    >
-                                      {Number((att as any)?.permissionMinutes || 0) > 0
-                                        ? `Perm ${Number((att as any)?.permissionMinutes) >= 60 ? `${Math.round((Number((att as any)?.permissionMinutes) / 60) * 10) / 10}h` : `${(att as any)?.permissionMinutes}m`}`
-                                        : isEve ? "Perm 1hE" : "Perm 1hM"}
-                                    </span>
-                                  )}
+                                  {Number(att?.otHours || 0) > 0 && (() => {
+                                    const isOtMrg =
+                                      att?.otSlot === "MORNING" ||
+                                      (!att?.otSlot && String(att?.otTimeRange || "").toUpperCase().includes("AM"));
+                                    const otSess = isOtMrg ? "M" : "E";
+                                    return (
+                                      <span
+                                        className="text-[10px] leading-none font-semibold px-1.5 py-0.5 rounded-full bg-indigo-600 text-white shadow-xs whitespace-nowrap"
+                                        title={`OT: +${att?.otHours}h (${isOtMrg ? "Morning" : "Evening"})`}
+                                      >
+                                        OT {att?.otHours}h · {otSess}
+                                      </span>
+                                    );
+                                  })()}
+                                  {(status === "1H" || Number((att as any)?.permissionMinutes || 0) > 0) && (() => {
+                                    const mins = Number((att as any)?.permissionMinutes || 0);
+                                    const durStr =
+                                      mins > 0
+                                        ? mins >= 60
+                                          ? `${Math.round((mins / 60) * 10) / 10}h`
+                                          : `${mins}m`
+                                        : "1h";
+                                    const permSess = isEve ? "E" : "M";
+                                    return (
+                                      <span
+                                        className="text-[10px] leading-none font-semibold px-1.5 py-0.5 rounded-full bg-amber-500 text-white shadow-xs whitespace-nowrap"
+                                        title={`Permission: ${durStr} (${isEve ? "Evening" : "Morning"})`}
+                                      >
+                                        Perm {durStr} · {permSess}
+                                      </span>
+                                    );
+                                  })()}
                                 </div>
                               )}
                               <span
@@ -3956,21 +4003,87 @@ export default function AttendancePage() {
                 </div>
               )}
 
-              {/* Site Selector for Labours */}
+              {/* Conditional 2-Sites (Morning + Evening) Toggle for Labours */}
               {cellEditTarget.employee.category !== "OFFICE_STAFF" && (
-                <div className="pt-1">
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Site Location</label>
-                  <select
-                    value={siteInput}
-                    onChange={(e) => setSiteInput(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold"
-                  >
-                    {COMMON_SITES.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
+                <div className="pt-1 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">
+                      {splitSitesEnabled ? "Morning & Evening Sites" : "Site Location"}
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={splitSitesEnabled}
+                        onChange={(e) => {
+                          const on = e.target.checked;
+                          setSplitSitesEnabled(on);
+                          if (on) {
+                            setMorningSiteInput(siteInput);
+                            setEveningSiteInput(siteInput);
+                          } else {
+                            setSiteInput(morningSiteInput);
+                          }
+                        }}
+                        className="rounded border-slate-300 text-blue-600"
+                      />
+                      <span className="text-[11px] font-bold text-blue-700 dark:text-blue-400">
+                        Split Day — Worked 2 Sites (Morning + Evening)
+                      </span>
+                    </label>
+                  </div>
+
+                  {!splitSitesEnabled ? (
+                    <select
+                      value={siteInput}
+                      onChange={(e) => {
+                        setSiteInput(e.target.value);
+                        setMorningSiteInput(e.target.value);
+                        setEveningSiteInput(e.target.value);
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold"
+                    >
+                      {COMMON_SITES.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800">
+                      <div>
+                        <label className="block text-[10px] font-black uppercase text-amber-800 dark:text-amber-300 mb-1">
+                          Morning Site (AM)
+                        </label>
+                        <select
+                          value={morningSiteInput}
+                          onChange={(e) => setMorningSiteInput(e.target.value)}
+                          className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold"
+                        >
+                          {COMMON_SITES.map((st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black uppercase text-indigo-800 dark:text-indigo-300 mb-1">
+                          Evening Site (PM)
+                        </label>
+                        <select
+                          value={eveningSiteInput}
+                          onChange={(e) => setEveningSiteInput(e.target.value)}
+                          className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold"
+                        >
+                          {COMMON_SITES.map((st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -4030,32 +4143,58 @@ export default function AttendancePage() {
                       </button>
                     ))}
                   </div>
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setOtSlotInput("MORNING")}
+                      className={`py-1.5 px-2 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                        otSlotInput === "MORNING"
+                          ? "bg-sky-600 text-white border-sky-700"
+                          : "bg-white text-slate-700 border-slate-200"
+                      }`}
+                    >
+                      Morning OT
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOtSlotInput("EVENING")}
+                      className={`py-1.5 px-2 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                        otSlotInput === "EVENING"
+                          ? "bg-indigo-600 text-white border-indigo-700"
+                          : "bg-white text-slate-700 border-slate-200"
+                      }`}
+                    >
+                      Evening OT
+                    </button>
+                  </div>
                   <div className="flex flex-wrap gap-1.5 pt-1 border-t border-amber-200/60">
                     <button
                       type="button"
                       onClick={() => {
                         setInTimeInput("08:00");
                         setOtHoursInput(1);
+                        setOtSlotInput("MORNING");
                         setOtTimeRangeInput("08:00 AM - 09:00 AM");
                         setOtStatusInput("PENDING");
                         setOtValidationError("");
                       }}
                       className="px-2 py-0.5 rounded-md bg-white text-amber-900 text-[10px] font-bold border border-amber-300 cursor-pointer"
                     >
-                      Before 9:00 AM (+1h)
+                      Before 9:00 AM (Morning +1h)
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         setOutTimeInput("20:30");
                         setOtHoursInput(1);
+                        setOtSlotInput("EVENING");
                         setOtTimeRangeInput("07:30 PM - 08:30 PM");
                         setOtStatusInput("PENDING");
                         setOtValidationError("");
                       }}
                       className="px-2 py-0.5 rounded-md bg-white text-amber-900 text-[10px] font-bold border border-amber-300 cursor-pointer"
                     >
-                      After 7:30 PM (+1h)
+                      After 7:30 PM (Evening +1h)
                     </button>
                   </div>
                   {otHoursInput > 0 && (
@@ -4169,10 +4308,15 @@ export default function AttendancePage() {
                     return;
                   }
                   setOtValidationError("");
+                  const isLabour = cellEditTarget.employee.category !== "OFFICE_STAFF";
+                  const finalSiteName =
+                    isLabour && splitSitesEnabled
+                      ? `${morningSiteInput} → ${eveningSiteInput}`
+                      : siteInput;
                   handleMarkStatus(
                     cellEditTarget.employee.id,
                     cellEditStatus,
-                    siteInput,
+                    finalSiteName,
                     cellEditTarget.date,
                     permissionInput,
                     permSlotInput,
@@ -4186,6 +4330,9 @@ export default function AttendancePage() {
                       permissionMinutes: permMinutesInput,
                       permissionStatus: permStatusInput || undefined,
                       otApprovalStatus: otHoursInput > 0 ? otStatusInput || "PENDING" : undefined,
+                      otSlot: otHoursInput > 0 ? otSlotInput : undefined,
+                      morningSite: isLabour ? (splitSitesEnabled ? morningSiteInput : siteInput) : undefined,
+                      eveningSite: isLabour ? (splitSitesEnabled ? eveningSiteInput : siteInput) : undefined,
                     }
                   );
                   setCellEditTarget(null);

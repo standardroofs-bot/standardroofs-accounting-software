@@ -391,6 +391,7 @@ export async function POST(request: Request) {
         permissionSlot,
         permissionTime,
         otHours,
+        otSlot,
         otApprovalStatus,
         otTimeRange,
         otReason,
@@ -449,6 +450,7 @@ export async function POST(request: Request) {
           permissionSlot: permissionSlot ?? null,
           permissionTime: permissionTime ?? null,
           otHours: otHours !== undefined ? Number(otHours) : 0,
+          otSlot: otSlot ?? null,
           otApprovalStatus: otApprovalStatus ?? null,
           otTimeRange: otTimeRange ?? null,
           otReason: otReason ?? null,
@@ -474,6 +476,7 @@ export async function POST(request: Request) {
           permissionSlot: permissionSlot ?? null,
           permissionTime: permissionTime ?? null,
           otHours: otHours !== undefined ? Number(otHours) : 0,
+          otSlot: otSlot ?? null,
           otApprovalStatus: otApprovalStatus ?? null,
           otTimeRange: otTimeRange ?? null,
           otReason: otReason ?? null,
@@ -542,10 +545,12 @@ export async function POST(request: Request) {
         : "";
       const nextSiteLabel = `AM:${resolvedMorningSite || "—"}/PM:${resolvedEveningSite || "—"}`;
       const siteChanged = existingAtt ? prevSiteLabel !== nextSiteLabel : Boolean(resolvedMorningSite || resolvedEveningSite);
+      const otSessionShort = otSlot === "MORNING" ? "M" : otSlot === "EVENING" ? "E" : "";
+      const permSessionShort = parsedPermMins > 0 ? (permissionSlot === "EVENING" ? "E" : "M") : "";
       const prevLabel = existingAtt
         ? `${existingAtt.status}${existingAtt.otHours ? ` (+${existingAtt.otHours}h OT)` : ""}${siteChanged ? ` [${prevSiteLabel}]` : ""}`
         : "Unmarked";
-      const nextLabel = `${status}${otHours ? ` (+${otHours}h OT)` : ""}${siteChanged ? ` [${nextSiteLabel}]` : ""}`;
+      const nextLabel = `${status}${otHours ? ` (+${otHours}h OT${otSessionShort ? `·${otSessionShort}` : ""})` : ""}${parsedPermMins > 0 ? ` (Perm ${parsedPermMins}m·${permSessionShort})` : ""}${siteChanged ? ` [${nextSiteLabel}]` : ""}`;
       await recordAttendanceAuditAndNotify({
         companyId: tenant.companyId,
         date: String(rDate || getTodayISTDateString()).slice(0, 10),

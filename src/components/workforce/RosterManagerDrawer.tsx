@@ -55,6 +55,18 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen || typeof document === "undefined") return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, [isOpen]);
+
   const handleToggle = async (worker: RosterWorker) => {
     const nextActive = worker.isActive === false;
     try {
@@ -184,7 +196,7 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
         </div>
 
         {/* Worker List */}
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 px-4">
+        <div className="flex-1 overflow-y-auto overscroll-contain divide-y divide-slate-100 dark:divide-slate-800 px-4">
           {loading && workers.length === 0 ? (
             <div className="py-12 text-center text-xs text-slate-400">Loading labour roster...</div>
           ) : filtered.length === 0 ? (

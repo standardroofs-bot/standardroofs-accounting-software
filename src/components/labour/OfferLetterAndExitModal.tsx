@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { X, Printer, FileCheck, LogOut, CheckCircle2, Calendar, AlertTriangle, Save } from "lucide-react";
+import Link from "next/link";
+import { X, Printer, FileCheck, LogOut, CheckCircle2, Calendar, AlertTriangle, Save, Send } from "lucide-react";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
 
 interface OfferExitWorker {
@@ -75,13 +76,28 @@ export function OfferLetterAndExitModal({ mode, worker, salaryVisible, onClose, 
       ? Number(worker.monthlySalary || 0)
       : Number(worker.dailyWage || 0);
 
-  // Offer Letter Editable Fields (matches Offer Letter_Kaviya E.pdf)
+  // Offer Letter & Experience Certificate Editable Fields
+  const [letterTemplate, setLetterTemplate] = useState<"OFFER" | "EXPERIENCE">("OFFER");
   const [letterDate, setLetterDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [salutation, setSalutation] = useState<"Mr." | "Ms.">("Ms.");
   const [designation, setDesignation] = useState(worker.designation || "Executive");
-  const [department, setDepartment] = useState(isInvi ? "Digital & Creative" : "Operations & Accounts");
+  const [department, setDepartment] = useState(
+    worker.category === "TAMIL_LABOUR"
+      ? "Tamil Site Fabrication & Roofing"
+      : worker.category === "HINDI_LABOUR"
+      ? "Hindi Site Crew"
+      : isInvi
+      ? "Digital & Creative"
+      : "Operations & Accounts"
+  );
   const [joiningDate, setJoiningDate] = useState(
     worker.dateOfJoining ? worker.dateOfJoining.split("T")[0] : new Date().toISOString().slice(0, 10)
+  );
+  const [relievingDate, setRelievingDate] = useState(
+    worker.lastWorkingDate ? worker.lastWorkingDate.split("T")[0] : new Date().toISOString().slice(0, 10)
+  );
+  const [conductRemarks, setConductRemarks] = useState(
+    "During their tenure with the organization, their conduct, dedication, and professional performance were found to be sincere and satisfactory."
   );
   const [offerPayAmount, setOfferPayAmount] = useState<number>(basePay);
   const [savingOffer, setSavingOffer] = useState(false);
@@ -191,7 +207,9 @@ export function OfferLetterAndExitModal({ mode, worker, salaryVisible, onClose, 
             <div>
               <div className="text-sm font-bold text-slate-900">
                 {mode === "OFFER_LETTER"
-                  ? `Official Offer Letter — ${worker.name}`
+                  ? letterTemplate === "EXPERIENCE"
+                    ? `Experience Certificate / Letter — ${worker.name}`
+                    : `Official Offer Letter — ${worker.name}`
                   : `1-Month Notice Exit & FnF Settlement — ${worker.name}`}
               </div>
               <div className="text-[11px] text-slate-500 font-mono">
@@ -201,6 +219,17 @@ export function OfferLetterAndExitModal({ mode, worker, salaryVisible, onClose, 
           </div>
 
           <div className="flex items-center gap-2">
+            {mode === "OFFER_LETTER" && (
+              <Link
+                href={`/e-sign/requests/new?title=${encodeURIComponent(
+                  `${letterTemplate === "EXPERIENCE" ? "Experience Letter" : "Offer Letter"} - ${worker.employeeCode} ${worker.name}`
+                )}&recipientName=${encodeURIComponent(worker.name)}`}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+              >
+                <Send size={13} />
+                <span>Send to E-Sign</span>
+              </Link>
+            )}
             <button
               type="button"
               onClick={handlePrintSheet}
@@ -223,6 +252,127 @@ export function OfferLetterAndExitModal({ mode, worker, salaryVisible, onClose, 
         <div className="flex-1 overflow-y-auto p-6 space-y-4 text-xs print:overflow-visible">
           {mode === "OFFER_LETTER" ? (
             <>
+              {/* Letter Template Switcher (hidden on print) */}
+              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200 w-fit print:hidden">
+                <button
+                  type="button"
+                  onClick={() => setLetterTemplate("OFFER")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    letterTemplate === "OFFER" ? "bg-white text-indigo-700 shadow-2xs" : "text-slate-600"
+                  }`}
+                >
+                  Offer / Appointment Letter
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLetterTemplate("EXPERIENCE")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    letterTemplate === "EXPERIENCE" ? "bg-white text-indigo-700 shadow-2xs" : "text-slate-600"
+                  }`}
+                >
+                  Experience Certificate / Letter
+                </button>
+              </div>
+
+              {letterTemplate === "EXPERIENCE" ? (
+                <>
+                  {/* Experience Letter Quick-Edit Controls (hidden on print) */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 print:hidden">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Issue Date</label>
+                      <input type="date" value={letterDate} onChange={(e) => setLetterDate(e.target.value)} className="w-full px-2 py-1 rounded border border-slate-200 bg-white text-xs" />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Title</label>
+                      <select value={salutation} onChange={(e) => setSalutation(e.target.value as any)} className="w-full px-2 py-1 rounded border border-slate-200 bg-white text-xs font-semibold">
+                        <option value="Ms.">Ms.</option>
+                        <option value="Mr.">Mr.</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Designation / Role</label>
+                      <input type="text" value={designation} onChange={(e) => setDesignation(e.target.value)} className="w-full px-2 py-1 rounded border border-slate-200 bg-white text-xs font-semibold" />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Department / Category</label>
+                      <input type="text" value={department} onChange={(e) => setDepartment(e.target.value)} className="w-full px-2 py-1 rounded border border-slate-200 bg-white text-xs font-semibold" />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Date of Joining</label>
+                      <input type="date" value={joiningDate} onChange={(e) => setJoiningDate(e.target.value)} className="w-full px-2 py-1 rounded border border-slate-200 bg-white text-xs" />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-indigo-600 mb-0.5">Relieving / End Date</label>
+                      <input type="date" value={relievingDate} onChange={(e) => setRelievingDate(e.target.value)} className="w-full px-2 py-1 rounded border border-indigo-200 bg-white text-xs font-semibold" />
+                    </div>
+                    <div className="col-span-2 sm:col-span-3">
+                      <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Conduct &amp; Performance Remarks</label>
+                      <textarea rows={2} value={conductRemarks} onChange={(e) => setConductRemarks(e.target.value)} className="w-full px-2 py-1.5 rounded border border-slate-200 bg-white text-xs" />
+                    </div>
+                  </div>
+
+                  {/* EXPERIENCE CERTIFICATE A4 SHEET */}
+                  <div className="sr-a4-sheet border border-slate-300 border-t-4 border-t-[#0F172A] rounded-xl p-6 sm:p-10 flex flex-col justify-between gap-6 bg-white text-slate-900 print:border-0 print:border-t-4 print:border-t-[#0F172A] print:rounded-none">
+                    <div className="space-y-6">
+                      <div className="flex items-start justify-between gap-4 border-b-2 border-[#0F172A] pb-4">
+                        <div className="flex items-start gap-3.5">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src="/logo.png" alt={orgName} className="h-12 w-auto object-contain shrink-0" />
+                          <div>
+                            <div className="text-lg font-black tracking-tight text-[#0F172A]">{orgName}</div>
+                            <div className="text-[11px] text-slate-500 font-medium">
+                              {isInvi ? "Digital Branding, Creative & ERP Solutions" : "Construction, Roofing & Structural Fabrication • Erode"}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right text-[11px] text-slate-600">
+                          <div className="font-bold text-[#0F172A]">Date: {formattedLetterDate}</div>
+                          <div className="font-mono">Ref: {worker.employeeCode}/EXP/{new Date(letterDate).getFullYear()}</div>
+                        </div>
+                      </div>
+
+                      <div className="text-center pt-2">
+                        <h2 className="text-base font-black tracking-wider uppercase underline underline-offset-4 text-[#0F172A]">
+                          TO WHOMSOEVER IT MAY CONCERN
+                        </h2>
+                        <div className="text-xs font-bold text-slate-600 mt-1 uppercase tracking-widest">
+                          Experience &amp; Service Certificate
+                        </div>
+                      </div>
+
+                      <div className="text-[12.5px] leading-relaxed text-slate-800 space-y-4">
+                        <p>
+                          This is to certify that <strong>{salutation} {worker.name}</strong> (Employee Code:{" "}
+                          <strong>{worker.employeeCode}</strong>) was employed with <strong>{orgName}</strong> as{" "}
+                          <strong>{designation}</strong> in the <strong>{department}</strong> department from{" "}
+                          <strong>{formatDotDate(joiningDate)}</strong> to <strong>{formatDotDate(relievingDate)}</strong>.
+                        </p>
+                        <p>{conductRemarks}</p>
+                        <p>
+                          They have been relieved from their duties on <strong>{formatDotDate(relievingDate)}</strong> with all
+                          work handovers completed. We wish them every success in their future endeavors.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="pt-8 border-t border-slate-300 flex items-end justify-between text-xs">
+                      <div>
+                        <div className="font-extrabold text-[#0F172A]">For {orgName}</div>
+                        <div className="h-12 flex items-end text-[10px] text-slate-400 italic">
+                          (Authorized Signature &amp; Company Seal)
+                        </div>
+                        <div className="border-t border-slate-500 pt-1.5 font-bold text-slate-900">
+                          Prabhakaran Thangarasu — Managing Director
+                        </div>
+                      </div>
+                      <div className="text-right text-[11px] text-slate-500">
+                        Issued on {formattedLetterDate}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
               {/* Inline Quick-Edit Controls (hidden on print) */}
               <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 print:hidden">
                 <div>
@@ -435,6 +585,8 @@ export function OfferLetterAndExitModal({ mode, worker, salaryVisible, onClose, 
                   <span>{savingOffer ? "Saving..." : "Save Copy to Employee Document Vault"}</span>
                 </button>
               </div>
+                </>
+              )}
             </>
           ) : (
             <div className="space-y-4">
