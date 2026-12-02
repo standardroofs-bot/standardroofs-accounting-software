@@ -49,7 +49,7 @@ async function main() {
   const defaultCompany =
     companies.find((c) => c.id === "standard-roofs") || companies[0];
 
-  const permissions = getDefaultPermissionsForRole(UserRole.SUPER_ADMIN);
+  const permissions = getDefaultPermissionsForRole(UserRole.SUPER_ADMIN) as any;
 
   const user = await prisma.user.upsert({
     where: { email },

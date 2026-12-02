@@ -1,0 +1,239 @@
+"use client";
+
+import React, { useState, useEffect, useMemo } from "react";
+import { X, Search, Users2, RefreshCw, CheckCircle2, PauseCircle } from "lucide-react";
+
+interface RosterWorker {
+  id: string;
+  name: string;
+  employeeCode: string;
+  category: string;
+  designation?: string | null;
+  role?: string | null;
+  isActive?: boolean;
+}
+
+interface RosterManagerDrawerProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onUpdated?: () => void;
+}
+
+export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManagerDrawerProps) {
+  const [workers, setWorkers] = useState<RosterWorker[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [search, setSearch] = useState("");
+  const [statusTab, setStatusTab] = useState<"all" | "active" | "inactive">("all");
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  const loadRoster = async () => {
+    try {
+      setLoading(true);
+      const today = new Date().toLocaleDateString("en-CA");
+      const month = today.slice(0, 7);
+      const res = await fetch(`/api/attendance?date=${today}&month=${month}&activeFilter=all`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.success && Array.isArray(data.employees)) {
+        const labourOnly = data.employees.filter(
+          (e: RosterWorker) => e.category === "TAMIL_LABOUR" || e.category === "HINDI_LABOUR"
+        );
+        setWorkers(labourOnly);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      loadRoster();
+    }
+  }, [isOpen]);
+
+  const handleToggle = async (worker: RosterWorker) => {
+    const nextActive = worker.isActive === false;
+    try {
+      setTogglingId(worker.id);
+      const res = await fetch("/api/attendance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "toggle_active",
+          employeeId: worker.id,
+          isActive: nextActive,
+        }),
+      });
+      const data = await res.json();
+      if (data?.success) {
+        setWorkers((prev) =>
+          prev.map((w) => (w.id === worker.id ? { ...w, isActive: nextActive } : w))
+        );
+        onUpdated?.();
+      } else {
+        alert(data?.error || "Failed to update worker status.");
+      }
+    } catch {
+      alert("Network error updating worker status.");
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  const counts = useMemo(() => {
+    const active = workers.filter((w) => w.isActive !== false).length;
+    const inactive = workers.length - active;
+    return { total: workers.length, active, inactive };
+  }, [workers]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return workers.filter((w) => {
+      const isAct = w.isActive !== false;
+      if (statusTab === "active" && !isAct) return false;
+      if (statusTab === "inactive" && isAct) return false;
+      if (!q) return true;
+      return (
+        w.name.toLowerCase().includes(q) ||
+        w.employeeCode.toLowerCase().includes(q) ||
+        (w.designation || w.role || "").toLowerCase().includes(q)
+      );
+    });
+  }, [workers, search, statusTab]);
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex justify-end">
+      <div className="w-full max-w-lg bg-white dark:bg-slate-900 h-full shadow-2xl border-l border-slate-200 dark:border-slate-800 flex flex-col animate-in slide-in-from-right duration-200">
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
+              <Users2 size={18} />
+            </div>
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
+                Manage Active / Leave Roster
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Toggle rotational Tamil &amp; Hindi workers in 1 click ({counts.active} Active • {counts.inactive} On Leave)
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Search & Filter */}
+        <div className="p-4 border-b border-slate-100 dark:border-slate-800 space-y-3 bg-slate-50/70 dark:bg-slate-900">
+          <div className="relative">
+            <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+            <input
+              type="text"
+              autoFocus
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Type labour name or SRL code (e.g. SRL-003, Suresh)..."
+              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs focus:outline-hidden focus:border-blue-500"
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1 bg-slate-200/70 dark:bg-slate-800 p-0.5 rounded-lg">
+              {(
+                [
+                  { key: "all", label: `All (${counts.total})` },
+                  { key: "active", label: `Active (${counts.active})` },
+                  { key: "inactive", label: `On Leave (${counts.inactive})` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setStatusTab(tab.key)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${
+                    statusTab === tab.key
+                      ? "bg-white dark:bg-slate-900 text-blue-600 shadow-2xs"
+                      : "text-slate-600 dark:text-slate-400"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={loadRoster}
+              disabled={loading}
+              className="text-[11px] font-bold text-slate-500 hover:text-blue-600 flex items-center gap-1 cursor-pointer"
+            >
+              <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        {/* Worker List */}
+        <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 px-4">
+          {loading && workers.length === 0 ? (
+            <div className="py-12 text-center text-xs text-slate-400">Loading labour roster...</div>
+          ) : filtered.length === 0 ? (
+            <div className="py-12 text-center text-xs text-slate-400">
+              No labour records match &ldquo;{search}&rdquo;.
+            </div>
+          ) : (
+            filtered.map((w) => {
+              const isAct = w.isActive !== false;
+              const isBusy = togglingId === w.id;
+              return (
+                <div
+                  key={w.id}
+                  className="py-3 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10.5px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                        {w.employeeCode}
+                      </span>
+                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100 truncate">
+                        {w.name}
+                      </span>
+                    </div>
+                    <div className="text-[10.5px] text-slate-500 mt-0.5 flex items-center gap-2">
+                      <span>{w.category === "TAMIL_LABOUR" ? "Tamil Labour" : "Hindi Crew"}</span>
+                      {(w.designation || w.role) && <span>• {w.designation || w.role}</span>}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => handleToggle(w)}
+                    className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold border transition cursor-pointer disabled:opacity-50 ${
+                      isAct
+                        ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800"
+                        : "bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800"
+                    }`}
+                  >
+                    {isAct ? <CheckCircle2 size={13} /> : <PauseCircle size={13} />}
+                    <span>{isBusy ? "Saving..." : isAct ? "Active" : "On Leave"}</span>
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

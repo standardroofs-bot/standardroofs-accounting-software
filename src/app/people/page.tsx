@@ -43,6 +43,7 @@ import {
 import { formatINR } from "@/lib/decimal";
 import ModuleHeaderWithAnalytics from "@/components/common/ModuleHeaderWithAnalytics";
 import ArchiveConfirmModal from "@/components/common/ArchiveConfirmModal";
+import { RosterManagerDrawer } from "@/components/workforce/RosterManagerDrawer";
 import AttendanceSettingsModal from "@/components/attendance/AttendanceSettingsModal";
 import EmployeeMultiYearDossierModal from "@/components/attendance/EmployeeMultiYearDossierModal";
 import WorkerKycProfileDrawer, { WorkerKycData } from "@/components/labour/WorkerKycProfileDrawer";
@@ -265,6 +266,7 @@ export default function LabourWorkforceMasterPage() {
   const [showSalaries, setShowSalaries] = useState(false);
   const [copiedPhoneId, setCopiedPhoneId] = useState<string | null>(null);
   const [spotlightWorkerId, setSpotlightWorkerId] = useState<string | null>(null);
+  const [showRosterDrawer, setShowRosterDrawer] = useState(false);
   const [advanceModalWorker, setAdvanceModalWorker] = useState<WorkerKycData | null>(null);
   const [quickFilter, setQuickFilter] = useState<"ALL" | "KYC_COMPLETE" | "MISSING_KYC" | "ACTIVE">("ALL");
   const [kycHealth, setKycHealth] = useState({
@@ -767,6 +769,14 @@ export default function LabourWorkforceMasterPage() {
                 <span>{showSalaries ? "Hide Salaries" : "Show Salaries"}</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setShowRosterDrawer(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer"
+            >
+              <Users2 size={14} />
+              <span>Manage Active / Leave Roster</span>
+            </button>
             <button
               type="button"
               onClick={() => setShowSmartImportModal(true)}
@@ -1416,7 +1426,7 @@ export default function LabourWorkforceMasterPage() {
             </div>
 
             {/* RIGHT PANE (4 cols): Live Selected Employee 360° Spotlight Card */}
-            <div className="lg:col-span-4 lg:sticky lg:top-6">
+            <div className="lg:col-span-4 lg:sticky lg:top-20 self-start max-h-[calc(100vh-6rem)] overflow-y-auto">
               {spotlightWorker ? (() => {
                 const sw = spotlightWorker;
                 const { bankAcct, hasId, hasBank, hasSoftCopy, completedSteps } = getWorkerDocSteps(sw);
@@ -2656,6 +2666,12 @@ export default function LabourWorkforceMasterPage() {
           isRestore={false}
         />
       )}
+      {/* 11. SEARCHABLE ACTIVE / ON-LEAVE ROSTER MANAGER DRAWER */}
+      <RosterManagerDrawer
+        isOpen={showRosterDrawer}
+        onClose={() => setShowRosterDrawer(false)}
+        onUpdated={fetchWorkers}
+      />
     </div>
   );
 }

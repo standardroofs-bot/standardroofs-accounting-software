@@ -226,7 +226,7 @@ export async function GET(request: Request) {
       prisma.attendanceAuditLog.findMany({
         where: { companyId: tenant.companyId },
         orderBy: { createdAt: "desc" },
-        take: 30,
+        take: 50,
       }),
     ]);
 

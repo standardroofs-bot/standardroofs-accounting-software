@@ -219,7 +219,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           } ml-0 w-full min-w-0`}
         >
           <Header />
-          <main key={pathname} className="flex-1 p-3 sm:p-5 lg:p-6 overflow-x-hidden min-w-0 animate-page-enter">
+          <main key={pathname} className="flex-1 p-3 sm:p-5 lg:p-6 overflow-x-clip min-w-0 animate-page-enter">
             {children}
           </main>
         </div>

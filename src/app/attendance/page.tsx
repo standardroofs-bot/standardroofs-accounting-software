@@ -57,6 +57,7 @@ import UniversalAttendanceExportModal from "@/components/attendance/UniversalAtt
 import { exportToExcel, exportToPDF } from "@/lib/exportUtils";
 import { formatINR } from "@/lib/decimal";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
+import { RosterManagerDrawer } from "@/components/workforce/RosterManagerDrawer";
 
 interface AttendanceRecordItem {
   id: string;
@@ -164,6 +165,8 @@ export default function AttendancePage() {
   const [approvalActionLoading, setApprovalActionLoading] = useState(false);
   const [approvalRemarks, setApprovalRemarks] = useState("");
   const [showRequestChangesModal, setShowRequestChangesModal] = useState(false);
+  const [showRosterDrawer, setShowRosterDrawer] = useState(false);
+  const [showChangeLog, setShowChangeLog] = useState(false);
 
   // Multi-Year & Multi-Month persistent navigation (live today auto-init + midnight refresh)
   const [selectedYear, setSelectedYear] = useState<number>(() => {
@@ -1347,6 +1350,39 @@ export default function AttendancePage() {
             </button>
             <button
               type="button"
+              onClick={() => setShowRosterDrawer(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-bold text-xs rounded-xl border border-emerald-200 dark:border-emerald-800 transition cursor-pointer shrink-0"
+              title="Search and toggle Tamil & Hindi Labour Active / On Leave status"
+            >
+              <Users2 size={14} className="text-emerald-600" />
+              <span>Manage Active / Leave Roster</span>
+            </button>
+            {["SUPER_ADMIN", "MANAGING_DIRECTOR", "PROJECT_MANAGER", "HR_MANAGER"].includes(currentUserRole) && (
+              <button
+                type="button"
+                onClick={() => setShowChangeLog((v) => !v)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 font-bold text-xs rounded-xl border transition cursor-pointer shrink-0 ${
+                  showChangeLog
+                    ? "bg-blue-600 text-white border-blue-600 shadow-xs"
+                    : "bg-blue-50 hover:bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 border-blue-200 dark:border-blue-800"
+                }`}
+                title="Inspect Who Changed What (Attendance Audit & Change Log)"
+              >
+                <History size={14} />
+                <span>Change Log</span>
+                <span
+                  className={`px-1.5 py-0.2 rounded-full font-black text-[10px] ${
+                    showChangeLog
+                      ? "bg-white text-blue-700"
+                      : "bg-blue-600 text-white"
+                  }`}
+                >
+                  {auditLogs.length}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
               onClick={() => {
                 setSettingsInitialTab("holidays");
                 setShowSettingsModal(true);
@@ -1888,6 +1924,134 @@ export default function AttendancePage() {
             )}
         </div>
       </div>
+
+      {/* 3.6. EXPANDABLE WHO CHANGED WHAT (ATTENDANCE AUDIT & CHANGE LOG) */}
+      {showChangeLog && ["SUPER_ADMIN", "MANAGING_DIRECTOR", "PROJECT_MANAGER", "HR_MANAGER"].includes(currentUserRole) && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border-2 border-blue-200 dark:border-blue-800 p-4 shadow-sm space-y-3 animate-in fade-in slide-in-from-top-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
+            <div className="flex items-center gap-2">
+              <History size={16} className="text-blue-600" />
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
+                Who Changed What (Attendance Audit &amp; Change Log)
+              </h3>
+              <span className="text-[10.5px] font-black px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                {auditLogs.length} entries
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowChangeLog(false)}
+              className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1 cursor-pointer"
+            >
+              <X size={14} /> Close
+            </button>
+          </div>
+
+          {auditLogs.length === 0 ? (
+            <p className="text-xs text-slate-400 py-4 text-center">
+              No attendance changes or approval actions logged yet.
+            </p>
+          ) : (
+            <div className="overflow-x-auto max-h-80 overflow-y-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800/90 text-[10.5px] uppercase font-bold text-slate-500 border-b border-slate-200 dark:border-slate-700">
+                  <tr>
+                    <th className="py-2 px-3 whitespace-nowrap">Timestamp (IST)</th>
+                    <th className="py-2 px-3 whitespace-nowrap">Changed By</th>
+                    <th className="py-2 px-3 whitespace-nowrap">Worker</th>
+                    <th className="py-2 px-3 whitespace-nowrap">Action</th>
+                    <th className="py-2 px-3">Before → After Details</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {auditLogs.map((log: any) => {
+                    const rawAction = log.actionType || log.action || "";
+                    const actionLabel =
+                      rawAction === "MARK_ATTENDANCE"
+                        ? "Marked"
+                        : rawAction === "EDIT_ATTENDANCE"
+                        ? "Edited"
+                        : rawAction === "APPROVE_BATCH"
+                        ? "Approved"
+                        : rawAction === "REQUEST_CHANGES"
+                        ? "Changes Requested"
+                        : rawAction === "SUBMIT_BATCH"
+                        ? "Submitted"
+                        : rawAction === "TOGGLE_ACTIVE"
+                        ? "Status Changed"
+                        : String(rawAction).replace(/_/g, " ");
+                    const actionColor =
+                      rawAction === "APPROVE_BATCH"
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800"
+                        : rawAction === "REQUEST_CHANGES"
+                        ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800"
+                        : rawAction === "TOGGLE_ACTIVE"
+                        ? "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800"
+                        : "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800";
+
+                    return (
+                      <tr key={log.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                        <td className="py-2 px-3 whitespace-nowrap text-[11px] text-slate-500 font-mono">
+                          {log.istTimestamp ||
+                            new Date(log.createdAt).toLocaleString("en-IN", {
+                              timeZone: "Asia/Kolkata",
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                              hour12: true,
+                            })}
+                        </td>
+                        <td className="py-2 px-3 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-bold text-slate-800 dark:text-slate-200">
+                              {log.actorName}
+                            </span>
+                            {(log.actorRole || log.actorEmail) && (
+                              <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-mono">
+                                {log.actorRole || log.actorEmail}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-2 px-3 whitespace-nowrap">
+                          {log.workerCode || log.workerName ? (
+                            <div className="flex items-center gap-1.5">
+                              {log.workerCode && (
+                                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                                  {log.workerCode}
+                                </span>
+                              )}
+                              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                                {log.workerName || ""}
+                              </span>
+                            </div>
+                          ) : log.date || log.targetDate ? (
+                            <span className="text-[11px] text-slate-500 font-mono">
+                              Batch {log.date || log.targetDate}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="py-2 px-3 whitespace-nowrap">
+                          <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${actionColor}`}>
+                            {actionLabel}
+                          </span>
+                        </td>
+                        <td className="py-2 px-3 text-[11px] text-slate-600 dark:text-slate-300 max-w-md">
+                          {log.summary || log.details || "—"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 4. MAIN WORKFORCE CONTENT: UNIFIED DAILY SHEET & MONTHLY MATRIX ACROSS ALL 4 CATEGORIES */}
       {viewMode === "daily" ? (
@@ -4979,33 +5143,41 @@ export default function AttendancePage() {
                     <span className="font-bold text-slate-800 dark:text-slate-200">
                       {log.actorName}
                     </span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-mono">
-                      {log.actorRole}
-                    </span>
+                    {(log.actorRole || log.actorEmail) && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-mono">
+                        {log.actorRole || log.actorEmail}
+                      </span>
+                    )}
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-bold">
-                      {String(log.action || "").replace(/_/g, " ")}
+                      {String(log.actionType || log.action || "").replace(/_/g, " ")}
                     </span>
-                    {log.targetDate && (
+                    {(log.workerCode || log.workerName) && (
+                      <span className="text-[10px] text-slate-600 dark:text-slate-300 font-semibold">
+                        {log.workerCode ? `${log.workerCode} ` : ""}{log.workerName || ""}
+                      </span>
+                    )}
+                    {(log.date || log.targetDate) && (
                       <span className="text-[10px] text-slate-400 font-mono">
-                        ({log.targetDate})
+                        ({log.date || log.targetDate})
                       </span>
                     )}
                   </div>
-                  {log.details && (
+                  {(log.summary || log.details) && (
                     <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
-                      {log.details}
+                      {log.summary || log.details}
                     </p>
                   )}
                 </div>
                 <span className="text-[10px] text-slate-400 shrink-0 whitespace-nowrap">
-                  {new Date(log.createdAt).toLocaleString("en-IN", {
-                    timeZone: "Asia/Kolkata",
-                    day: "2-digit",
-                    month: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    hour12: true,
-                  })}
+                  {log.istTimestamp ||
+                    new Date(log.createdAt).toLocaleString("en-IN", {
+                      timeZone: "Asia/Kolkata",
+                      day: "2-digit",
+                      month: "short",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      hour12: true,
+                    })}
                 </span>
               </div>
             ))}
@@ -5084,6 +5256,12 @@ export default function AttendancePage() {
         holidays={holidays}
         selectedMonth={selectedMonth}
         selectedYear={selectedYear}
+      />
+      {/* 15. SEARCHABLE ACTIVE / ON-LEAVE ROSTER MANAGER DRAWER */}
+      <RosterManagerDrawer
+        isOpen={showRosterDrawer}
+        onClose={() => setShowRosterDrawer(false)}
+        onUpdated={fetchAttendance}
       />
     </div>
   );
