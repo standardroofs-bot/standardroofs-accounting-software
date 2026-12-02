@@ -461,11 +461,24 @@ export default function LabourWorkforceMasterPage() {
       dWage = 1200;
     }
 
+    const autoPrefix = cat === "OFFICE_STAFF" ? "SRE-" : cat === "TAMIL_LABOUR" || cat === "HINDI_LABOUR" ? "SRL-" : "";
+    let autoCode = "";
+    if (autoPrefix) {
+      let maxNum = 0;
+      for (const w of workers) {
+        if (String(w.employeeCode || "").startsWith(autoPrefix)) {
+          const m = String(w.employeeCode).match(/(\d+)$/);
+          if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+        }
+      }
+      autoCode = `${autoPrefix}${String(maxNum + 1).padStart(3, "0")}`;
+    }
+
     setFormData({
       id: "",
       name: "",
-      employeeCode: "",
-      empCode: "",
+      employeeCode: autoCode,
+      empCode: autoCode,
       fatherName: "",
       dob: "",
       phone: "",
@@ -1549,6 +1562,45 @@ export default function LabourWorkforceMasterPage() {
                           ))}
                         </div>
                       </div>
+
+                      {/* Rotational Labour Active / On-Leave Toggle */}
+                      {(sw.category === "TAMIL_LABOUR" || sw.category === "HINDI_LABOUR") && (
+                        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
+                          <div>
+                            <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                              Daily Attendance Roster
+                            </div>
+                            <div className="text-[10.5px] text-slate-500">
+                              {sw.isActive !== false
+                                ? "Active — appears in daily attendance"
+                                : "On Leave (Inactive) — hidden from daily muster"}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const nextVal = sw.isActive === false;
+                              await fetch("/api/labour", {
+                                method: "PATCH",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  id: sw.id,
+                                  action: "toggle_active",
+                                  isActive: nextVal,
+                                }),
+                              });
+                              fetchWorkers();
+                            }}
+                            className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer shrink-0 ${
+                              sw.isActive !== false
+                                ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                                : "bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300"
+                            }`}
+                          >
+                            {sw.isActive !== false ? "Active ✓" : "On Leave (Activate)"}
+                          </button>
+                        </div>
+                      )}
 
                       {/* Current Month Attendance Summary */}
                       <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">

@@ -293,6 +293,7 @@ export async function middleware(request: NextRequest) {
       pathname === "/api/leave-requests" ||
       pathname.startsWith("/api/leave-requests/") ||
       pathname === "/api/attendance/holidays" ||
+      pathname.startsWith("/api/notifications") ||
       pathname === "/api/auth/change-password" ||
       pathname === "/api/auth/me" ||
       pathname === "/api/auth/logout" ||
@@ -337,6 +338,7 @@ export async function middleware(request: NextRequest) {
       pathname.startsWith("/api/recycle-bin") ||
       pathname.startsWith("/api/users/password") ||
       pathname.startsWith("/api/payroll") ||
+      pathname.startsWith("/api/notifications") ||
       pathname === "/api/auth/me" ||
       pathname === "/api/auth/logout" ||
       pathname === "/api/health";
@@ -356,6 +358,17 @@ export async function middleware(request: NextRequest) {
       return applyGatewayHeaders(NextResponse.redirect(new URL("/attendance", request.url)), requestId, startTime);
     }
     return applyGatewayHeaders(NextResponse.next(), requestId, startTime, rateLimitInfo);
+  }
+
+  // 5.3 Allow Project Manager & Site Supervisor access to Attendance & Notifications
+  if (
+    (session.role === "PROJECT_MANAGER" || session.role === "SITE_SUPERVISOR") &&
+    (pathname === "/attendance" ||
+      pathname.startsWith("/attendance/") ||
+      pathname.startsWith("/api/attendance") ||
+      pathname.startsWith("/api/notifications"))
+  ) {
+    return withIdleRefresh(NextResponse.next());
   }
 
   // 6. Granular Action-Level Module Permission Enforcement

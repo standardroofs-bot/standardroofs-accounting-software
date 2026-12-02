@@ -9,6 +9,7 @@ import {
   getTodayISTDateString,
 } from "@/lib/payrollAttendanceSync";
 import { getActiveTenantContext } from "@/lib/tenant";
+import { recordAttendanceAuditAndNotify } from "@/lib/attendanceActivity";
 
 export const dynamic = "force-dynamic";
 
@@ -489,19 +490,31 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, labourer: contractor, unifiedRecord: empOrLabour });
     }
 
-    // Handle Employee / Labourer creation
+    // Handle Employee / Labourer creation with standardized SRE- (Office) / SRL- (Labour) prefixes
     const targetUnit = tenant.companyUnit;
-    let code = employeeCode || empCode;
+    const stdPrefix = category === "OFFICE_STAFF" ? "SRE-" : "SRL-";
+    let code = (employeeCode || empCode || "").trim();
     if (!code) {
-      const prefix = category === "OFFICE_STAFF" ? (targetUnit === "INVI_CREATION" ? "Invi" : "SR") : category === "HINDI_LABOUR" ? "HIN-" : "LAB-";
-      const count = await prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, category } });
-      code = `${prefix}${String(count + 1).padStart(3, "0")}`;
+      const existingPrefixRows = await prisma.employeeOrLabour.findMany({
+        where: { employeeCode: { startsWith: stdPrefix } },
+        select: { employeeCode: true },
+      });
+      let maxNum = 0;
+      for (const r of existingPrefixRows) {
+        const m = r.employeeCode.match(/(\d+)$/);
+        if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+      }
+      code = `${stdPrefix}${String(maxNum + 1).padStart(3, "0")}`;
+    } else if (!code.startsWith(stdPrefix)) {
+      const m = code.match(/(\d+)$/);
+      const num = m ? parseInt(m[1], 10) : 1;
+      code = `${stdPrefix}${String(num).padStart(3, "0")}`;
     }
 
     const labourer = await prisma.employeeOrLabour.create({
       data: {
         employeeCode: code,
-        empCode: empCode || code.replace(/^(LAB-|HIN-)/, ""),
+        empCode: code,
         name: name.trim(),
         fatherName: fatherName || null,
         dob: dob || null,
@@ -741,10 +754,40 @@ export async function PATCH(request: Request) {
   try {
     const tenant = await getActiveTenantContext();
     const body = await request.json();
-    const { id, action = "archive", isContractor } = body;
+    const { id, action = "archive", isContractor, isActive } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, error: "Record ID is required." }, { status: 400 });
+    }
+
+    if (action === "toggle_active" && typeof isActive === "boolean" && !isContractor) {
+      const existingEmp = await prisma.employeeOrLabour.findFirst({
+        where: { id, companyId: tenant.companyId },
+      });
+      if (!existingEmp) {
+        return NextResponse.json({ success: false, error: "Worker not found in active organization." }, { status: 404 });
+      }
+      const updatedEmp = await prisma.employeeOrLabour.update({
+        where: { id },
+        data: { isActive },
+      });
+      await recordAttendanceAuditAndNotify({
+        companyId: tenant.companyId,
+        date: getTodayISTDateString(),
+        actorId: tenant.userId || "system",
+        actorName: tenant.session?.name || "System",
+        actorEmail: tenant.session?.email || "",
+        actionType: "TOGGLE_ACTIVE",
+        workerCode: existingEmp.employeeCode,
+        workerName: existingEmp.name,
+        summary: `${existingEmp.isActive ? "Active" : "On-Leave (Inactive)"} -> ${isActive ? "Active" : "On-Leave (Inactive)"}`,
+        notifyTitle: `Rotational Worker Status: ${existingEmp.employeeCode}`,
+        notifyMessage: `${tenant.session?.name || "Admin"} marked ${existingEmp.name} (${existingEmp.employeeCode}) as ${isActive ? "Active for Attendance" : "On-Leave (Inactive)"}.`,
+        notifyType: "ATTENDANCE",
+      });
+      invalidateRouteCache("/api/labour");
+      invalidateRouteCache("/api/attendance");
+      return NextResponse.json({ success: true, labourer: updatedEmp });
     }
 
     const newStatus = action === "restore" ? "ACTIVE" : "ARCHIVED";

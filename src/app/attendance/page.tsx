@@ -157,6 +157,13 @@ export default function AttendancePage() {
   const [activeTab, setActiveTab] = useState<"office" | "tamil" | "hindi" | "contractor">("office");
   const [viewMode, setViewMode] = useState<"monthly" | "daily">("monthly");
   const [showTodayRollCall, setShowTodayRollCall] = useState<boolean>(false);
+  const [activeFilter, setActiveFilter] = useState<"active" | "inactive" | "all">("active");
+  const [currentUserRole, setCurrentUserRole] = useState<string>("");
+  const [batchApproval, setBatchApproval] = useState<any>(null);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [approvalActionLoading, setApprovalActionLoading] = useState(false);
+  const [approvalRemarks, setApprovalRemarks] = useState("");
+  const [showRequestChangesModal, setShowRequestChangesModal] = useState(false);
 
   // Multi-Year & Multi-Month persistent navigation (live today auto-init + midnight refresh)
   const [selectedYear, setSelectedYear] = useState<number>(() => {
@@ -170,6 +177,17 @@ export default function AttendancePage() {
   const [selectedDate, setSelectedDate] = useState<string>(() => {
     return new Date().toLocaleDateString("en-CA");
   });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const urlDate = new URLSearchParams(window.location.search).get("date");
+    if (urlDate && /^\d{4}-\d{2}-\d{2}$/.test(urlDate)) {
+      setSelectedDate(urlDate);
+      setSelectedYear(Number(urlDate.slice(0, 4)) || 2026);
+      setSelectedMonthNum(urlDate.slice(5, 7) || "01");
+      setViewMode("daily");
+    }
+  }, []);
 
   useEffect(() => {
     let lastToday = new Date().toLocaleDateString("en-CA");
@@ -320,6 +338,7 @@ export default function AttendancePage() {
       .then((d) => {
         if (d.success) {
           const role = String(d.user?.role || "").toUpperCase();
+          setCurrentUserRole(role);
           if (role === "SUPER_ADMIN" || role === "MANAGING_DIRECTOR") {
             setCanRevealWages(true);
           }
@@ -402,7 +421,7 @@ export default function AttendancePage() {
       setFetchError(null);
 
       // Check warm session cache for instantaneous rendering
-      const cacheKey = `sr_att_cache_${selectedMonth}_${selectedDate}`;
+      const cacheKey = `sr_att_cache_${selectedMonth}_${selectedDate}_${activeFilter}`;
       try {
         const cached = sessionStorage.getItem(cacheKey);
         if (cached && employees.length === 0) {
@@ -415,6 +434,8 @@ export default function AttendancePage() {
             if (parsed.holidays) setHolidays(parsed.holidays);
             if (parsed.leaveRequests) setLeaveRequests(parsed.leaveRequests);
             if (parsed.kpis) setKpis(parsed.kpis);
+            if (parsed.batchApproval !== undefined) setBatchApproval(parsed.batchApproval);
+            if (parsed.auditLogs) setAuditLogs(parsed.auditLogs);
           }
         }
       } catch (ce) {}
@@ -423,7 +444,9 @@ export default function AttendancePage() {
       let success = false;
       while (attempts < 3 && !success) {
         try {
-          const res = await fetch(`/api/attendance?date=${selectedDate}&month=${selectedMonth}`);
+          const res = await fetch(
+            `/api/attendance?date=${selectedDate}&month=${selectedMonth}&activeFilter=${activeFilter}`
+          );
           if (res.ok) {
             const data = await res.json();
             if (data.success) {
@@ -439,6 +462,8 @@ export default function AttendancePage() {
               setHolidays(data.holidays || []);
               setLeaveRequests(data.leaveRequests || []);
               setKpis(data.kpis || {});
+              setBatchApproval(data.batchApproval || null);
+              setAuditLogs(data.auditLogs || []);
               try {
                 sessionStorage.setItem(cacheKey, JSON.stringify(data));
               } catch (se) {}
@@ -644,9 +669,70 @@ export default function AttendancePage() {
     }
   };
 
+  const handleToggleWorkerActive = async (emp: any) => {
+    const currentIsActive = emp.isActive !== false;
+    try {
+      const res = await fetch("/api/attendance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "toggle_active",
+          employeeId: emp.id,
+          isActive: !currentIsActive,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        showToast(`${emp.name} marked as ${!currentIsActive ? "Active" : "On Leave (Inactive)"}`);
+        fetchAttendance();
+      } else {
+        alert(data.error || "Failed to update worker status.");
+      }
+    } catch {
+      alert("Network error updating worker status.");
+    }
+  };
+
+  const handleBatchApproval = async (
+    action: "submit" | "approve" | "request_changes",
+    remarks?: string
+  ) => {
+    try {
+      setApprovalActionLoading(true);
+      const res = await fetch("/api/attendance/approval", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          date: selectedDate,
+          action,
+          remarks: remarks || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        const label =
+          action === "submit"
+            ? "Submitted for Approval"
+            : action === "approve"
+            ? "Attendance Approved"
+            : "Changes Requested";
+        showToast(`${label} for ${selectedDate}`);
+        setShowRequestChangesModal(false);
+        setApprovalRemarks("");
+        fetchAttendance();
+      } else {
+        alert(data.error || "Failed to update approval status.");
+      }
+    } catch {
+      alert("Network error updating attendance approval.");
+    } finally {
+      setApprovalActionLoading(false);
+    }
+  };
+
   useEffect(() => {
     fetchAttendance();
-  }, [selectedMonth, selectedDate]);
+  }, [selectedMonth, selectedDate, activeFilter]);
 
   // Sync selectedDate when month or year changes
   const handleYearMonthChange = (newYear: number, newMonthNum: string) => {
@@ -1661,6 +1747,31 @@ export default function AttendancePage() {
               </div>
             )}
 
+            {(activeTab === "tamil" || activeTab === "hindi") && (
+              <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg h-[34px]">
+                {(
+                  [
+                    { key: "active", label: "Active Only" },
+                    { key: "inactive", label: "Inactive / On Leave" },
+                    { key: "all", label: "All" },
+                  ] as const
+                ).map((pill) => (
+                  <button
+                    key={pill.key}
+                    type="button"
+                    onClick={() => setActiveFilter(pill.key)}
+                    className={`px-2.5 h-full rounded-md font-bold text-[11px] transition cursor-pointer ${
+                      activeFilter === pill.key
+                        ? "bg-white dark:bg-slate-900 text-blue-600 shadow-2xs"
+                        : "text-slate-500 hover:text-slate-700"
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div className="relative min-w-[200px]">
               <Search className="absolute left-2.5 top-2.5 text-slate-400" size={13} />
               <input
@@ -1696,6 +1807,85 @@ export default function AttendancePage() {
               <span>Export (.xlsx)</span>
             </button>
           </div>
+        </div>
+      </div>
+
+      {/* 3.5. DAILY ATTENDANCE APPROVAL WORKFLOW BANNER */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 px-4 py-3 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+            Daily Batch ({selectedDate}):
+          </span>
+          {(() => {
+            const st = batchApproval?.status || "DRAFT";
+            const badgeStyle =
+              st === "APPROVED"
+                ? "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800"
+                : st === "PENDING_REVIEW"
+                ? "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800"
+                : st === "CHANGES_REQUESTED"
+                ? "bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-800"
+                : "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700";
+            return (
+              <span className={`text-[11px] font-black px-2.5 py-0.5 rounded-full border ${badgeStyle}`}>
+                {st.replace(/_/g, " ")}
+              </span>
+            );
+          })()}
+          {batchApproval?.submittedByName && (
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              Submitted by <strong className="text-slate-700 dark:text-slate-200">{batchApproval.submittedByName}</strong>
+            </span>
+          )}
+          {batchApproval?.reviewedByName && (
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              • Reviewed by <strong className="text-slate-700 dark:text-slate-200">{batchApproval.reviewedByName}</strong>
+            </span>
+          )}
+          {batchApproval?.reviewRemarks && (
+            <span className="text-[11px] px-2 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+              Note: {batchApproval.reviewRemarks}
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {["HR_MANAGER", "SUPER_ADMIN", "SITE_SUPERVISOR"].includes(currentUserRole) &&
+            (!batchApproval || batchApproval.status === "DRAFT" || batchApproval.status === "CHANGES_REQUESTED") && (
+              <button
+                type="button"
+                disabled={approvalActionLoading}
+                onClick={() => handleBatchApproval("submit")}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs disabled:opacity-50 cursor-pointer transition"
+              >
+                <Send size={13} />
+                <span>Submit for Approval</span>
+              </button>
+            )}
+
+          {["MANAGING_DIRECTOR", "PROJECT_MANAGER", "SUPER_ADMIN"].includes(currentUserRole) &&
+            batchApproval?.status !== "APPROVED" && (
+              <>
+                <button
+                  type="button"
+                  disabled={approvalActionLoading}
+                  onClick={() => handleBatchApproval("approve")}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs disabled:opacity-50 cursor-pointer transition"
+                >
+                  <CheckCircle2 size={13} />
+                  <span>Approve Attendance</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={approvalActionLoading}
+                  onClick={() => setShowRequestChangesModal(true)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold disabled:opacity-50 cursor-pointer transition"
+                >
+                  <AlertCircle size={13} />
+                  <span>Request Changes</span>
+                </button>
+              </>
+            )}
         </div>
       </div>
 
@@ -2003,6 +2193,28 @@ export default function AttendancePage() {
                             <span className="text-[10px] text-slate-400 font-mono">
                               {emp.employeeCode} {emp.empCode ? `(${emp.empCode})` : ""}
                             </span>
+                            {activeTab !== "office" && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleToggleWorkerActive(emp);
+                                }}
+                                title="Toggle Rotational Labour Active / On-Leave status"
+                                className={`mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold border transition cursor-pointer ${
+                                  (emp as any).isActive !== false
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
+                                    : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+                                }`}
+                              >
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    (emp as any).isActive !== false ? "bg-emerald-500" : "bg-amber-500"
+                                  }`}
+                                />
+                                {(emp as any).isActive !== false ? "Active" : "On Leave (Inactive)"}
+                              </button>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -4734,6 +4946,111 @@ export default function AttendancePage() {
                 className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md disabled:opacity-50 flex items-center gap-1.5"
               >
                 {editLeaveSubmitting ? "Saving..." : "Save Changes & Re-sync"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 11.5. RECENT ACTIVITY & WHO CHANGED WHAT TIMELINE */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs space-y-3">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+          <div className="flex items-center gap-2">
+            <History size={16} className="text-blue-600" />
+            <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
+              Recent Activity &amp; Who Changed What
+            </h3>
+          </div>
+          <span className="text-[11px] text-slate-400 font-semibold">
+            {auditLogs.length} recent events
+          </span>
+        </div>
+
+        {auditLogs.length === 0 ? (
+          <p className="text-xs text-slate-400 py-3">
+            No attendance changes or approval actions logged yet for this period.
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-72 overflow-y-auto">
+            {auditLogs.map((log: any) => (
+              <div key={log.id} className="py-2.5 flex items-start justify-between gap-3 text-xs">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-bold text-slate-800 dark:text-slate-200">
+                      {log.actorName}
+                    </span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-mono">
+                      {log.actorRole}
+                    </span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-bold">
+                      {String(log.action || "").replace(/_/g, " ")}
+                    </span>
+                    {log.targetDate && (
+                      <span className="text-[10px] text-slate-400 font-mono">
+                        ({log.targetDate})
+                      </span>
+                    )}
+                  </div>
+                  {log.details && (
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
+                      {log.details}
+                    </p>
+                  )}
+                </div>
+                <span className="text-[10px] text-slate-400 shrink-0 whitespace-nowrap">
+                  {new Date(log.createdAt).toLocaleString("en-IN", {
+                    timeZone: "Asia/Kolkata",
+                    day: "2-digit",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hour12: true,
+                  })}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* REQUEST CHANGES MODAL */}
+      {showRequestChangesModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h4 className="font-extrabold text-sm text-slate-900 dark:text-slate-100">
+                Request Changes for {selectedDate}
+              </h4>
+              <button
+                type="button"
+                onClick={() => setShowRequestChangesModal(false)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <textarea
+              rows={3}
+              value={approvalRemarks}
+              onChange={(e) => setApprovalRemarks(e.target.value)}
+              placeholder="Explain what needs correction (e.g., verify site assignment or OT hours)..."
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-3 text-xs focus:outline-hidden focus:border-blue-500"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowRequestChangesModal(false)}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={approvalActionLoading || !approvalRemarks.trim()}
+                onClick={() => handleBatchApproval("request_changes", approvalRemarks.trim())}
+                className="px-4 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold disabled:opacity-50"
+              >
+                {approvalActionLoading ? "Sending..." : "Send Back to HR"}
               </button>
             </div>
           </div>

@@ -229,6 +229,69 @@ export function Header({ onQuickCreate }: HeaderProps) {
       time: "Automated",
     },
   ]);
+  const [notifications, setNotifications] = useState<
+    Array<{
+      id: string;
+      title: string;
+      message: string;
+      type: string;
+      link: string | null;
+      isRead: boolean;
+      createdAt: string;
+    }>
+  >([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const fetchNotifications = async () => {
+      try {
+        const res = await fetch("/api/notifications", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && data?.success) {
+          setNotifications(data.notifications || []);
+          setUnreadCount(Number(data.unreadCount || 0));
+        }
+      } catch {
+        // Silent fallback when offline or unauthenticated
+      }
+    };
+    fetchNotifications();
+    const timer = setInterval(fetchNotifications, 30000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
+
+  const handleNotificationClick = async (notif: { id: string; link: string | null; isRead: boolean }) => {
+    setShowNotifications(false);
+    if (!notif.isRead) {
+      setNotifications((prev) => prev.map((n) => (n.id === notif.id ? { ...n, isRead: true } : n)));
+      setUnreadCount((c) => Math.max(0, c - 1));
+      fetch("/api/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: notif.id }),
+      }).catch(() => {});
+    }
+    if (notif.link) {
+      router.push(notif.link);
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    setUnreadCount(0);
+    try {
+      await fetch("/api/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ markAll: true }),
+      });
+    } catch {}
+  };
 
   const toggleDarkMode = () => {
     const nextDark = !isDark;
@@ -558,24 +621,85 @@ export function Header({ onQuickCreate }: HeaderProps) {
           <button
             onClick={() => setShowNotifications(!showNotifications)}
             className="p-2 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition relative"
-            title="Smart Alerts & Reminders"
+            title="Notifications & Smart Alerts"
           >
             <Bell size={17} />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+            {unreadCount > 0 ? (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-black flex items-center justify-center shadow">
+                {unreadCount > 99 ? "99+" : unreadCount}
+              </span>
+            ) : (
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+            )}
           </button>
 
           {showNotifications && (
-            <div className="absolute right-0 mt-2 w-72 sm:w-80 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl py-3 z-50 text-xs animate-in fade-in zoom-in-95">
-              <div className="px-4 pb-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl py-3 z-50 text-xs animate-in fade-in zoom-in-95">
+              <div className="px-4 pb-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                 <span className="font-bold text-slate-800 dark:text-slate-200">
-                  Smart Alerts & Reminders
+                  Notifications & Alerts
                 </span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-600 font-bold">
-                  {alerts.length} active
-                </span>
+                <div className="flex items-center gap-2">
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleMarkAllRead}
+                      className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline"
+                    >
+                      Mark all read
+                    </button>
+                  )}
+                  <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-600 font-bold">
+                    {unreadCount > 0 ? `${unreadCount} unread` : `${alerts.length} active`}
+                  </span>
+                </div>
               </div>
 
-              <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-72 overflow-y-auto">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto">
+                {notifications.map((notif) => (
+                  <button
+                    key={notif.id}
+                    type="button"
+                    onClick={() => handleNotificationClick(notif)}
+                    className={`w-full text-left block p-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition whitespace-normal ${
+                      !notif.isRead ? "bg-blue-50/50 dark:bg-blue-950/20" : ""
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      {notif.type === "ATTENDANCE_CHANGES_REQUESTED" ? (
+                        <AlertTriangle size={15} className="text-amber-500 mt-0.5 shrink-0" />
+                      ) : notif.type === "ATTENDANCE_APPROVED" ? (
+                        <CheckCircle2 size={15} className="text-emerald-500 mt-0.5 shrink-0" />
+                      ) : (
+                        <Bell size={15} className="text-blue-500 mt-0.5 shrink-0" />
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-800 dark:text-slate-200 truncate">
+                            {notif.title}
+                          </span>
+                          {!notif.isRead && (
+                            <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-snug">
+                          {notif.message}
+                        </div>
+                        <span className="text-[9px] text-slate-400 mt-1 block">
+                          {new Date(notif.createdAt).toLocaleString("en-IN", {
+                            timeZone: "Asia/Kolkata",
+                            day: "2-digit",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            hour12: true,
+                          })}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                ))}
+
                 {alerts.map((al) => (
                   <Link
                     key={al.id}

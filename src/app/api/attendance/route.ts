@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUserSession } from "@/lib/auth";
 import { computeMonthWorkingDaysInfo, getTodayISTDateString, syncOpenDraftPayrollRunsForMonth } from "@/lib/payrollAttendanceSync";
 import { getActiveTenantContext } from "@/lib/tenant";
+import { recordAttendanceAuditAndNotify } from "@/lib/attendanceActivity";
 
 function resolveSessionEmpCode(session: { email?: string | null; name?: string | null; role?: string | null } | null): string | null {
   if (!session) return null;
@@ -38,6 +39,7 @@ export async function GET(request: Request) {
     const monthStr = searchParams.get("month") || dateStr.substring(0, 7); // YYYY-MM
     const category = searchParams.get("category"); // OFFICE_STAFF, TAMIL_LABOUR, HINDI_LABOUR
     const companyUnit = searchParams.get("companyUnit"); // STANDARD_ROOFS, INVI_CREATION
+    const activeFilter = searchParams.get("activeFilter") || "active"; // active | inactive | all
 
     const targetDate = new Date(`${dateStr}T00:00:00.000Z`);
 
@@ -51,6 +53,11 @@ export async function GET(request: Request) {
       status: "ACTIVE",
       companyId: tenant.companyId,
     };
+    if (activeFilter === "active") {
+      whereEmployee.isActive = true;
+    } else if (activeFilter === "inactive") {
+      whereEmployee.isActive = false;
+    }
     if (category) whereEmployee.category = category;
     if (companyUnit) whereEmployee.companyUnit = companyUnit;
 
@@ -211,7 +218,17 @@ export async function GET(request: Request) {
     });
     const contractorHeadcount = contractorsOnDate.reduce((sum, c) => sum + (c.headcount || 0), 0);
 
-    const monthInfo = await computeMonthWorkingDaysInfo(monthStr, "FULL", tenant.companyId);
+    const [monthInfo, batchApproval, auditLogs] = await Promise.all([
+      computeMonthWorkingDaysInfo(monthStr, "FULL", tenant.companyId),
+      prisma.attendanceBatchApproval.findUnique({
+        where: { companyId_date: { companyId: tenant.companyId, date: targetDate } },
+      }),
+      prisma.attendanceAuditLog.findMany({
+        where: { companyId: tenant.companyId },
+        orderBy: { createdAt: "desc" },
+        take: 30,
+      }),
+    ]);
 
     const safeEmployees = tenant.isSuperAdmin
       ? employees
@@ -241,6 +258,8 @@ export async function GET(request: Request) {
       contractorLogs,
       holidays,
       leaveRequests,
+      batchApproval,
+      auditLogs,
       monthSummary: {
         totalDaysInMonth: monthInfo.totalDaysInMonth,
         sundaysCount: monthInfo.sundaysCount,
@@ -280,6 +299,35 @@ export async function POST(request: Request) {
     }
     const body = await request.json();
     const { action = "mark", record, records, date, month, category, siteName } = body;
+
+    // 0. Toggle rotational labour isActive status
+    if (action === "toggle_active" && body.employeeId && typeof body.isActive === "boolean") {
+      const emp = await prisma.employeeOrLabour.findFirst({
+        where: { id: String(body.employeeId), companyId: tenant.companyId },
+      });
+      if (!emp) {
+        return NextResponse.json({ success: false, error: "Worker not found in active organization." }, { status: 404 });
+      }
+      const updatedEmp = await prisma.employeeOrLabour.update({
+        where: { id: emp.id },
+        data: { isActive: Boolean(body.isActive) },
+      });
+      await recordAttendanceAuditAndNotify({
+        companyId: tenant.companyId,
+        date: String(date || getTodayISTDateString()).slice(0, 10),
+        actorId: tenant.userId,
+        actorName: tenant.session?.name || "Admin",
+        actorEmail: tenant.session?.email || "",
+        actionType: "TOGGLE_ACTIVE",
+        workerCode: emp.employeeCode,
+        workerName: emp.name,
+        summary: `${emp.isActive ? "Active" : "On-Leave (Inactive)"} -> ${body.isActive ? "Active" : "On-Leave (Inactive)"}`,
+        notifyTitle: `Rotational Worker Status: ${emp.employeeCode}`,
+        notifyMessage: `${tenant.session?.name || "Admin"} marked ${emp.name} (${emp.employeeCode}) as ${body.isActive ? "Active for Attendance" : "On-Leave (Inactive)"}.`,
+        notifyType: "ATTENDANCE",
+      });
+      return NextResponse.json({ success: true, employee: updatedEmp });
+    }
 
     // 1. Single Mark / Update
     if (action === "mark" && record) {
@@ -322,6 +370,11 @@ export async function POST(request: Request) {
           : status === "1H"
           ? 1.0
           : null;
+
+      const existingAtt = await prisma.attendanceRecord.findUnique({
+        where: { employeeId_date: { employeeId, date: targetDate } },
+        select: { status: true, otHours: true, permissionMinutes: true },
+      });
 
       const updated = await prisma.attendanceRecord.upsert({
         where: {
@@ -428,6 +481,23 @@ export async function POST(request: Request) {
       if (rDate) {
         await syncOpenDraftPayrollRunsForMonth(String(rDate).substring(0, 7), tenant.companyId);
       }
+
+      const prevLabel = existingAtt
+        ? `${existingAtt.status}${existingAtt.otHours ? ` (+${existingAtt.otHours}h OT)` : ""}`
+        : "Unmarked";
+      const nextLabel = `${status}${otHours ? ` (+${otHours}h OT)` : ""}`;
+      await recordAttendanceAuditAndNotify({
+        companyId: tenant.companyId,
+        date: String(rDate || getTodayISTDateString()).slice(0, 10),
+        actorId: tenant.userId,
+        actorName: tenant.session?.name || "Admin",
+        actorEmail: tenant.session?.email || "",
+        actionType: existingAtt ? "EDIT_ATTENDANCE" : "MARK_ATTENDANCE",
+        workerCode: emp.employeeCode,
+        workerName: emp.name,
+        summary: `${prevLabel} -> ${nextLabel}`,
+        notifyType: "ATTENDANCE",
+      });
 
       return NextResponse.json({ success: true, updated });
     }
