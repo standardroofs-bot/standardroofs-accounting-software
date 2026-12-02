@@ -7,12 +7,15 @@ import {
 } from "@/lib/payrollTotals";
 import { getActiveTenantContext } from "@/lib/tenant";
 import { syncEmployeeToOpenDraftRuns } from "@/lib/payrollAttendanceSync";
+import { requireHrOrAdminSession } from "@/lib/auth";
 
 export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireHrOrAdminSession();
+    if (auth.errorResponse) return auth.errorResponse;
     const tenant = await getActiveTenantContext();
     const { id } = await context.params;
     const body = await req.json();

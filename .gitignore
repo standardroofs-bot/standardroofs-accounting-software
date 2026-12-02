@@ -43,3 +43,8 @@ backups/
 *.bundle
 *.zip
 
+
+.vercel
+.env*
+
+.temp-staff-credentials.local.txt

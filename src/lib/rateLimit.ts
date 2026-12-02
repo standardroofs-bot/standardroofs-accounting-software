@@ -131,3 +131,58 @@ export function getRateLimitStats(): { activeClients: number; totalTrackedReques
     totalTrackedRequests,
   };
 }
+
+interface LoginFailureRecord {
+  failures: number[];
+  lockedUntil: number;
+}
+
+const LOGIN_MAX_FAILURES = 5;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
+const loginFailures = new Map<string, LoginFailureRecord>();
+
+function getLockoutKeys(ip: string, identifier: string): string[] {
+  const cleanId = identifier.trim().toLowerCase();
+  return [`ip_id:${ip}:${cleanId}`, `id:${cleanId}`];
+}
+
+export function checkLoginLockout(ip: string, identifier: string): { locked: boolean; retryAfter: number } {
+  const now = Date.now();
+  for (const key of getLockoutKeys(ip, identifier)) {
+    const rec = loginFailures.get(key);
+    if (rec && rec.lockedUntil > now) {
+      return {
+        locked: true,
+        retryAfter: Math.max(1, Math.ceil((rec.lockedUntil - now) / 1000)),
+      };
+    }
+  }
+  return { locked: false, retryAfter: 0 };
+}
+
+export function recordFailedLoginAttempt(ip: string, identifier: string): { locked: boolean; retryAfter: number } {
+  const now = Date.now();
+  const windowStart = now - LOGIN_WINDOW_MS;
+  let locked = false;
+  let retryAfter = 0;
+
+  for (const key of getLockoutKeys(ip, identifier)) {
+    const rec = loginFailures.get(key) || { failures: [], lockedUntil: 0 };
+    rec.failures = rec.failures.filter((ts) => ts > windowStart);
+    rec.failures.push(now);
+    if (rec.failures.length >= LOGIN_MAX_FAILURES) {
+      rec.lockedUntil = now + LOGIN_LOCKOUT_MS;
+      locked = true;
+      retryAfter = Math.ceil(LOGIN_LOCKOUT_MS / 1000);
+    }
+    loginFailures.set(key, rec);
+  }
+  return { locked, retryAfter };
+}
+
+export function clearFailedLoginAttempts(ip: string, identifier: string): void {
+  for (const key of getLockoutKeys(ip, identifier)) {
+    loginFailures.delete(key);
+  }
+}

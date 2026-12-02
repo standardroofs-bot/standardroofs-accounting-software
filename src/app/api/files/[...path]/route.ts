@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
-import { getCurrentUserSession, hasModulePermission } from "@/lib/auth";
+import { getCurrentUserSession, hasModulePermission, HR_AND_ADMIN_ROLES } from "@/lib/auth";
 
 const MIME_MAP: Record<string, string> = {
   ".png": "image/png",
@@ -24,6 +24,10 @@ export async function GET(
       return NextResponse.json({ success: false, error: "Authentication required." }, { status: 401 });
     }
 
+    if (session.mustChangePassword) {
+      return NextResponse.json({ success: false, error: "Password reset required." }, { status: 403 });
+    }
+
     if (session.role === "EMPLOYEE") {
       return NextResponse.json({ success: false, error: "Forbidden." }, { status: 403 });
     }
@@ -34,8 +38,8 @@ export async function GET(
     }
 
     const folder = segments[0]?.toLowerCase() || "";
-    if (folder === "kyc" && !hasModulePermission(session, "labour", "view")) {
-      return NextResponse.json({ success: false, error: "Forbidden: Missing HR/KYC access." }, { status: 403 });
+    if (folder === "kyc" && !HR_AND_ADMIN_ROLES.has(session.role)) {
+      return NextResponse.json({ success: false, error: "Forbidden: KYC documents are restricted to HR and Admin roles." }, { status: 403 });
     }
     if ((folder === "bills" || folder === "suppliers") && !hasModulePermission(session, "suppliers", "view")) {
       return NextResponse.json({ success: false, error: "Forbidden: Missing supplier document access." }, { status: 403 });

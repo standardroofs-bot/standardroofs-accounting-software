@@ -46,6 +46,11 @@ export default function LoginPage() {
 
       const data = await res.json();
       if (data.success) {
+        if (data.user?.mustChangePassword) {
+          router.push("/change-password");
+          router.refresh();
+          return;
+        }
         const searchParams = new URLSearchParams(window.location.search);
         const from = searchParams.get("from");
         if (from && from !== "/login" && from !== "/") {

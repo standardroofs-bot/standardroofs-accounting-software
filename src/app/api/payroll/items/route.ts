@@ -2,9 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recalculatePayrollRunTotals } from "@/lib/payrollTotals";
 import { getActiveTenantContext } from "@/lib/tenant";
+import { requireHrOrAdminSession } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireHrOrAdminSession();
+    if (auth.errorResponse) return auth.errorResponse;
     const tenant = await getActiveTenantContext();
     const body = await req.json();
     const {

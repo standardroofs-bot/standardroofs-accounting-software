@@ -11,6 +11,7 @@ import {
   syncLinkedCashBookForPaidRun,
 } from "@/lib/payrollAttendanceSync";
 import { getActiveTenantContext } from "@/lib/tenant";
+import { requireHrOrAdminSession } from "@/lib/auth";
 
 function getPreviousCycle(month: string, halfPeriod: string): { month: string; halfPeriod: string } {
   const [yStr, mStr] = month.split("-");
@@ -40,6 +41,8 @@ function fmtJoining(d: Date | null | undefined): string | null {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireHrOrAdminSession();
+    if (auth.errorResponse) return auth.errorResponse;
     const tenant = await getActiveTenantContext();
     const body = await req.json();
     const cycleType = body.cycleType || "MONTHLY_OFFICE";

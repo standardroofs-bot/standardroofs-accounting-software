@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentUserSession } from "@/lib/auth";
+import { requireHrOrAdminSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
 import fs from "fs";
@@ -7,15 +7,9 @@ import path from "path";
 
 export async function POST(request: Request) {
   try {
-    const session = await getCurrentUserSession();
-    if (!session) {
-      return NextResponse.json({ success: false, error: "Authentication required." }, { status: 401 });
-    }
+    const auth = await requireHrOrAdminSession();
+    if (auth.errorResponse) return auth.errorResponse;
     const tenant = await getActiveTenantContext();
-
-    if (session.role === "EMPLOYEE") {
-      return NextResponse.json({ success: false, error: "Forbidden: Employee cannot upload KYC records directly." }, { status: 403 });
-    }
 
     const formData = await request.formData();
     const file = formData.get("file") as File | null;

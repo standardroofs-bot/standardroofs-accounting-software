@@ -1,18 +1,22 @@
 import { SignJWT, jwtVerify } from "jose";
+import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { UserRole } from "@prisma/client";
 
 function getSecretKey(): Uint8Array {
-  const secret = process.env.SESSION_SECRET;
+  const secret = process.env.AUTH_SECRET || process.env.SESSION_SECRET;
   if (!secret || secret.length < 32) {
     throw new Error(
-      "FATAL SECURITY ERROR: process.env.SESSION_SECRET must be configured and at least 32 characters long."
+      "FATAL SECURITY ERROR: process.env.AUTH_SECRET or SESSION_SECRET must be configured and at least 32 characters long."
     );
   }
   return new TextEncoder().encode(secret);
 }
 
 export const COOKIE_NAME = "sr_session";
+export const LAST_ACTIVE_COOKIE = "sr_last_active";
+export const IDLE_TIMEOUT_MS =
+  Number(process.env.SESSION_IDLE_TIMEOUT_MINUTES || 30) * 60 * 1000;
 
 export type ModuleKey =
   | "dashboard"
@@ -61,6 +65,7 @@ export interface SessionPayload {
   activeCompanyId?: string;
   allowedCompanyIds?: string[];
   permissions?: UserPermissions;
+  mustChangePassword?: boolean;
 }
 
 export const ALL_MODULES: ModuleKey[] = [
@@ -226,7 +231,7 @@ export async function createSessionToken(payload: SessionPayload): Promise<strin
   return await new SignJWT({ ...payload })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime("30d")
+    .setExpirationTime("12h")
     .sign(getSecretKey());
 }
 
@@ -256,4 +261,42 @@ export function hasModulePermission(
   }
   const perms = user.permissions || getDefaultPermissionsForRole(user.role);
   return !!perms[module]?.[action];
+}
+
+export const HR_AND_ADMIN_ROLES = new Set<UserRole>([
+  UserRole.SUPER_ADMIN,
+  UserRole.MANAGING_DIRECTOR,
+  UserRole.HR_MANAGER,
+]);
+
+export async function requireHrOrAdminSession(): Promise<
+  | { session: SessionPayload; errorResponse?: undefined }
+  | { session?: undefined; errorResponse: NextResponse }
+> {
+  const session = await getCurrentUserSession();
+  if (!session) {
+    return {
+      errorResponse: NextResponse.json(
+        { success: false, error: "Authentication required." },
+        { status: 401 }
+      ),
+    };
+  }
+  if (session.mustChangePassword) {
+    return {
+      errorResponse: NextResponse.json(
+        { success: false, error: "Password reset required before accessing this resource." },
+        { status: 403 }
+      ),
+    };
+  }
+  if (!HR_AND_ADMIN_ROLES.has(session.role)) {
+    return {
+      errorResponse: NextResponse.json(
+        { success: false, error: "Forbidden: Restricted to HR and Admin roles." },
+        { status: 403 }
+      ),
+    };
+  }
+  return { session };
 }

@@ -1,8 +1,24 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
-import { createSessionToken, COOKIE_NAME, getDefaultPermissionsForRole } from "@/lib/auth";
+import {
+  createSessionToken,
+  COOKIE_NAME,
+  LAST_ACTIVE_COOKIE,
+  getDefaultPermissionsForRole,
+} from "@/lib/auth";
 import { ACTIVE_COMPANY_COOKIE, getUserAllowedCompanies, STANDARD_ROOFS_COMPANY_ID } from "@/lib/tenant";
+import {
+  checkLoginLockout,
+  recordFailedLoginAttempt,
+  clearFailedLoginAttempts,
+} from "@/lib/rateLimit";
+
+function getRequestIp(req: Request): string {
+  const fwd = req.headers.get("x-forwarded-for");
+  if (fwd) return fwd.split(",")[0].trim();
+  return req.headers.get("x-real-ip") || "127.0.0.1";
+}
 
 export async function POST(request: Request) {
   try {
@@ -15,11 +31,26 @@ export async function POST(request: Request) {
       );
     }
 
+    const clientIp = getRequestIp(request);
     const cleanInput = email.trim().toLowerCase();
+    const lockout = checkLoginLockout(clientIp, cleanInput);
+    if (lockout.locked) {
+      const res = NextResponse.json(
+        {
+          success: false,
+          error: `Too many failed login attempts. Account temporarily locked. Try again in ${Math.ceil(lockout.retryAfter / 60)} minute(s).`,
+          retryAfter: lockout.retryAfter,
+        },
+        { status: 429 }
+      );
+      res.headers.set("Retry-After", String(lockout.retryAfter));
+      return res;
+    }
     const user = await prisma.user.findFirst({
       where: {
         OR: [
           { email: cleanInput },
+          { email: `${cleanInput}@standardroofs.in` },
           { email: `${cleanInput}@standardroofs.com` },
           {
             employeeId: {
@@ -36,6 +67,7 @@ export async function POST(request: Request) {
     });
 
     if (!user || !user.active) {
+      recordFailedLoginAttempt(clientIp, cleanInput);
       return NextResponse.json(
         { success: false, error: "Invalid credentials or account is deactivated." },
         { status: 401 }
@@ -44,11 +76,26 @@ export async function POST(request: Request) {
 
     const passwordMatch = await bcrypt.compare(password, user.passwordHash);
     if (!passwordMatch) {
+      const failResult = recordFailedLoginAttempt(clientIp, cleanInput);
+      if (failResult.locked) {
+        const res = NextResponse.json(
+          {
+            success: false,
+            error: "Too many failed login attempts. Account locked for 15 minutes.",
+            retryAfter: failResult.retryAfter,
+          },
+          { status: 429 }
+        );
+        res.headers.set("Retry-After", String(failResult.retryAfter));
+        return res;
+      }
       return NextResponse.json(
         { success: false, error: "Invalid email or password." },
         { status: 401 }
       );
     }
+
+    clearFailedLoginAttempts(clientIp, cleanInput);
 
     const allowedCompanies = await getUserAllowedCompanies(
       user.id,
@@ -71,6 +118,7 @@ export async function POST(request: Request) {
       activeCompanyId,
       allowedCompanyIds: allowedCompanies.map((c) => c.id),
       permissions,
+      mustChangePassword: Boolean(user.mustChangePassword),
     });
 
     const response = NextResponse.json({
@@ -84,6 +132,7 @@ export async function POST(request: Request) {
         activeCompanyId,
         allowedCompanies,
         permissions,
+        mustChangePassword: Boolean(user.mustChangePassword),
       },
     });
 
@@ -92,14 +141,21 @@ export async function POST(request: Request) {
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
-      maxAge: 30 * 24 * 60 * 60, // 30 days
+      maxAge: 12 * 60 * 60, // 12 hours max session
+    });
+    response.cookies.set(LAST_ACTIVE_COOKIE, String(Date.now()), {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 12 * 60 * 60,
     });
     response.cookies.set(ACTIVE_COMPANY_COOKIE, activeCompanyId, {
       httpOnly: false,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
-      maxAge: 30 * 24 * 60 * 60,
+      maxAge: 12 * 60 * 60,
     });
 
     return response;

@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   reactStrictMode: true,
+  htmlLimitedBots: /.*/,
   serverExternalPackages: ["bcryptjs", "nodemailer", "pdf-lib", "mammoth", "xlsx"],
   images: {
     unoptimized: true,

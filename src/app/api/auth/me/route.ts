@@ -21,6 +21,7 @@ export async function GET() {
         defaultCompanyId: true,
         permissions: true,
         active: true,
+        mustChangePassword: true,
       },
     });
 

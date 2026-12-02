@@ -1,6 +1,13 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { verifySessionToken, COOKIE_NAME, ModuleKey, hasModulePermission } from "@/lib/auth";
+import {
+  verifySessionToken,
+  COOKIE_NAME,
+  LAST_ACTIVE_COOKIE,
+  IDLE_TIMEOUT_MS,
+  ModuleKey,
+  hasModulePermission,
+} from "@/lib/auth";
 import { checkRateLimit, getRouteRateLimit } from "@/lib/rateLimit";
 import { invalidateRouteCache } from "@/lib/cache";
 
@@ -215,6 +222,58 @@ export async function middleware(request: NextRequest) {
     return applyGatewayHeaders(NextResponse.redirect(loginUrl), requestId, startTime);
   }
 
+  // 5.0.1 Enforce automatic idle session timeout
+  const lastActiveRaw = request.cookies.get(LAST_ACTIVE_COOKIE)?.value;
+  if (lastActiveRaw) {
+    const lastActiveMs = Number(lastActiveRaw);
+    if (!Number.isNaN(lastActiveMs) && Date.now() - lastActiveMs > IDLE_TIMEOUT_MS) {
+      const expiredRes =
+        pathname.startsWith("/api/") || pathname.startsWith("/uploads/")
+          ? NextResponse.json(
+              { success: false, error: "Session expired due to inactivity. Please log in again." },
+              { status: 401 }
+            )
+          : NextResponse.redirect(new URL("/login?reason=idle", request.url));
+      expiredRes.cookies.delete(COOKIE_NAME);
+      expiredRes.cookies.delete(LAST_ACTIVE_COOKIE);
+      return applyGatewayHeaders(expiredRes, requestId, startTime, rateLimitInfo);
+    }
+  }
+
+  // Helper to attach refreshed idle activity timestamp on allowed responses
+  const withIdleRefresh = (res: NextResponse) => {
+    res.cookies.set(LAST_ACTIVE_COOKIE, String(Date.now()), {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 12 * 60 * 60,
+    });
+    return applyGatewayHeaders(res, requestId, startTime, rateLimitInfo);
+  };
+
+  // 5.0.2 Enforce mandatory first-login password reset (mustChangePassword === true)
+  if (session.mustChangePassword) {
+    const allowedDuringReset =
+      pathname === "/change-password" ||
+      pathname === "/api/auth/change-password" ||
+      pathname === "/api/auth/me" ||
+      pathname === "/api/auth/logout" ||
+      pathname === "/api/health";
+    if (!allowedDuringReset) {
+      if (pathname.startsWith("/api/") || pathname.startsWith("/uploads/")) {
+        return withIdleRefresh(
+          NextResponse.json(
+            { success: false, error: "Password reset required before accessing this resource." },
+            { status: 403 }
+          )
+        );
+      }
+      return withIdleRefresh(NextResponse.redirect(new URL("/change-password", request.url)));
+    }
+    return withIdleRefresh(NextResponse.next());
+  }
+
   // 5.0 Rewrite authenticated /uploads/* requests to authenticated /api/files/* handler
   if (pathname.startsWith("/uploads/")) {
     const fileSubpath = pathname.slice("/uploads/".length);
@@ -227,11 +286,14 @@ export async function middleware(request: NextRequest) {
     const isEmployeeAllowed =
       pathname === "/my-attendance" ||
       pathname.startsWith("/my-attendance/") ||
+      pathname === "/change-password" ||
       pathname === "/api/my-attendance" ||
       pathname.startsWith("/api/my-attendance/") ||
+      (pathname === "/api/payroll" && method === "GET") ||
       pathname === "/api/leave-requests" ||
       pathname.startsWith("/api/leave-requests/") ||
       pathname === "/api/attendance/holidays" ||
+      pathname === "/api/auth/change-password" ||
       pathname === "/api/auth/me" ||
       pathname === "/api/auth/logout" ||
       pathname === "/api/health";
@@ -334,7 +396,7 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  return applyGatewayHeaders(NextResponse.next(), requestId, startTime, rateLimitInfo);
+  return withIdleRefresh(NextResponse.next());
 }
 
 export const config = {
