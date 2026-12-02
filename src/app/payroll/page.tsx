@@ -29,6 +29,9 @@ import {
 import { exportToExcel } from "@/lib/exportUtils";
 import { BrandedPayslip, BrandedPayslipItem } from "@/components/payroll/BrandedPayslip";
 import EmployeeSalaryHistoryModal from "@/components/payroll/EmployeeSalaryHistoryModal";
+import { HistoricalExcelImportModal } from "@/components/payroll/HistoricalExcelImportModal";
+import { AppraisalArchiveModal } from "@/components/payroll/AppraisalArchiveModal";
+import { SiteSpendReportModal } from "@/components/attendance/SiteSpendReportModal";
 import { ModuleHeroBanner } from "@/components/ui/ModuleHeroBanner";
 import { TactileKpiCard, InitialsAvatar } from "@/components/ui/ErpPrimitives";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
@@ -225,6 +228,9 @@ export default function StandardPayrollPage() {
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [showHistoricalImportModal, setShowHistoricalImportModal] = useState(false);
+  const [showAppraisalArchiveModal, setShowAppraisalArchiveModal] = useState(false);
+  const [showSiteSpendModal, setShowSiteSpendModal] = useState(false);
 
   const showToast = (msg: string, type: "success" | "error" = "success") => {
     setToast({ msg, type });
@@ -759,6 +765,21 @@ export default function StandardPayrollPage() {
                 },
               ]
             : []),
+          {
+            label: "Appraisal & History Archive",
+            icon: <History size={14} className="text-indigo-600" />,
+            onClick: () => setShowAppraisalArchiveModal(true),
+          },
+          {
+            label: "Site Spend Report",
+            icon: <Building2 size={14} className="text-blue-600" />,
+            onClick: () => setShowSiteSpendModal(true),
+          },
+          {
+            label: "Import Historical Excel",
+            icon: <FileSpreadsheet size={14} className="text-emerald-600" />,
+            onClick: () => setShowHistoricalImportModal(true),
+          },
           {
             label: importing ? "Importing..." : "Import Excel",
             icon: <Upload size={14} className="text-slate-600" />,
@@ -2003,6 +2024,23 @@ export default function StandardPayrollPage() {
           employeeName={historyTarget.employeeName}
         />
       )}
+
+      <HistoricalExcelImportModal
+        isOpen={showHistoricalImportModal}
+        onClose={() => setShowHistoricalImportModal(false)}
+        defaultTab="salary"
+        onImported={() => loadPayroll(true)}
+      />
+
+      <AppraisalArchiveModal
+        isOpen={showAppraisalArchiveModal}
+        onClose={() => setShowAppraisalArchiveModal(false)}
+      />
+
+      <SiteSpendReportModal
+        isOpen={showSiteSpendModal}
+        onClose={() => setShowSiteSpendModal(false)}
+      />
 
       {/* ITEMIZED ADVANCE DEDUCTION BREAKDOWN MODAL */}
       {advBreakdownItem && (

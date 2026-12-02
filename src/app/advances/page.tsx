@@ -398,7 +398,6 @@ export default function AdvancesPage() {
                 <th className="py-3 px-4">Advance #</th>
                 <th className="py-3 px-4">Date</th>
                 <th className="py-3 px-4">{activeTab === "CUSTOMER" ? "Customer" : "Supplier"}</th>
-                <th className="py-3 px-4">Payment Mode</th>
                 <th className="py-3 px-4 text-right">Advance Amount (₹)</th>
                 <th className="py-3 px-4 text-right">Applied (₹)</th>
                 <th className="py-3 px-4 text-right">Remaining (₹)</th>
@@ -409,13 +408,13 @@ export default function AdvancesPage() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-slate-400">
+                  <td colSpan={8} className="py-12 text-center text-slate-400">
                     Loading advances...
                   </td>
                 </tr>
               ) : filteredAdvances.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-slate-400">
+                  <td colSpan={8} className="py-12 text-center text-slate-400">
                     No advances found matching filter.
                   </td>
                 </tr>
@@ -432,11 +431,6 @@ export default function AdvancesPage() {
                       </td>
                       <td className="py-3 px-4 font-bold text-slate-900 dark:text-slate-100">
                         {adv.customer?.name || adv.supplier?.name}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-mono font-bold">
-                          {adv.paymentMode}
-                        </span>
                       </td>
                       <td className="py-3 px-4 text-right font-mono font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                         ₹ {parseFloat(adv.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
@@ -569,55 +563,6 @@ export default function AdvancesPage() {
                   placeholder="e.g. 100000"
                   required
                   className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono text-sm font-bold"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                    Payment Mode
-                  </label>
-                  <select
-                    value={form.paymentMode}
-                    onChange={(e) => setForm({ ...form, paymentMode: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
-                  >
-                    <option value="BANK">Bank (NEFT/RTGS/UPI)</option>
-                    <option value="CASH">Cash in Hand</option>
-                  </select>
-                </div>
-
-                {form.paymentMode === "BANK" && (
-                  <div>
-                    <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                      Bank Account
-                    </label>
-                    <select
-                      value={form.bankAccountId}
-                      onChange={(e) => setForm({ ...form, bankAccountId: e.target.value })}
-                      className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-medium"
-                    >
-                      <option value="">-- Default Bank --</option>
-                      {bankAccounts.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.bankName}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                  Reference / UTR Number
-                </label>
-                <input
-                  type="text"
-                  value={form.referenceNumber}
-                  onChange={(e) => setForm({ ...form, referenceNumber: e.target.value })}
-                  placeholder="e.g. UTR-998822"
-                  className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
                 />
               </div>
 

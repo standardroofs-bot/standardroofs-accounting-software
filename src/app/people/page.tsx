@@ -44,6 +44,7 @@ import { formatINR } from "@/lib/decimal";
 import ModuleHeaderWithAnalytics from "@/components/common/ModuleHeaderWithAnalytics";
 import ArchiveConfirmModal from "@/components/common/ArchiveConfirmModal";
 import { RosterManagerDrawer } from "@/components/workforce/RosterManagerDrawer";
+import { AppraisalArchiveModal } from "@/components/payroll/AppraisalArchiveModal";
 import AttendanceSettingsModal from "@/components/attendance/AttendanceSettingsModal";
 import EmployeeMultiYearDossierModal from "@/components/attendance/EmployeeMultiYearDossierModal";
 import WorkerKycProfileDrawer, { WorkerKycData } from "@/components/labour/WorkerKycProfileDrawer";
@@ -267,6 +268,7 @@ export default function LabourWorkforceMasterPage() {
   const [copiedPhoneId, setCopiedPhoneId] = useState<string | null>(null);
   const [spotlightWorkerId, setSpotlightWorkerId] = useState<string | null>(null);
   const [showRosterDrawer, setShowRosterDrawer] = useState(false);
+  const [appraisalWorker, setAppraisalWorker] = useState<{ id: string; name: string; employeeCode: string } | null>(null);
   const [advanceModalWorker, setAdvanceModalWorker] = useState<WorkerKycData | null>(null);
   const [quickFilter, setQuickFilter] = useState<"ALL" | "KYC_COMPLETE" | "MISSING_KYC" | "ACTIVE">("ALL");
   const [kycHealth, setKycHealth] = useState({
@@ -1654,6 +1656,20 @@ export default function LabourWorkforceMasterPage() {
                           <ShieldCheck className="w-4 h-4" />
                           <span>Manage KYC &amp; Bank</span>
                         </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAppraisalWorker({
+                              id: sw.id,
+                              name: sw.name,
+                              employeeCode: sw.employeeCode || sw.code || "",
+                            })
+                          }
+                          className="w-full py-2 px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition cursor-pointer flex items-center justify-center gap-2"
+                        >
+                          <History className="w-4 h-4" />
+                          <span>All-Time Attendance &amp; Salary Archive</span>
+                        </button>
                         <div className="grid grid-cols-3 gap-2">
                           <button
                             type="button"
@@ -2671,6 +2687,13 @@ export default function LabourWorkforceMasterPage() {
         isOpen={showRosterDrawer}
         onClose={() => setShowRosterDrawer(false)}
         onUpdated={fetchWorkers}
+      />
+
+      {/* 12. ALL-TIME ATTENDANCE & SALARY ARCHIVE (APPRAISAL VIEW) */}
+      <AppraisalArchiveModal
+        isOpen={!!appraisalWorker}
+        onClose={() => setAppraisalWorker(null)}
+        initialEmployee={appraisalWorker}
       />
     </div>
   );

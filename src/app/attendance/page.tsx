@@ -58,6 +58,8 @@ import { exportToExcel, exportToPDF } from "@/lib/exportUtils";
 import { formatINR } from "@/lib/decimal";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
 import { RosterManagerDrawer } from "@/components/workforce/RosterManagerDrawer";
+import { SiteSpendReportModal } from "@/components/attendance/SiteSpendReportModal";
+import { HistoricalExcelImportModal } from "@/components/payroll/HistoricalExcelImportModal";
 
 interface AttendanceRecordItem {
   id: string;
@@ -67,6 +69,8 @@ interface AttendanceRecordItem {
   inTime?: string | null;
   outTime?: string | null;
   siteName?: string | null;
+  morningSite?: string | null;
+  eveningSite?: string | null;
   dailyAdvance?: number;
   permissionNote?: string | null;
   permissionHours?: number | null;
@@ -102,6 +106,8 @@ interface ContractorLogItem {
   contractorId?: string | null;
   date: string;
   siteName?: string | null;
+  morningSite?: string | null;
+  eveningSite?: string | null;
   headcount: number;
   workerBreakdown?: string | null;
   siteWorkStatus?: string | null;
@@ -167,6 +173,11 @@ export default function AttendancePage() {
   const [showRequestChangesModal, setShowRequestChangesModal] = useState(false);
   const [showRosterDrawer, setShowRosterDrawer] = useState(false);
   const [showChangeLog, setShowChangeLog] = useState(false);
+  const [showSiteReportModal, setShowSiteReportModal] = useState(false);
+  const [showHistoricalImportModal, setShowHistoricalImportModal] = useState(false);
+  const [selectedSiteWorkerIds, setSelectedSiteWorkerIds] = useState<string[]>([]);
+  const [bulkMorningSite, setBulkMorningSite] = useState<string>("SSM School");
+  const [bulkEveningSite, setBulkEveningSite] = useState<string>("SSM School");
 
   // Multi-Year & Multi-Month persistent navigation (live today auto-init + midnight refresh)
   const [selectedYear, setSelectedYear] = useState<number>(() => {
@@ -1024,12 +1035,12 @@ export default function AttendancePage() {
     }
   };
 
-  // Change site location
+  // Change site location (legacy single + Morning/Evening split)
   const handleSiteChange = (employeeId: string, siteName: string) => {
     const draftKey = `${employeeId}_${selectedDate}`;
     setAttendanceDrafts((prev) => ({
       ...prev,
-      [draftKey]: { ...prev[draftKey], siteName },
+      [draftKey]: { ...prev[draftKey], siteName, morningSite: siteName, eveningSite: siteName },
     }));
 
     handleMarkStatus(
@@ -1037,6 +1048,117 @@ export default function AttendancePage() {
       (attendanceDrafts[draftKey]?.status as any) || "P",
       siteName
     );
+  };
+
+  const handleSessionSiteChange = async (
+    employeeId: string,
+    session: "morning" | "evening" | "both",
+    siteVal: string,
+    currentOtherSite?: string
+  ) => {
+    const draftKey = `${employeeId}_${selectedDate}`;
+    const existingStatus =
+      (attendanceDrafts[draftKey]?.status as any) ||
+      employees
+        .find((e) => e.id === employeeId)
+        ?.attendances.find((a) => a.date.split("T")[0] === selectedDate)?.status ||
+      "P";
+
+    const nextMorning = session === "evening" ? currentOtherSite || siteVal : siteVal;
+    const nextEvening = session === "morning" ? currentOtherSite || siteVal : siteVal;
+
+    setAttendanceDrafts((prev) => ({
+      ...prev,
+      [draftKey]: {
+        ...prev[draftKey],
+        siteName: nextMorning,
+        morningSite: nextMorning,
+        eveningSite: nextEvening,
+        status: existingStatus,
+      },
+    }));
+
+    setEmployees((prev) =>
+      prev.map((emp) => {
+        if (emp.id !== employeeId) return emp;
+        const exists = emp.attendances.some((a) => a.date.split("T")[0] === selectedDate);
+        if (!exists) {
+          return {
+            ...emp,
+            attendances: [
+              ...emp.attendances,
+              {
+                id: `draft_${Date.now()}`,
+                employeeId: emp.id,
+                date: selectedDate,
+                status: existingStatus,
+                siteName: nextMorning,
+                morningSite: nextMorning,
+                eveningSite: nextEvening,
+              },
+            ],
+          };
+        }
+        return {
+          ...emp,
+          attendances: emp.attendances.map((a) =>
+            a.date.split("T")[0] === selectedDate
+              ? { ...a, siteName: nextMorning, morningSite: nextMorning, eveningSite: nextEvening }
+              : a
+          ),
+        };
+      })
+    );
+
+    try {
+      await fetch("/api/attendance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "mark",
+          record: {
+            employeeId,
+            date: selectedDate,
+            status: existingStatus,
+            siteName: nextMorning,
+            morningSite: nextMorning,
+            eveningSite: nextEvening,
+          },
+        }),
+      });
+      showToast(`Site updated: AM=${nextMorning} | PM=${nextEvening}`);
+    } catch {
+      // silent fallback
+    }
+  };
+
+  const handleBulkApplySite = async () => {
+    if (selectedSiteWorkerIds.length === 0) return;
+    try {
+      const res = await fetch("/api/attendance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "bulk_site_assign",
+          employeeIds: selectedSiteWorkerIds,
+          date: selectedDate,
+          morningSite: bulkMorningSite,
+          eveningSite: bulkEveningSite,
+        }),
+      });
+      const data = await res.json();
+      if (data?.success) {
+        showToast(
+          `Applied AM=${bulkMorningSite} | PM=${bulkEveningSite} to ${selectedSiteWorkerIds.length} workers`
+        );
+        setSelectedSiteWorkerIds([]);
+        fetchAttendance();
+      } else {
+        alert(data?.error || "Failed to apply sites.");
+      }
+    } catch {
+      alert("Network error applying sites.");
+    }
   };
 
   // Change daily advance
@@ -1347,6 +1469,24 @@ export default function AttendancePage() {
                   {leaveRequests.filter((r) => r.status === "PENDING").length}
                 </span>
               )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowHistoricalImportModal(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs rounded-xl border border-slate-300 dark:border-slate-700 transition cursor-pointer shrink-0"
+              title="Import 6+ months of historical attendance or salary Excel"
+            >
+              <FileSpreadsheet size={14} className="text-emerald-600" />
+              <span>Import Historical Excel</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowSiteReportModal(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 font-bold text-xs rounded-xl border border-indigo-200 dark:border-indigo-800 transition cursor-pointer shrink-0"
+              title="Site-Wise Labour Headcount, Timeline & Spend Report"
+            >
+              <MapPin size={14} className="text-indigo-600" />
+              <span>Site Spend Report</span>
             </button>
             <button
               type="button"
@@ -2084,6 +2224,71 @@ export default function AttendancePage() {
             </div>
           </div>
 
+          {(activeTab === "tamil" || activeTab === "hindi") && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-800/70 text-xs">
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={
+                    tabEmployees.length > 0 &&
+                    tabEmployees.every((e) => selectedSiteWorkerIds.includes(e.id))
+                  }
+                  onChange={(e) => {
+                    if (e.target.checked) {
+                      setSelectedSiteWorkerIds(tabEmployees.map((w) => w.id));
+                    } else {
+                      setSelectedSiteWorkerIds([]);
+                    }
+                  }}
+                  className="rounded border-slate-300"
+                />
+                <span className="font-bold text-slate-700 dark:text-slate-200">
+                  {selectedSiteWorkerIds.length > 0
+                    ? `${selectedSiteWorkerIds.length} selected`
+                    : "Select workers for bulk Morning/Evening site assignment"}
+                </span>
+              </div>
+              {selectedSiteWorkerIds.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-bold text-slate-500">AM:</span>
+                  <select
+                    value={bulkMorningSite}
+                    onChange={(e) => setBulkMorningSite(e.target.value)}
+                    className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold"
+                  >
+                    {COMMON_SITES.map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                  <span className="text-[11px] font-bold text-slate-500">PM:</span>
+                  <select
+                    value={bulkEveningSite}
+                    onChange={(e) => setBulkEveningSite(e.target.value)}
+                    className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold"
+                  >
+                    {COMMON_SITES.map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setBulkEveningSite(bulkMorningSite)}
+                    className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-[10.5px] font-bold cursor-pointer"
+                  >
+                    Same as Morning
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleBulkApplySite}
+                    className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Apply Site to Selected
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs whitespace-nowrap">
               <thead>
@@ -2091,7 +2296,7 @@ export default function AttendancePage() {
                   <th className="py-3 px-3">ID & Personnel (Click for Dossier)</th>
                   <th className="py-3 px-3">Role / Designation</th>
                   {activeTab === "office" && <th className="py-3 px-3">Company Unit</th>}
-                  {activeTab !== "office" && <th className="py-3 px-3">Site Location</th>}
+                  {activeTab !== "office" && <th className="py-3 px-3">Morning &amp; Evening Site</th>}
                   {activeTab !== "office" && <th className="py-3 px-3 text-right">Daily Advance (₹)</th>}
                   {activeTab === "office" && <th className="py-3 px-3 text-center">In Time</th>}
                   {activeTab === "office" && <th className="py-3 px-3 text-center">Out Time</th>}
@@ -2326,6 +2531,8 @@ export default function AttendancePage() {
                   const inTimeVal = draft.inTime ?? att?.inTime ?? "";
                   const outTimeVal = draft.outTime ?? att?.outTime ?? "";
                   const siteVal = draft.siteName ?? att?.siteName ?? (activeTab === "office" ? "Headquarters Office" : "SSM School");
+                  const morningSiteVal = draft.morningSite ?? att?.morningSite ?? siteVal;
+                  const eveningSiteVal = draft.eveningSite ?? att?.eveningSite ?? morningSiteVal;
                   const advanceVal = draft.dailyAdvance ?? att?.dailyAdvance ?? 0;
                   const permNote = draft.permissionNote ?? att?.permissionNote ?? "";
 
@@ -2333,6 +2540,21 @@ export default function AttendancePage() {
                     <tr key={emp.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
                       {/* Name & ID (Click opens Lifetime Multi-Year Dossier) */}
                       <td className="py-3 px-3">
+                        <div className="flex items-center gap-2">
+                          {(activeTab === "tamil" || activeTab === "hindi") && (
+                            <input
+                              type="checkbox"
+                              checked={selectedSiteWorkerIds.includes(emp.id)}
+                              onChange={(e) => {
+                                setSelectedSiteWorkerIds((prev) =>
+                                  e.target.checked
+                                    ? [...prev, emp.id]
+                                    : prev.filter((id) => id !== emp.id)
+                                );
+                              }}
+                              className="rounded border-slate-300 shrink-0"
+                            />
+                          )}
                         <div
                           onClick={() => handleOpenDossier(emp)}
                           className="flex items-center gap-2.5 cursor-pointer group"
@@ -2381,6 +2603,7 @@ export default function AttendancePage() {
                             )}
                           </div>
                         </div>
+                        </div>
                       </td>
 
                       {/* Designation */}
@@ -2410,21 +2633,56 @@ export default function AttendancePage() {
                         </td>
                       )}
 
-                      {/* Site Location for Labours */}
+                      {/* Site Location for Labours (Morning + Evening Split) */}
                       {activeTab !== "office" && (
-                        <td className="py-3 px-3">
-                          <div className="relative min-w-[190px]">
-                            <select
-                              value={siteVal}
-                              onChange={(e) => handleSiteChange(emp.id, e.target.value)}
-                              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-semibold focus:outline-hidden focus:border-blue-500"
-                            >
-                              {COMMON_SITES.map((site) => (
-                                <option key={site} value={site}>
-                                  {site}
-                                </option>
-                              ))}
-                            </select>
+                        <td className="py-2.5 px-3">
+                          <div className="space-y-1.5 min-w-[235px]">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[9.5px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 w-7 text-center shrink-0">
+                                AM
+                              </span>
+                              <select
+                                value={morningSiteVal}
+                                onChange={(e) =>
+                                  handleSessionSiteChange(emp.id, "morning", e.target.value, eveningSiteVal)
+                                }
+                                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-[11px] font-semibold focus:outline-hidden focus:border-blue-500"
+                              >
+                                {COMMON_SITES.map((site) => (
+                                  <option key={site} value={site}>
+                                    {site}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[9.5px] font-black uppercase px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 w-7 text-center shrink-0">
+                                PM
+                              </span>
+                              <select
+                                value={eveningSiteVal}
+                                onChange={(e) =>
+                                  handleSessionSiteChange(emp.id, "evening", e.target.value, morningSiteVal)
+                                }
+                                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-[11px] font-semibold focus:outline-hidden focus:border-blue-500"
+                              >
+                                {COMMON_SITES.map((site) => (
+                                  <option key={site} value={site}>
+                                    {site}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleSessionSiteChange(emp.id, "both", morningSiteVal, morningSiteVal)
+                                }
+                                title="Same as Morning"
+                                className="px-1.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-[9.5px] font-bold text-slate-600 dark:text-slate-300 shrink-0 cursor-pointer"
+                              >
+                                =AM
+                              </button>
+                            </div>
                           </div>
                         </td>
                       )}
@@ -5262,6 +5520,20 @@ export default function AttendancePage() {
         isOpen={showRosterDrawer}
         onClose={() => setShowRosterDrawer(false)}
         onUpdated={fetchAttendance}
+      />
+
+      {/* 16. SITE-WISE LABOUR & SPEND REPORT MODAL */}
+      <SiteSpendReportModal
+        isOpen={showSiteReportModal}
+        onClose={() => setShowSiteReportModal(false)}
+      />
+
+      {/* 17. HISTORICAL EXCEL IMPORT MODAL */}
+      <HistoricalExcelImportModal
+        isOpen={showHistoricalImportModal}
+        onClose={() => setShowHistoricalImportModal(false)}
+        defaultTab="attendance"
+        onImported={fetchAttendance}
       />
     </div>
   );

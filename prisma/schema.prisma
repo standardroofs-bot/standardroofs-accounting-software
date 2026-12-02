@@ -942,6 +942,8 @@ model AttendanceRecord {
   inTime          String?          // e.g. "09:05 AM"
   outTime         String?          // e.g. "07:05 PM"
   siteName        String?          // e.g. "SSM School", "Kalloviyam Gokul", "Unloading", "Office"
+  morningSite     String?          // Morning session site (Tamil & Hindi Labour)
+  eveningSite     String?          // Evening session site (Tamil & Hindi Labour)
   dailyAdvance    Decimal          @default(0.00) @db.Decimal(15, 2) // Optional ₹ petty advance on site
   permissionNote    String?          // Reason for 1H/15m-3h permission or work notes
   permissionHours   Decimal?         @default(1.0) @db.Decimal(5, 2)
@@ -968,6 +970,8 @@ model AttendanceRecord {
   @@index([category])
   @@index([category, date])
   @@index([companyId])
+  @@index([morningSite])
+  @@index([eveningSite])
 }
 
 model CompanyHoliday {

@@ -401,28 +401,20 @@ export function BrandedPayslip({
         </div>
       </div>
 
-      {/* DISBURSEMENT & REMITTANCE PROOF + BOTTOM DECLARATION */}
+      {/* SALARY STATUS & BOTTOM DECLARATION */}
       <div className="relative z-10 px-6 pb-4 space-y-2.5">
-        <div className="grid grid-cols-5 gap-2 text-[10.5px]">
+        <div className="grid grid-cols-3 gap-2 text-[10.5px]">
           <div className="border border-slate-200 rounded px-2.5 py-1.5 bg-slate-50/70">
-            <div className="text-slate-500 font-semibold">Cash Paid</div>
-            <div className="font-bold text-slate-900 tabular-nums">{formatINR(paidCash)}</div>
+            <div className="text-slate-500 font-semibold">Payroll Status</div>
+            <div className="font-bold text-slate-900">{item.paymentStatus || "UNPAID"}</div>
           </div>
           <div className="border border-slate-200 rounded px-2.5 py-1.5 bg-slate-50/70">
-            <div className="text-slate-500 font-semibold">Bank (ICICI/RBL)</div>
-            <div className="font-bold text-slate-900 tabular-nums">{formatINR(paidBank)}</div>
+            <div className="text-slate-500 font-semibold">Settlement Date</div>
+            <div className="font-bold text-slate-900">{item.paidDate ? formatDateDisplay(item.paidDate) : "—"}</div>
           </div>
           <div className="border border-slate-200 rounded px-2.5 py-1.5 bg-slate-50/70">
-            <div className="text-slate-500 font-semibold">UPI / GPay</div>
-            <div className="font-bold text-slate-900 tabular-nums">{formatINR(paidGpay)}</div>
-          </div>
-          <div className="border border-slate-200 rounded px-2.5 py-1.5 bg-slate-50/70">
-            <div className="text-slate-500 font-semibold">UTR / Ref No.</div>
-            <div className="font-mono font-bold text-slate-900 truncate">{item.paymentRef || "—"}</div>
-          </div>
-          <div className="border border-slate-200 rounded px-2.5 py-1.5 bg-slate-50/70">
-            <div className="text-slate-500 font-semibold">Paid Date / C/F</div>
-            <div className="font-bold text-slate-900">{item.paidDate ? formatDateDisplay(item.paidDate) : formatINR(balanceCf)}</div>
+            <div className="text-slate-500 font-semibold">Carry Forward Balance</div>
+            <div className="font-bold text-slate-900 tabular-nums">{formatINR(balanceCf)}</div>
           </div>
         </div>
         <div className="pt-2 border-t border-slate-200 text-center text-[10px] text-slate-500 font-medium">

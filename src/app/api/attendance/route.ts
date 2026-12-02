@@ -329,6 +329,49 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, employee: updatedEmp });
     }
 
+    // 0.7 Bulk Assign Morning & Evening Sites (Tamil & Hindi Labour)
+    if (action === "bulk_site_assign" && Array.isArray(body.employeeIds) && body.date) {
+      const targetDate = new Date(`${body.date}T00:00:00.000Z`);
+      const mSite = body.morningSite ? String(body.morningSite) : null;
+      const eSite = body.eveningSite ? String(body.eveningSite) : mSite;
+      const emps = await prisma.employeeOrLabour.findMany({
+        where: { id: { in: body.employeeIds }, companyId: tenant.companyId },
+        select: { id: true, name: true, employeeCode: true, category: true, companyUnit: true },
+      });
+      for (const emp of emps) {
+        await prisma.attendanceRecord.upsert({
+          where: { employeeId_date: { employeeId: emp.id, date: targetDate } },
+          update: {
+            morningSite: mSite,
+            eveningSite: eSite,
+            siteName: mSite || eSite,
+          },
+          create: {
+            employeeId: emp.id,
+            date: targetDate,
+            status: "P",
+            morningSite: mSite,
+            eveningSite: eSite,
+            siteName: mSite || eSite,
+            category: emp.category,
+            companyUnit: emp.companyUnit,
+            companyId: tenant.companyId,
+          },
+        });
+      }
+      await recordAttendanceAuditAndNotify({
+        companyId: tenant.companyId,
+        date: String(body.date).slice(0, 10),
+        actorId: tenant.userId,
+        actorName: tenant.session?.name || "Admin",
+        actorEmail: tenant.session?.email || "",
+        actionType: "EDIT_ATTENDANCE",
+        summary: `Bulk site assigned for ${emps.length} workers: AM=${mSite || "—"} | PM=${eSite || "—"}`,
+        notifyType: "ATTENDANCE",
+      });
+      return NextResponse.json({ success: true, count: emps.length });
+    }
+
     // 1. Single Mark / Update
     if (action === "mark" && record) {
       const {
@@ -338,6 +381,8 @@ export async function POST(request: Request) {
         inTime,
         outTime,
         siteName: sName,
+        morningSite,
+        eveningSite,
         dailyAdvance,
         permissionNote,
         permissionHours,
@@ -373,8 +418,14 @@ export async function POST(request: Request) {
 
       const existingAtt = await prisma.attendanceRecord.findUnique({
         where: { employeeId_date: { employeeId, date: targetDate } },
-        select: { status: true, otHours: true, permissionMinutes: true },
+        select: { status: true, otHours: true, permissionMinutes: true, morningSite: true, eveningSite: true, siteName: true },
       });
+
+      const resolvedMorningSite =
+        morningSite !== undefined ? (morningSite || null) : existingAtt?.morningSite ?? (sName ?? null);
+      const resolvedEveningSite =
+        eveningSite !== undefined ? (eveningSite || null) : existingAtt?.eveningSite ?? resolvedMorningSite;
+      const resolvedSiteName = sName ?? resolvedMorningSite ?? resolvedEveningSite ?? null;
 
       const updated = await prisma.attendanceRecord.upsert({
         where: {
@@ -387,7 +438,9 @@ export async function POST(request: Request) {
           status, // "P", "H", "1H", "A", "L"
           inTime: inTime ?? null,
           outTime: outTime ?? null,
-          siteName: sName ?? null,
+          siteName: resolvedSiteName,
+          morningSite: resolvedMorningSite,
+          eveningSite: resolvedEveningSite,
           dailyAdvance: dailyAdvance ? Number(dailyAdvance) : 0,
           permissionNote: savedNote,
           permissionHours: parsedPermHours,
@@ -410,7 +463,9 @@ export async function POST(request: Request) {
           status,
           inTime: inTime ?? null,
           outTime: outTime ?? null,
-          siteName: sName ?? null,
+          siteName: resolvedSiteName,
+          morningSite: resolvedMorningSite,
+          eveningSite: resolvedEveningSite,
           dailyAdvance: dailyAdvance ? Number(dailyAdvance) : 0,
           permissionNote: savedNote,
           permissionHours: parsedPermHours,
@@ -482,10 +537,15 @@ export async function POST(request: Request) {
         await syncOpenDraftPayrollRunsForMonth(String(rDate).substring(0, 7), tenant.companyId);
       }
 
+      const prevSiteLabel = existingAtt
+        ? `AM:${existingAtt.morningSite || existingAtt.siteName || "—"}/PM:${existingAtt.eveningSite || existingAtt.siteName || "—"}`
+        : "";
+      const nextSiteLabel = `AM:${resolvedMorningSite || "—"}/PM:${resolvedEveningSite || "—"}`;
+      const siteChanged = existingAtt ? prevSiteLabel !== nextSiteLabel : Boolean(resolvedMorningSite || resolvedEveningSite);
       const prevLabel = existingAtt
-        ? `${existingAtt.status}${existingAtt.otHours ? ` (+${existingAtt.otHours}h OT)` : ""}`
+        ? `${existingAtt.status}${existingAtt.otHours ? ` (+${existingAtt.otHours}h OT)` : ""}${siteChanged ? ` [${prevSiteLabel}]` : ""}`
         : "Unmarked";
-      const nextLabel = `${status}${otHours ? ` (+${otHours}h OT)` : ""}`;
+      const nextLabel = `${status}${otHours ? ` (+${otHours}h OT)` : ""}${siteChanged ? ` [${nextSiteLabel}]` : ""}`;
       await recordAttendanceAuditAndNotify({
         companyId: tenant.companyId,
         date: String(rDate || getTodayISTDateString()).slice(0, 10),
