@@ -11,10 +11,10 @@ export async function GET() {
       prisma.attendanceSite.findMany({
         where: { companyId: tenant.companyId, isActive: true },
         orderBy: { name: "asc" },
-        select: { id: true, name: true, location: true },
+        select: { id: true, name: true, location: true, siteStatus: true, completedAt: true },
       }),
       prisma.project.findMany({
-        select: { name: true, siteLocation: true },
+        select: { name: true, siteLocation: true, status: true },
         orderBy: { name: "asc" },
       }),
     ]);
@@ -34,7 +34,7 @@ export async function GET() {
       }
     }
 
-    return NextResponse.json({ success: true, sites });
+    return NextResponse.json({ success: true, sites, customSites });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err?.message || "Failed to load sites" },
@@ -63,6 +63,7 @@ export async function POST(request: Request) {
         companyId: tenant.companyId,
         name,
         location,
+        siteStatus: "UNFINISHED",
         isActive: true,
       },
     });
@@ -71,6 +72,43 @@ export async function POST(request: Request) {
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err?.message || "Failed to add site" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const tenant = await getActiveTenantContext();
+    if (!tenant.userId) {
+      return NextResponse.json({ success: false, error: "Authentication required." }, { status: 401 });
+    }
+    const body = await request.json();
+    const name = String(body?.name || "").trim();
+    const nextStatus = body?.siteStatus === "FINISHED" ? "FINISHED" : "UNFINISHED";
+    if (!name) {
+      return NextResponse.json({ success: false, error: "Site name is required." }, { status: 400 });
+    }
+
+    const site = await prisma.attendanceSite.upsert({
+      where: { companyId_name: { companyId: tenant.companyId, name } },
+      update: {
+        siteStatus: nextStatus,
+        completedAt: nextStatus === "FINISHED" ? new Date() : null,
+      },
+      create: {
+        companyId: tenant.companyId,
+        name,
+        siteStatus: nextStatus,
+        completedAt: nextStatus === "FINISHED" ? new Date() : null,
+        isActive: true,
+      },
+    });
+
+    return NextResponse.json({ success: true, site });
+  } catch (err: any) {
+    return NextResponse.json(
+      { success: false, error: err?.message || "Failed to update site status" },
       { status: 500 }
     );
   }

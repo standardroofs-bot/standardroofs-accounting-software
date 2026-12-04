@@ -2290,12 +2290,14 @@ model Notification {
 }
 
 model AttendanceSite {
-  id        String   @id @default(cuid())
-  companyId String   @default("standard-roofs")
-  name      String
-  location  String?
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
+  id          String    @id @default(cuid())
+  companyId   String    @default("standard-roofs")
+  name        String
+  location    String?
+  siteStatus  String    @default("UNFINISHED") // "UNFINISHED" | "FINISHED"
+  completedAt DateTime?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
 
   @@unique([companyId, name])
   @@index([companyId])

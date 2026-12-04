@@ -1,7 +1,20 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { X, MapPin, Calendar, FileSpreadsheet, Printer, Users2, Wrench, HardHat, IndianRupee } from "lucide-react";
+import React, { useState, useEffect, useMemo } from "react";
+import {
+  X,
+  MapPin,
+  Calendar,
+  FileSpreadsheet,
+  Printer,
+  Users2,
+  Wrench,
+  HardHat,
+  IndianRupee,
+  CheckCircle2,
+  Clock,
+} from "lucide-react";
+import { ViewportPortal } from "@/components/ui/ViewportPortal";
 import { exportToExcel } from "@/lib/exportUtils";
 import { formatINR } from "@/lib/decimal";
 
@@ -11,7 +24,8 @@ interface SiteSpendReportModalProps {
   initialSite?: string;
 }
 
-type PeriodPreset = "daily" | "cycle_1_15" | "cycle_16_end" | "monthly" | "custom";
+type PeriodPreset = "all_time" | "daily" | "cycle_1_15" | "cycle_16_end" | "monthly" | "custom";
+type SiteStatusFilter = "ALL" | "UNFINISHED" | "FINISHED";
 
 function computePresetRange(preset: PeriodPreset, refDate: string): { start: string; end: string } {
   const ym = refDate.slice(0, 7);
@@ -28,42 +42,45 @@ function computePresetRange(preset: PeriodPreset, refDate: string): { start: str
 export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpendReportModalProps) {
   const today = new Date().toLocaleDateString("en-CA");
   const [site, setSite] = useState(initialSite || "ALL");
-  const [preset, setPreset] = useState<PeriodPreset>("monthly");
+  const [siteStatusFilter, setSiteStatusFilter] = useState<SiteStatusFilter>("ALL");
+  const [preset, setPreset] = useState<PeriodPreset>(
+    initialSite && initialSite !== "ALL" ? "all_time" : "all_time"
+  );
   const [startDate, setStartDate] = useState(`${today.slice(0, 7)}-01`);
   const [endDate, setEndDate] = useState(today);
   const [loading, setLoading] = useState(false);
+  const [togglingSite, setTogglingSite] = useState(false);
   const [data, setData] = useState<any>(null);
 
   useEffect(() => {
-    if (initialSite) setSite(initialSite);
+    if (initialSite) {
+      setSite(initialSite);
+      if (initialSite !== "ALL") setPreset("all_time");
+    }
   }, [initialSite]);
-
-  useEffect(() => {
-    if (!isOpen || typeof document === "undefined") return;
-    const prevBody = document.body.style.overflow;
-    const prevHtml = document.documentElement.style.overflow;
-    document.body.style.overflow = "hidden";
-    document.documentElement.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prevBody;
-      document.documentElement.style.overflow = prevHtml;
-    };
-  }, [isOpen]);
 
   const handlePresetChange = (next: PeriodPreset) => {
     setPreset(next);
-    if (next !== "custom") {
+    if (next !== "custom" && next !== "all_time") {
       const r = computePresetRange(next, today);
       setStartDate(r.start);
       setEndDate(r.end);
     }
   };
 
+  const handleSiteSelect = (nextSite: string) => {
+    setSite(nextSite);
+    if (nextSite !== "ALL") {
+      setPreset("all_time");
+    }
+  };
+
   const fetchReport = async () => {
     try {
       setLoading(true);
+      const isAllTime = preset === "all_time";
       const res = await fetch(
-        `/api/attendance/site-report?site=${encodeURIComponent(site)}&startDate=${startDate}&endDate=${endDate}`,
+        `/api/attendance/site-report?site=${encodeURIComponent(site)}&allTime=${isAllTime}&startDate=${startDate}&endDate=${endDate}`,
         { cache: "no-store" }
       );
       const json = await res.json();
@@ -81,14 +98,43 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
     if (isOpen) {
       fetchReport();
     }
-  }, [isOpen, site, startDate, endDate]);
+  }, [isOpen, site, preset, startDate, endDate]);
+
+  const siteMeta: Array<{ name: string; status: "UNFINISHED" | "FINISHED" }> = data?.siteMeta || [];
+  const unfinishedSites = useMemo(
+    () => siteMeta.filter((s) => s.status === "UNFINISHED"),
+    [siteMeta]
+  );
+  const finishedSites = useMemo(
+    () => siteMeta.filter((s) => s.status === "FINISHED"),
+    [siteMeta]
+  );
 
   if (!isOpen) return null;
 
   const summary = data?.summary || {};
-  const roles = data?.roleBreakdown || { welders: {}, layers: {}, helpersAndOthers: {} };
+  const roles = data?.roleBreakdown || { welders: {}, layers: {}, helpers: {}, others: {} };
+  const workers: any[] = data?.workers || [];
   const logs: any[] = data?.logs || [];
-  const availableSites: string[] = data?.availableSites || [];
+  const selectedSiteStatus: "UNFINISHED" | "FINISHED" | null = data?.selectedSiteStatus || null;
+
+  const handleToggleSiteStatus = async () => {
+    if (site === "ALL") return;
+    const nextStatus = selectedSiteStatus === "FINISHED" ? "UNFINISHED" : "FINISHED";
+    try {
+      setTogglingSite(true);
+      const res = await fetch("/api/attendance/sites", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: site, siteStatus: nextStatus }),
+      });
+      if (res.ok) {
+        await fetchReport();
+      }
+    } finally {
+      setTogglingSite(false);
+    }
+  };
 
   const handleExportExcel = () => {
     const rows = logs.map((l) => ({
@@ -104,14 +150,22 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
       "Daily Wage (₹)": l.dailyWage,
       "Spend (₹)": l.spend,
     }));
-    exportToExcel(rows, `Site_Labour_Spend_${site}_${startDate}_to_${endDate}`, "SiteSpend");
+    exportToExcel(
+      rows,
+      `Site_Labour_Spend_${site}_${preset === "all_time" ? "AllTime" : `${startDate}_to_${endDate}`}`,
+      "SiteSpend"
+    );
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-6xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-        {/* Header */}
-        <div className="shrink-0 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-slate-900">
+    <ViewportPortal printScope onBackdropClick={onClose}>
+      <div
+        className="w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl"
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Sticky Header */}
+        <div className="shrink-0 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-slate-900 print:hidden">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
               <MapPin size={18} />
@@ -121,12 +175,35 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
                 Site-Wise Labour &amp; Spend Report
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Current &amp; past crew breakdown (Welders, Layers, Helpers &amp; Others) • Morning (0.5d) + Evening (0.5d)
+                Complete project history &amp; role breakdown (Welders, Layers, Helpers &amp; Others) • AM (0.5d) + PM (0.5d)
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1 bg-slate-200/70 dark:bg-slate-800 p-1 rounded-xl">
+              {(
+                [
+                  { key: "ALL", label: `All Sites (${siteMeta.length})` },
+                  { key: "UNFINISHED", label: `Unfinished (${unfinishedSites.length})` },
+                  { key: "FINISHED", label: `Finished (${finishedSites.length})` },
+                ] as const
+              ).map((pill) => (
+                <button
+                  key={pill.key}
+                  type="button"
+                  onClick={() => setSiteStatusFilter(pill.key)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                    siteStatusFilter === pill.key
+                      ? "bg-white dark:bg-slate-900 text-blue-600 shadow-2xs"
+                      : "text-slate-600 dark:text-slate-400"
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
+
             <button
               type="button"
               onClick={handleExportExcel}
@@ -153,24 +230,65 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
         </div>
 
         {/* Filters Bar */}
-        <div className="shrink-0 px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-3 bg-white dark:bg-slate-900">
+        <div className="shrink-0 px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-3 bg-white dark:bg-slate-900 print:hidden">
           <div className="flex items-center gap-2">
             <label className="text-xs font-bold text-slate-500">Site:</label>
             <select
               value={site}
-              onChange={(e) => setSite(e.target.value)}
-              className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold"
+              onChange={(e) => handleSiteSelect(e.target.value)}
+              className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold max-w-xs"
             >
               <option value="ALL">All Sites</option>
-              {availableSites.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
+              {(siteStatusFilter === "ALL" || siteStatusFilter === "UNFINISHED") &&
+                unfinishedSites.length > 0 && (
+                  <optgroup label="── Unfinished / Active Sites ──">
+                    {unfinishedSites.map((s) => (
+                      <option key={s.name} value={s.name}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              {(siteStatusFilter === "ALL" || siteStatusFilter === "FINISHED") &&
+                finishedSites.length > 0 && (
+                  <optgroup label="── Finished Sites ──">
+                    {finishedSites.map((s) => (
+                      <option key={s.name} value={s.name}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
             </select>
+
+            {site !== "ALL" && (
+              <button
+                type="button"
+                disabled={togglingSite}
+                onClick={handleToggleSiteStatus}
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer disabled:opacity-50 ${
+                  selectedSiteStatus === "FINISHED"
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100"
+                    : "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100"
+                }`}
+              >
+                {selectedSiteStatus === "FINISHED" ? (
+                  <>
+                    <CheckCircle2 size={13} /> Finished (Reopen Site)
+                  </>
+                ) : (
+                  <>
+                    <Clock size={13} /> Mark Site Finished
+                  </>
+                )}
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
             {(
               [
+                { key: "all_time", label: "All Time (Full Project)" },
                 { key: "daily", label: "Daily" },
                 { key: "cycle_1_15", label: "1–15 Cycle" },
                 { key: "cycle_16_end", label: "16–End Cycle" },
@@ -193,38 +311,40 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
             ))}
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs">
-            <Calendar size={13} className="text-slate-400" />
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => {
-                setPreset("custom");
-                setStartDate(e.target.value);
-              }}
-              className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold"
-            />
-            <span className="text-slate-400">to</span>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => {
-                setPreset("custom");
-                setEndDate(e.target.value);
-              }}
-              className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold"
-            />
-          </div>
+          {preset !== "all_time" && (
+            <div className="flex items-center gap-1.5 text-xs">
+              <Calendar size={13} className="text-slate-400" />
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => {
+                  setPreset("custom");
+                  setStartDate(e.target.value);
+                }}
+                className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold"
+              />
+              <span className="text-slate-400">to</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => {
+                  setPreset("custom");
+                  setEndDate(e.target.value);
+                }}
+                className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold"
+              />
+            </div>
+          )}
         </div>
 
-        {/* Content */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-5">
+        {/* Scrollable Report Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-6 space-y-5">
           {loading ? (
             <div className="py-12 text-center text-xs text-slate-400">Calculating site spend &amp; headcount...</div>
           ) : (
             <>
-              {/* Timeline & Headcount Summary Cards */}
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
+              {/* Project Timeline & Cost KPIs */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                 <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
                   <div className="text-[10px] font-bold uppercase text-slate-400">Start Date Worked</div>
                   <div className="text-sm font-black text-slate-900 dark:text-slate-100 mt-1">
@@ -232,27 +352,27 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
                   </div>
                 </div>
                 <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
-                  <div className="text-[10px] font-bold uppercase text-slate-400">Latest Date Worked</div>
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Finish / Latest Date</div>
                   <div className="text-sm font-black text-slate-900 dark:text-slate-100 mt-1">
                     {summary.finishDateWorked || "—"}
                   </div>
                 </div>
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Duration / Active Days</div>
+                  <div className="text-sm font-black text-blue-600 mt-1">
+                    {summary.calendarDurationDays || 0}d span / {summary.activeSiteDays || 0}d active
+                  </div>
+                </div>
                 <div className="p-3 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/20">
-                  <div className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400">Currently Working</div>
+                  <div className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400">Headcount (Now / Past)</div>
                   <div className="text-sm font-black text-emerald-700 dark:text-emerald-300 mt-1">
-                    {summary.currentlyWorkingCount || 0} workers
+                    {summary.currentlyWorkingCount || 0} now • {summary.previouslyWorkedCount || 0} past
                   </div>
                 </div>
                 <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
-                  <div className="text-[10px] font-bold uppercase text-slate-400">Previously Worked</div>
-                  <div className="text-sm font-black text-slate-700 dark:text-slate-200 mt-1">
-                    {summary.previouslyWorkedCount || 0} workers
-                  </div>
-                </div>
-                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
-                  <div className="text-[10px] font-bold uppercase text-slate-400">Active Days / Man-Days</div>
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Total Man-Days</div>
                   <div className="text-sm font-black text-indigo-600 mt-1">
-                    {summary.activeSiteDays || 0}d / {summary.totalManDays || 0} md
+                    {summary.totalManDays || 0} md ({summary.uniqueWorkersCount || 0} total)
                   </div>
                 </div>
                 <div className="p-3 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30">
@@ -263,35 +383,36 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
                 </div>
               </div>
 
-              {/* Role-Wise Headcount & Spend Breakdown (Welders | Layers | Helpers & Others) */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* Role-Wise Headcount & Spend Breakdown (4 Role Cards) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 {[
                   { key: "welders", title: "Welders (Welder / A.Welder)", icon: Wrench, bucket: roles.welders },
                   { key: "layers", title: "Layers (Sheet / Tile Layer)", icon: HardHat, bucket: roles.layers },
-                  { key: "helpersAndOthers", title: "Helpers & Other Roles", icon: Users2, bucket: roles.helpersAndOthers },
+                  { key: "helpers", title: "Helpers", icon: Users2, bucket: roles.helpers },
+                  { key: "others", title: "Other Roles (Driver / Sup.)", icon: Users2, bucket: roles.others },
                 ].map((card) => {
                   const Icon = card.icon;
                   const b = card.bucket || { count: 0, totalSpend: 0, manDays: 0, workers: [] };
                   return (
-                    <div key={card.key} className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 bg-white dark:bg-slate-900 space-y-2.5">
+                    <div key={card.key} className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 bg-white dark:bg-slate-900 space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                           <Icon size={14} className="text-blue-600 shrink-0" />
                           {card.title}
                         </span>
-                        <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">
-                          {b.count || 0} total
+                        <span className="text-[10.5px] font-black px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">
+                          {b.count || 0}
                         </span>
                       </div>
                       <div className="flex items-baseline justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-                        <span className="text-lg font-black text-slate-900 dark:text-slate-100">
+                        <span className="text-base font-black text-slate-900 dark:text-slate-100">
                           {formatINR(b.totalSpend || 0)}
                         </span>
                         <span className="text-[11px] text-slate-500 font-semibold">
-                          {b.manDays || 0} man-days
+                          {b.manDays || 0} md
                         </span>
                       </div>
-                      <div className="max-h-44 overflow-y-auto space-y-1.5 text-[11px]">
+                      <div className="max-h-40 overflow-y-auto space-y-1.5 text-[11px]">
                         {(b.workers || []).length === 0 ? (
                           <p className="text-slate-400">No workers in this role</p>
                         ) : (
@@ -312,9 +433,10 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
                                   {w.isCurrentlyWorking ? "Currently Working" : "Previously Worked"}
                                 </span>
                               </div>
-                              <span className="font-bold text-slate-900 dark:text-slate-100 shrink-0 tabular-nums">
-                                {formatINR(w.spend)} ({w.manDays}d)
-                              </span>
+                              <div className="text-right shrink-0 tabular-nums">
+                                <div className="font-bold text-slate-900 dark:text-slate-100">{formatINR(w.spend)}</div>
+                                <div className="text-[9.5px] text-slate-400">{w.manDays}d • ₹{w.dailyWage}/d</div>
+                              </div>
                             </div>
                           ))
                         )}
@@ -324,15 +446,69 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
                 })}
               </div>
 
+              {/* Worker-by-Worker Summary Table */}
+              {workers.length > 0 && (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+                  <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
+                      Worker-by-Worker Summary ({workers.length} unique workers)
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto max-h-60 overflow-y-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800 text-[10.5px] uppercase font-bold text-slate-500 border-b border-slate-200 dark:border-slate-700">
+                        <tr>
+                          <th className="py-2 px-3">Code &amp; Name</th>
+                          <th className="py-2 px-3">Role</th>
+                          <th className="py-2 px-3">Status</th>
+                          <th className="py-2 px-3">Last Worked</th>
+                          <th className="py-2 px-3 text-right">Man-Days</th>
+                          <th className="py-2 px-3 text-right">Daily Wage</th>
+                          <th className="py-2 px-3 text-right">Total Spend (₹)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {workers.map((w: any) => (
+                          <tr key={w.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                            <td className="py-2 px-3 font-semibold">
+                              <span className="text-[10px] font-mono text-slate-400 mr-1.5">{w.employeeCode}</span>
+                              {w.name}
+                            </td>
+                            <td className="py-2 px-3 text-slate-600 dark:text-slate-300">{w.role}</td>
+                            <td className="py-2 px-3">
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                  w.isCurrentlyWorking
+                                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                                    : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                                }`}
+                              >
+                                {w.isCurrentlyWorking ? "Currently Working" : "Previously Worked"}
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 font-mono text-[11px] text-slate-500">{w.lastDateWorked}</td>
+                            <td className="py-2 px-3 text-right font-bold tabular-nums">{w.manDays}</td>
+                            <td className="py-2 px-3 text-right tabular-nums text-slate-500">{formatINR(w.dailyWage)}</td>
+                            <td className="py-2 px-3 text-right font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                              {formatINR(w.spend)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
               {/* Date-by-Date & Worker-by-Worker Log */}
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
                 <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
                   <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                     <IndianRupee size={13} className="text-emerald-600" />
-                    Date-by-Date &amp; Worker-by-Worker Site Log ({logs.length} entries)
+                    Date-by-Date Attendance &amp; Spend Log ({logs.length} entries)
                   </span>
                 </div>
-                <div className="overflow-x-auto max-h-80 overflow-y-auto">
+                <div className="overflow-x-auto max-h-72 overflow-y-auto">
                   <table className="w-full text-left text-xs">
                     <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800 text-[10.5px] uppercase font-bold text-slate-500 border-b border-slate-200 dark:border-slate-700">
                       <tr>
@@ -386,6 +562,6 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
           )}
         </div>
       </div>
-    </div>
+    </ViewportPortal>
   );
 }
