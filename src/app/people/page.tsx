@@ -270,7 +270,7 @@ export default function LabourWorkforceMasterPage() {
   const [showRosterDrawer, setShowRosterDrawer] = useState(false);
   const [appraisalWorker, setAppraisalWorker] = useState<{ id: string; name: string; employeeCode: string } | null>(null);
   const [advanceModalWorker, setAdvanceModalWorker] = useState<WorkerKycData | null>(null);
-  const [quickFilter, setQuickFilter] = useState<"ALL" | "KYC_COMPLETE" | "MISSING_KYC" | "ACTIVE">("ALL");
+  const [quickFilter, setQuickFilter] = useState<"ALL" | "KYC_COMPLETE" | "MISSING_KYC" | "ACTIVE" | "RELIEVED">("ALL");
   const [kycHealth, setKycHealth] = useState({
     srOffice: 0,
     inviOffice: 0,
@@ -1073,6 +1073,7 @@ export default function LabourWorkforceMasterPage() {
                 { key: "KYC_COMPLETE", label: "KYC Complete" },
                 { key: "MISSING_KYC", label: "Missing KYC/Bank" },
                 { key: "ACTIVE", label: "Active" },
+                { key: "RELIEVED", label: "Relieved" },
               ].map((pill) => (
                 <button
                   key={pill.key}
@@ -1193,10 +1194,12 @@ export default function LabourWorkforceMasterPage() {
       {(() => {
         const displayedWorkers = workers.filter((w) => {
           const { completedSteps } = getWorkerDocSteps(w);
-          if (quickFilter === "KYC_COMPLETE") return completedSteps === 3;
-          if (quickFilter === "MISSING_KYC") return completedSteps < 3;
-          if (quickFilter === "ACTIVE") return w.status !== "ARCHIVED" && w.active !== false;
-          return true;
+          const empSt = w.employmentStatus || (w.isActive === false ? "INACTIVE" : "ACTIVE");
+          if (quickFilter === "RELIEVED") return empSt === "RELIEVED";
+          if (quickFilter === "KYC_COMPLETE") return completedSteps === 3 && empSt !== "RELIEVED";
+          if (quickFilter === "MISSING_KYC") return completedSteps < 3 && empSt !== "RELIEVED";
+          if (quickFilter === "ACTIVE") return w.status !== "ARCHIVED" && w.active !== false && empSt === "ACTIVE";
+          return empSt !== "RELIEVED";
         });
 
         const spotlightWorker =
@@ -1206,17 +1209,17 @@ export default function LabourWorkforceMasterPage() {
           : 0;
 
         return viewMode === "table" ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* LEFT PANE (8 cols): Clean 4-Column Executive Directory */}
-            <div className="lg:col-span-8 bg-white/95 dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)]">
+            <div className="lg:col-span-8 min-w-0 bg-white/95 dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)]">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead className="bg-slate-50/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold uppercase text-[11px] tracking-wider border-b border-slate-200 dark:border-slate-700">
                     <tr>
-                      <th className="py-3.5 px-5 min-w-[235px]">Employee</th>
-                      <th className="py-3.5 px-4 min-w-[165px]">Contact</th>
-                      <th className="py-3.5 px-4 min-w-[140px]">Attendance</th>
-                      <th className="py-3.5 px-5 min-w-[140px] text-right">Salary</th>
+                      <th className="py-3 px-3.5">Employee</th>
+                      <th className="py-3 px-3">Contact</th>
+                      <th className="py-3 px-3">Attendance</th>
+                      <th className="py-3 px-3.5 text-right">Salary</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1428,7 +1431,7 @@ export default function LabourWorkforceMasterPage() {
             </div>
 
             {/* RIGHT PANE (4 cols): Live Selected Employee 360° Spotlight Card */}
-            <div className="lg:col-span-4 lg:sticky lg:top-20 self-start max-h-[calc(100vh-6rem)] overflow-y-auto">
+            <div className="lg:col-span-4 min-w-0 lg:sticky lg:top-24 self-start max-h-[calc(100vh-7rem)] overflow-y-auto overscroll-contain">
               {spotlightWorker ? (() => {
                 const sw = spotlightWorker;
                 const { bankAcct, hasId, hasBank, hasSoftCopy, completedSteps } = getWorkerDocSteps(sw);
@@ -1575,42 +1578,70 @@ export default function LabourWorkforceMasterPage() {
                         </div>
                       </div>
 
-                      {/* Rotational Labour Active / On-Leave Toggle */}
-                      {(sw.category === "TAMIL_LABOUR" || sw.category === "HINDI_LABOUR") && (
-                        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
-                          <div>
+                      {/* Employment Status: Active | On Leave (Inactive) | Relieved */}
+                      {!isContractor && (
+                        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
                             <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                              Daily Attendance Roster
+                              Employment Status
                             </div>
-                            <div className="text-[10.5px] text-slate-500">
-                              {sw.isActive !== false
-                                ? "Active — appears in daily attendance"
-                                : "On Leave (Inactive) — hidden from daily muster"}
-                            </div>
+                            <span className="text-[10px] font-bold text-slate-500">
+                              {sw.employmentStatus === "RELIEVED"
+                                ? `Relieved${sw.relievedDate ? ` (${String(sw.relievedDate).slice(0, 10)})` : ""}`
+                                : sw.employmentStatus === "INACTIVE" || sw.isActive === false
+                                ? "On Leave (Inactive)"
+                                : "Active"}
+                            </span>
                           </div>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const nextVal = sw.isActive === false;
-                              await fetch("/api/labour", {
-                                method: "PATCH",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({
-                                  id: sw.id,
-                                  action: "toggle_active",
-                                  isActive: nextVal,
-                                }),
-                              });
-                              fetchWorkers();
-                            }}
-                            className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer shrink-0 ${
-                              sw.isActive !== false
-                                ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                                : "bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300"
-                            }`}
-                          >
-                            {sw.isActive !== false ? "Active ✓" : "On Leave (Activate)"}
-                          </button>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {(
+                              [
+                                { key: "ACTIVE", label: "Active", activeCls: "bg-emerald-600 text-white border-emerald-700" },
+                                { key: "INACTIVE", label: "On Leave", activeCls: "bg-amber-500 text-white border-amber-600" },
+                                { key: "RELIEVED", label: "Relieved", activeCls: "bg-rose-600 text-white border-rose-700" },
+                              ] as const
+                            ).map((opt) => {
+                              const curStatus =
+                                sw.employmentStatus || (sw.isActive === false ? "INACTIVE" : "ACTIVE");
+                              const isSel = curStatus === opt.key;
+                              return (
+                                <button
+                                  key={opt.key}
+                                  type="button"
+                                  onClick={async () => {
+                                    let rReason: string | undefined;
+                                    if (opt.key === "RELIEVED" && curStatus !== "RELIEVED") {
+                                      const reason = window.prompt(
+                                        `Mark ${sw.name} (${sw.employeeCode}) as Relieved? Optional relieving note:`,
+                                        "Resigned / Relieved"
+                                      );
+                                      if (reason === null) return;
+                                      rReason = reason;
+                                    }
+                                    await fetch("/api/labour", {
+                                      method: "PATCH",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({
+                                        id: sw.id,
+                                        action: "set_employment_status",
+                                        employmentStatus: opt.key,
+                                        relievedDate: opt.key === "RELIEVED" ? new Date().toISOString().slice(0, 10) : undefined,
+                                        relievedReason: rReason,
+                                      }),
+                                    });
+                                    fetchWorkers();
+                                  }}
+                                  className={`py-1.5 px-2 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                                    isSel
+                                      ? opt.activeCls
+                                      : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100"
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
                       )}
 

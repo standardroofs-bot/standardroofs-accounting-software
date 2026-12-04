@@ -754,10 +754,48 @@ export async function PATCH(request: Request) {
   try {
     const tenant = await getActiveTenantContext();
     const body = await request.json();
-    const { id, action = "archive", isContractor, isActive } = body;
+    const { id, action = "archive", isContractor, isActive, employmentStatus, relievedDate, relievedReason } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, error: "Record ID is required." }, { status: 400 });
+    }
+
+    if (action === "set_employment_status" && ["ACTIVE", "INACTIVE", "RELIEVED"].includes(String(employmentStatus)) && !isContractor) {
+      const existingEmp = await prisma.employeeOrLabour.findFirst({
+        where: { id, companyId: tenant.companyId },
+      });
+      if (!existingEmp) {
+        return NextResponse.json({ success: false, error: "Worker not found in active organization." }, { status: 404 });
+      }
+      const nextStatus = String(employmentStatus) as "ACTIVE" | "INACTIVE" | "RELIEVED";
+      const nextIsActive = nextStatus === "ACTIVE";
+      const updatedEmp = await prisma.employeeOrLabour.update({
+        where: { id },
+        data: {
+          employmentStatus: nextStatus,
+          isActive: nextIsActive,
+          relievedDate: nextStatus === "RELIEVED" ? (relievedDate ? new Date(relievedDate) : new Date()) : null,
+          relievedReason: nextStatus === "RELIEVED" ? (relievedReason || null) : null,
+          exitStatus: nextStatus === "RELIEVED" ? "EXITED" : "ACTIVE",
+        },
+      });
+      await recordAttendanceAuditAndNotify({
+        companyId: tenant.companyId,
+        date: getTodayISTDateString(),
+        actorId: tenant.userId || "system",
+        actorName: tenant.session?.name || "System",
+        actorEmail: tenant.session?.email || "",
+        actionType: "TOGGLE_ACTIVE",
+        workerCode: existingEmp.employeeCode,
+        workerName: existingEmp.name,
+        summary: `${existingEmp.employmentStatus || "ACTIVE"} -> ${nextStatus}${nextStatus === "RELIEVED" && relievedReason ? ` (${relievedReason})` : ""}`,
+        notifyTitle: `Employment Status Updated: ${existingEmp.employeeCode}`,
+        notifyMessage: `${tenant.session?.name || "Admin"} marked ${existingEmp.name} (${existingEmp.employeeCode}) as ${nextStatus}.`,
+        notifyType: "ATTENDANCE",
+      });
+      invalidateRouteCache("/api/labour");
+      invalidateRouteCache("/api/attendance");
+      return NextResponse.json({ success: true, labourer: updatedEmp });
     }
 
     if (action === "toggle_active" && typeof isActive === "boolean" && !isContractor) {
@@ -769,7 +807,10 @@ export async function PATCH(request: Request) {
       }
       const updatedEmp = await prisma.employeeOrLabour.update({
         where: { id },
-        data: { isActive },
+        data: {
+          isActive,
+          employmentStatus: isActive ? "ACTIVE" : "INACTIVE",
+        },
       });
       await recordAttendanceAuditAndNotify({
         companyId: tenant.companyId,

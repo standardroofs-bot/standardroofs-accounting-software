@@ -55,8 +55,15 @@ export async function GET(request: Request) {
     };
     if (activeFilter === "active") {
       whereEmployee.isActive = true;
+      whereEmployee.employmentStatus = { not: "RELIEVED" };
     } else if (activeFilter === "inactive") {
       whereEmployee.isActive = false;
+      whereEmployee.employmentStatus = { not: "RELIEVED" };
+    } else if (activeFilter === "relieved") {
+      whereEmployee.employmentStatus = "RELIEVED";
+    } else {
+      // "all" active/on-leave roster excludes relieved unless explicitly requested
+      whereEmployee.employmentStatus = { not: "RELIEVED" };
     }
     if (category) whereEmployee.category = category;
     if (companyUnit) whereEmployee.companyUnit = companyUnit;
@@ -300,7 +307,42 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { action = "mark", record, records, date, month, category, siteName } = body;
 
-    // 0. Toggle rotational labour isActive status
+    // 0. Toggle rotational labour isActive / employmentStatus
+    if (action === "set_employment_status" && body.employeeId && ["ACTIVE", "INACTIVE", "RELIEVED"].includes(String(body.employmentStatus))) {
+      const emp = await prisma.employeeOrLabour.findFirst({
+        where: { id: String(body.employeeId), companyId: tenant.companyId },
+      });
+      if (!emp) {
+        return NextResponse.json({ success: false, error: "Worker not found in active organization." }, { status: 404 });
+      }
+      const nextStatus = String(body.employmentStatus) as "ACTIVE" | "INACTIVE" | "RELIEVED";
+      const updatedEmp = await prisma.employeeOrLabour.update({
+        where: { id: emp.id },
+        data: {
+          employmentStatus: nextStatus,
+          isActive: nextStatus === "ACTIVE",
+          relievedDate: nextStatus === "RELIEVED" ? (body.relievedDate ? new Date(body.relievedDate) : new Date()) : null,
+          relievedReason: nextStatus === "RELIEVED" ? (body.relievedReason || null) : null,
+          exitStatus: nextStatus === "RELIEVED" ? "EXITED" : "ACTIVE",
+        },
+      });
+      await recordAttendanceAuditAndNotify({
+        companyId: tenant.companyId,
+        date: String(date || getTodayISTDateString()).slice(0, 10),
+        actorId: tenant.userId,
+        actorName: tenant.session?.name || "Admin",
+        actorEmail: tenant.session?.email || "",
+        actionType: "TOGGLE_ACTIVE",
+        workerCode: emp.employeeCode,
+        workerName: emp.name,
+        summary: `${emp.employmentStatus || "ACTIVE"} -> ${nextStatus}`,
+        notifyTitle: `Employment Status: ${emp.employeeCode}`,
+        notifyMessage: `${tenant.session?.name || "Admin"} marked ${emp.name} (${emp.employeeCode}) as ${nextStatus}.`,
+        notifyType: "ATTENDANCE",
+      });
+      return NextResponse.json({ success: true, employee: updatedEmp });
+    }
+
     if (action === "toggle_active" && body.employeeId && typeof body.isActive === "boolean") {
       const emp = await prisma.employeeOrLabour.findFirst({
         where: { id: String(body.employeeId), companyId: tenant.companyId },
@@ -310,7 +352,10 @@ export async function POST(request: Request) {
       }
       const updatedEmp = await prisma.employeeOrLabour.update({
         where: { id: emp.id },
-        data: { isActive: Boolean(body.isActive) },
+        data: {
+          isActive: Boolean(body.isActive),
+          employmentStatus: body.isActive ? "ACTIVE" : "INACTIVE",
+        },
       });
       await recordAttendanceAuditAndNotify({
         companyId: tenant.companyId,

@@ -77,6 +77,7 @@ export async function POST(req: NextRequest) {
       where: {
         active: true,
         status: "ACTIVE",
+        employmentStatus: { not: "RELIEVED" },
         category: empCategory,
         companyId: tenant.companyId,
       },

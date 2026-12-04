@@ -4,11 +4,11 @@ import { getActiveTenantContext } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
-function classifyWorkerRole(designation?: string | null, role?: string | null): "welders" | "helpers" | "others" {
+function classifyWorkerRole(designation?: string | null, role?: string | null): "welders" | "layers" | "helpersAndOthers" {
   const txt = `${designation || ""} ${role || ""}`.toLowerCase();
   if (txt.includes("welder") || txt.includes("fabricat")) return "welders";
-  if (txt.includes("helper")) return "helpers";
-  return "others";
+  if (txt.includes("layer") || txt.includes("sheet")) return "layers";
+  return "helpersAndOthers";
 }
 
 export async function GET(request: Request) {
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     const startDate = new Date(`${startDateStr}T00:00:00.000Z`);
     const endDate = new Date(`${endDateStr}T23:59:59.999Z`);
 
-    const [records, distinctSites] = await Promise.all([
+    const [records, distinctSites, customSites] = await Promise.all([
       prisma.attendanceRecord.findMany({
         where: {
           companyId: tenant.companyId,
@@ -42,6 +42,8 @@ export async function GET(request: Request) {
               role: true,
               dailyWage: true,
               baseWage: true,
+              isActive: true,
+              employmentStatus: true,
             },
           },
         },
@@ -55,6 +57,10 @@ export async function GET(request: Request) {
         select: { siteName: true, morningSite: true, eveningSite: true },
         distinct: ["siteName", "morningSite", "eveningSite"],
       }),
+      prisma.attendanceSite.findMany({
+        where: { companyId: tenant.companyId, isActive: true },
+        select: { name: true },
+      }),
     ]);
 
     const siteSet = new Set<string>();
@@ -62,6 +68,9 @@ export async function GET(request: Request) {
       if (s.morningSite) siteSet.add(s.morningSite);
       if (s.eveningSite) siteSet.add(s.eveningSite);
       if (s.siteName) siteSet.add(s.siteName);
+    }
+    for (const cs of customSites) {
+      if (cs.name) siteSet.add(cs.name);
     }
 
     const activeDates = new Set<string>();
@@ -72,9 +81,11 @@ export async function GET(request: Request) {
         employeeCode: string;
         name: string;
         role: string;
-        bucket: "welders" | "helpers" | "others";
+        bucket: "welders" | "layers" | "helpersAndOthers";
         manDays: number;
         spend: number;
+        lastDateWorked: string;
+        isCurrentlyWorking: boolean;
       }
     >();
 
@@ -95,6 +106,10 @@ export async function GET(request: Request) {
 
     let totalManDays = 0;
     let totalSpend = 0;
+
+    // Recent threshold: within 3 days of endDateStr or today
+    const refMs = new Date(`${endDateStr}T00:00:00.000Z`).getTime();
+    const recentCutoffMs = refMs - 3 * 24 * 60 * 60 * 1000;
 
     for (const rec of records) {
       const mSite = rec.morningSite || rec.siteName || "Unassigned";
@@ -131,6 +146,9 @@ export async function GET(request: Request) {
       const spend = Math.round(wage * matchedManDays * 100) / 100;
       const roleLabel = rec.employee.designation || rec.employee.role || "Worker";
       const bucket = classifyWorkerRole(rec.employee.designation, rec.employee.role);
+      const isEmpActive =
+        rec.employee.isActive !== false && rec.employee.employmentStatus !== "RELIEVED";
+      const isRecent = rec.date.getTime() >= recentCutoffMs;
 
       totalManDays += matchedManDays;
       totalSpend += spend;
@@ -139,6 +157,8 @@ export async function GET(request: Request) {
       if (existing) {
         existing.manDays += matchedManDays;
         existing.spend += spend;
+        if (dateIso > existing.lastDateWorked) existing.lastDateWorked = dateIso;
+        if (isEmpActive && isRecent) existing.isCurrentlyWorking = true;
       } else {
         workerAgg.set(rec.employeeId, {
           id: rec.employee.id,
@@ -148,6 +168,8 @@ export async function GET(request: Request) {
           bucket,
           manDays: matchedManDays,
           spend,
+          lastDateWorked: dateIso,
+          isCurrentlyWorking: isEmpActive && isRecent,
         });
       }
 
@@ -169,11 +191,15 @@ export async function GET(request: Request) {
 
     const sortedDates = Array.from(activeDates).sort();
     const allWorkers = Array.from(workerAgg.values()).sort((a, b) => b.spend - a.spend);
+    const currentlyWorkingCount = allWorkers.filter((w) => w.isCurrentlyWorking).length;
+    const previouslyWorkedCount = allWorkers.length - currentlyWorkingCount;
 
-    const buildBucket = (bucket: "welders" | "helpers" | "others") => {
+    const buildBucket = (bucket: "welders" | "layers" | "helpersAndOthers") => {
       const list = allWorkers.filter((w) => w.bucket === bucket);
       return {
         count: list.length,
+        currentlyWorkingCount: list.filter((w) => w.isCurrentlyWorking).length,
+        previouslyWorkedCount: list.filter((w) => !w.isCurrentlyWorking).length,
         manDays: Math.round(list.reduce((s, w) => s + w.manDays, 0) * 100) / 100,
         totalSpend: Math.round(list.reduce((s, w) => s + w.spend, 0) * 100) / 100,
         workers: list,
@@ -191,11 +217,13 @@ export async function GET(request: Request) {
         totalManDays: Math.round(totalManDays * 100) / 100,
         totalSpend: Math.round(totalSpend * 100) / 100,
         uniqueWorkersCount: allWorkers.length,
+        currentlyWorkingCount,
+        previouslyWorkedCount,
       },
       roleBreakdown: {
         welders: buildBucket("welders"),
-        helpers: buildBucket("helpers"),
-        others: buildBucket("others"),
+        layers: buildBucket("layers"),
+        helpersAndOthers: buildBucket("helpersAndOthers"),
       },
       logs,
     });

@@ -11,6 +11,7 @@ interface RosterWorker {
   designation?: string | null;
   role?: string | null;
   isActive?: boolean;
+  employmentStatus?: string;
 }
 
 interface RosterManagerDrawerProps {
@@ -67,23 +68,26 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
     };
   }, [isOpen]);
 
-  const handleToggle = async (worker: RosterWorker) => {
-    const nextActive = worker.isActive === false;
+  const handleSetStatus = async (worker: RosterWorker, nextStatus: "ACTIVE" | "INACTIVE" | "RELIEVED") => {
     try {
       setTogglingId(worker.id);
       const res = await fetch("/api/attendance", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "toggle_active",
+          action: "set_employment_status",
           employeeId: worker.id,
-          isActive: nextActive,
+          employmentStatus: nextStatus,
         }),
       });
       const data = await res.json();
       if (data?.success) {
         setWorkers((prev) =>
-          prev.map((w) => (w.id === worker.id ? { ...w, isActive: nextActive } : w))
+          prev.map((w) =>
+            w.id === worker.id
+              ? { ...w, isActive: nextStatus === "ACTIVE", employmentStatus: nextStatus }
+              : w
+          )
         );
         onUpdated?.();
       } else {
@@ -227,19 +231,34 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => handleToggle(w)}
-                    className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold border transition cursor-pointer disabled:opacity-50 ${
-                      isAct
-                        ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800"
-                        : "bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800"
-                    }`}
-                  >
-                    {isAct ? <CheckCircle2 size={13} /> : <PauseCircle size={13} />}
-                    <span>{isBusy ? "Saving..." : isAct ? "Active" : "On Leave"}</span>
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {(
+                      [
+                        { key: "ACTIVE", label: "Active", cls: "bg-emerald-600 text-white border-emerald-700" },
+                        { key: "INACTIVE", label: "On Leave", cls: "bg-amber-500 text-white border-amber-600" },
+                        { key: "RELIEVED", label: "Relieved", cls: "bg-rose-600 text-white border-rose-700" },
+                      ] as const
+                    ).map((opt) => {
+                      const currentEmpStatus =
+                        w.employmentStatus || (isAct ? "ACTIVE" : "INACTIVE");
+                      const selected = currentEmpStatus === opt.key;
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleSetStatus(w, opt.key)}
+                          className={`px-2 py-1 rounded-lg text-[10.5px] font-bold border transition cursor-pointer disabled:opacity-50 ${
+                            selected
+                              ? opt.cls
+                              : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               );
             })

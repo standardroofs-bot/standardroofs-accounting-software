@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   Clock,
   Users2,
+  UsersRound,
   Calendar,
   CheckCircle2,
   AlertCircle,
@@ -179,6 +180,36 @@ export default function AttendancePage() {
   const [selectedSiteWorkerIds, setSelectedSiteWorkerIds] = useState<string[]>([]);
   const [bulkMorningSite, setBulkMorningSite] = useState<string>("SSM School");
   const [bulkEveningSite, setBulkEveningSite] = useState<string>("SSM School");
+  const [siteOptions, setSiteOptions] = useState<string[]>(COMMON_SITES);
+  const [inlineNewSiteTarget, setInlineNewSiteTarget] = useState<{
+    scope: "modal_single" | "modal_am" | "modal_pm" | "daily_am" | "daily_pm" | "bulk_am" | "bulk_pm";
+    employeeId?: string;
+    otherSite?: string;
+  } | null>(null);
+  const [inlineNewSiteName, setInlineNewSiteName] = useState("");
+  const [inlineNewSiteLocation, setInlineNewSiteLocation] = useState("");
+  const [savingInlineSite, setSavingInlineSite] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/attendance/sites", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && Array.isArray(d.sites)) {
+          setSiteOptions((prev) => {
+            const seen = new Set(prev.map((s) => s.toLowerCase()));
+            const merged = [...prev];
+            for (const s of d.sites) {
+              if (s && !seen.has(String(s).toLowerCase())) {
+                seen.add(String(s).toLowerCase());
+                merged.push(String(s));
+              }
+            }
+            return merged;
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Multi-Year & Multi-Month persistent navigation (live today auto-init + midnight refresh)
   const [selectedYear, setSelectedYear] = useState<number>(() => {
@@ -1146,6 +1177,56 @@ export default function AttendancePage() {
     }
   };
 
+  const handleSaveInlineSite = async () => {
+    const trimmed = inlineNewSiteName.trim();
+    if (!trimmed || !inlineNewSiteTarget) return;
+    try {
+      setSavingInlineSite(true);
+      const res = await fetch("/api/attendance/sites", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: trimmed,
+          location: inlineNewSiteLocation.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (data?.success) {
+        setSiteOptions((prev) =>
+          prev.some((s) => s.toLowerCase() === trimmed.toLowerCase()) ? prev : [...prev, trimmed]
+        );
+        const { scope, employeeId, otherSite } = inlineNewSiteTarget;
+        if (scope === "modal_single") {
+          setSiteInput(trimmed);
+          setMorningSiteInput(trimmed);
+          setEveningSiteInput(trimmed);
+        } else if (scope === "modal_am") {
+          setMorningSiteInput(trimmed);
+        } else if (scope === "modal_pm") {
+          setEveningSiteInput(trimmed);
+        } else if (scope === "bulk_am") {
+          setBulkMorningSite(trimmed);
+        } else if (scope === "bulk_pm") {
+          setBulkEveningSite(trimmed);
+        } else if (scope === "daily_am" && employeeId) {
+          handleSessionSiteChange(employeeId, "morning", trimmed, otherSite);
+        } else if (scope === "daily_pm" && employeeId) {
+          handleSessionSiteChange(employeeId, "evening", trimmed, otherSite);
+        }
+        setInlineNewSiteTarget(null);
+        setInlineNewSiteName("");
+        setInlineNewSiteLocation("");
+        showToast(`Added site "${trimmed}"`);
+      } else {
+        alert(data?.error || "Failed to add site.");
+      }
+    } catch {
+      alert("Network error adding site.");
+    } finally {
+      setSavingInlineSite(false);
+    }
+  };
+
   const handleBulkApplySite = async () => {
     if (selectedSiteWorkerIds.length === 0) return;
     try {
@@ -1462,7 +1543,7 @@ export default function AttendancePage() {
         onExportExcel={() => setShowUniversalExportModal(true)}
         onPrintPDF={() => setShowUniversalExportModal(true)}
         extraControls={
-          <div className="flex items-center gap-2 whitespace-nowrap">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <Link
               href={`/payroll?month=${selectedMonth}&tab=${activeTab}`}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-[#4F46E5] hover:bg-[#4338CA] text-white font-semibold text-xs rounded-xl shadow-xs transition cursor-pointer shrink-0"
@@ -1727,56 +1808,76 @@ export default function AttendancePage() {
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-3.5 shadow-2xs space-y-3">
         {/* Row 1: Segmented Workforce Tabs + Multi-Year/Month Switcher + Action Controls */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Main Tabs with consistent 38px height */}
-          <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl h-[38px] shrink-0">
+          {/* Main Tabs with Color-Coded Icon Badges & Live Count Pills */}
+          <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-slate-100 dark:bg-slate-800/80 rounded-2xl">
             <button
               onClick={() => setActiveTab("office")}
-              className={`flex items-center gap-1.5 px-3 h-full rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
                 activeTab === "office"
-                  ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-2xs"
+                  ? "bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-xs ring-1 ring-indigo-200 dark:ring-indigo-800"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
               }`}
             >
-              <Building size={14} />
-              <span>Office Staff ({employees.filter((e) => e.category === "OFFICE_STAFF").length})</span>
+              <span className="w-6 h-6 rounded-lg bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                <Building2 size={13} />
+              </span>
+              <span>Office Staff</span>
+              <span className="px-1.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-[10px] font-black tabular-nums">
+                {employees.filter((e) => e.category === "OFFICE_STAFF").length}
+              </span>
             </button>
 
             {activeCompany?.id !== "invi-creation" && (
             <>
             <button
               onClick={() => setActiveTab("tamil")}
-              className={`flex items-center gap-1.5 px-3 h-full rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
                 activeTab === "tamil"
-                  ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-2xs"
+                  ? "bg-white dark:bg-slate-900 text-amber-800 dark:text-amber-300 shadow-xs ring-1 ring-amber-200 dark:ring-amber-800"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
               }`}
             >
-              <HardHat size={14} />
-              <span>Tamil Labours ({employees.filter((e) => e.category === "TAMIL_LABOUR").length})</span>
+              <span className="w-6 h-6 rounded-lg bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <HardHat size={13} />
+              </span>
+              <span>Tamil Labours</span>
+              <span className="px-1.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 text-[10px] font-black tabular-nums">
+                {employees.filter((e) => e.category === "TAMIL_LABOUR").length}
+              </span>
             </button>
 
             <button
               onClick={() => setActiveTab("hindi")}
-              className={`flex items-center gap-1.5 px-3 h-full rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
                 activeTab === "hindi"
-                  ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-2xs"
+                  ? "bg-white dark:bg-slate-900 text-emerald-800 dark:text-emerald-300 shadow-xs ring-1 ring-emerald-200 dark:ring-emerald-800"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
               }`}
             >
-              <Truck size={14} />
-              <span>Hindi Crew ({employees.filter((e) => e.category === "HINDI_LABOUR").length})</span>
+              <span className="w-6 h-6 rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <UsersRound size={13} />
+              </span>
+              <span>Hindi Crew</span>
+              <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 text-[10px] font-black tabular-nums">
+                {employees.filter((e) => e.category === "HINDI_LABOUR").length}
+              </span>
             </button>
 
             <button
               onClick={() => setActiveTab("contractor")}
-              className={`flex items-center gap-1.5 px-3 h-full rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
                 activeTab === "contractor"
-                  ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-2xs"
+                  ? "bg-white dark:bg-slate-900 text-purple-800 dark:text-purple-300 shadow-xs ring-1 ring-purple-200 dark:ring-purple-800"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
               }`}
             >
-              <Users2 size={14} />
-              <span>Contractors ({contractorsFromDb.length})</span>
+              <span className="w-6 h-6 rounded-lg bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-400 flex items-center justify-center shrink-0">
+                <Briefcase size={13} />
+              </span>
+              <span>Contractors</span>
+              <span className="px-1.5 py-0.5 rounded-full bg-purple-50 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 text-[10px] font-black tabular-nums">
+                {contractorsFromDb.length}
+              </span>
             </button>
             </>
             )}
@@ -2657,16 +2758,21 @@ export default function AttendancePage() {
                               </span>
                               <select
                                 value={morningSiteVal}
-                                onChange={(e) =>
-                                  handleSessionSiteChange(emp.id, "morning", e.target.value, eveningSiteVal)
-                                }
+                                onChange={(e) => {
+                                  if (e.target.value === "__ADD_NEW_SITE__") {
+                                    setInlineNewSiteTarget({ scope: "daily_am", employeeId: emp.id, otherSite: eveningSiteVal });
+                                    return;
+                                  }
+                                  handleSessionSiteChange(emp.id, "morning", e.target.value, eveningSiteVal);
+                                }}
                                 className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-[11px] font-semibold focus:outline-hidden focus:border-blue-500"
                               >
-                                {COMMON_SITES.map((site) => (
+                                {siteOptions.map((site) => (
                                   <option key={site} value={site}>
                                     {site}
                                   </option>
                                 ))}
+                                <option value="__ADD_NEW_SITE__">+ Add New Site...</option>
                               </select>
                             </div>
                             <div className="flex items-center gap-1.5">
@@ -2675,16 +2781,21 @@ export default function AttendancePage() {
                               </span>
                               <select
                                 value={eveningSiteVal}
-                                onChange={(e) =>
-                                  handleSessionSiteChange(emp.id, "evening", e.target.value, morningSiteVal)
-                                }
+                                onChange={(e) => {
+                                  if (e.target.value === "__ADD_NEW_SITE__") {
+                                    setInlineNewSiteTarget({ scope: "daily_pm", employeeId: emp.id, otherSite: morningSiteVal });
+                                    return;
+                                  }
+                                  handleSessionSiteChange(emp.id, "evening", e.target.value, morningSiteVal);
+                                }}
                                 className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-[11px] font-semibold focus:outline-hidden focus:border-blue-500"
                               >
-                                {COMMON_SITES.map((site) => (
+                                {siteOptions.map((site) => (
                                   <option key={site} value={site}>
                                     {site}
                                   </option>
                                 ))}
+                                <option value="__ADD_NEW_SITE__">+ Add New Site...</option>
                               </select>
                               <button
                                 type="button"
@@ -2697,6 +2808,36 @@ export default function AttendancePage() {
                                 =AM
                               </button>
                             </div>
+                            {(inlineNewSiteTarget?.employeeId === emp.id &&
+                              (inlineNewSiteTarget.scope === "daily_am" || inlineNewSiteTarget.scope === "daily_pm")) && (
+                              <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 space-y-1.5">
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={inlineNewSiteName}
+                                  onChange={(e) => setInlineNewSiteName(e.target.value)}
+                                  placeholder="New site name..."
+                                  className="w-full px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                                />
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={savingInlineSite || !inlineNewSiteName.trim()}
+                                    onClick={handleSaveInlineSite}
+                                    className="px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {savingInlineSite ? "Saving..." : "Save Site"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setInlineNewSiteTarget(null)}
+                                    className="px-2 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              </div>
+                            )}
                           </div>
                         </td>
                       )}
@@ -4036,17 +4177,22 @@ export default function AttendancePage() {
                     <select
                       value={siteInput}
                       onChange={(e) => {
+                        if (e.target.value === "__ADD_NEW_SITE__") {
+                          setInlineNewSiteTarget({ scope: "modal_single" });
+                          return;
+                        }
                         setSiteInput(e.target.value);
                         setMorningSiteInput(e.target.value);
                         setEveningSiteInput(e.target.value);
                       }}
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold"
                     >
-                      {COMMON_SITES.map((st) => (
+                      {siteOptions.map((st) => (
                         <option key={st} value={st}>
                           {st}
                         </option>
                       ))}
+                      <option value="__ADD_NEW_SITE__">+ Add New Site...</option>
                     </select>
                   ) : (
                     <div className="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800">
@@ -4056,14 +4202,21 @@ export default function AttendancePage() {
                         </label>
                         <select
                           value={morningSiteInput}
-                          onChange={(e) => setMorningSiteInput(e.target.value)}
+                          onChange={(e) => {
+                            if (e.target.value === "__ADD_NEW_SITE__") {
+                              setInlineNewSiteTarget({ scope: "modal_am" });
+                              return;
+                            }
+                            setMorningSiteInput(e.target.value);
+                          }}
                           className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold"
                         >
-                          {COMMON_SITES.map((st) => (
+                          {siteOptions.map((st) => (
                             <option key={st} value={st}>
                               {st}
                             </option>
                           ))}
+                          <option value="__ADD_NEW_SITE__">+ Add New Site...</option>
                         </select>
                       </div>
                       <div>
@@ -4072,15 +4225,67 @@ export default function AttendancePage() {
                         </label>
                         <select
                           value={eveningSiteInput}
-                          onChange={(e) => setEveningSiteInput(e.target.value)}
+                          onChange={(e) => {
+                            if (e.target.value === "__ADD_NEW_SITE__") {
+                              setInlineNewSiteTarget({ scope: "modal_pm" });
+                              return;
+                            }
+                            setEveningSiteInput(e.target.value);
+                          }}
                           className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold"
                         >
-                          {COMMON_SITES.map((st) => (
+                          {siteOptions.map((st) => (
                             <option key={st} value={st}>
                               {st}
                             </option>
                           ))}
+                          <option value="__ADD_NEW_SITE__">+ Add New Site...</option>
                         </select>
+                      </div>
+                    </div>
+                  )}
+
+                  {(inlineNewSiteTarget &&
+                    (inlineNewSiteTarget.scope === "modal_single" ||
+                      inlineNewSiteTarget.scope === "modal_am" ||
+                      inlineNewSiteTarget.scope === "modal_pm")) && (
+                    <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 space-y-2">
+                      <div className="text-[11px] font-bold text-blue-800 dark:text-blue-300">
+                        Add New Site ({inlineNewSiteTarget.scope === "modal_am" ? "Morning AM" : inlineNewSiteTarget.scope === "modal_pm" ? "Evening PM" : "Site Location"})
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          autoFocus
+                          value={inlineNewSiteName}
+                          onChange={(e) => setInlineNewSiteName(e.target.value)}
+                          placeholder="Site Name (e.g. Salem PEB Shed)"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={inlineNewSiteLocation}
+                          onChange={(e) => setInlineNewSiteLocation(e.target.value)}
+                          placeholder="Location / City (optional)"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                        />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={savingInlineSite || !inlineNewSiteName.trim()}
+                          onClick={handleSaveInlineSite}
+                          className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                        >
+                          {savingInlineSite ? "Saving..." : "Save & Select Site"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setInlineNewSiteTarget(null)}
+                          className="px-3 py-1 rounded-lg border border-slate-200 bg-white text-xs font-bold cursor-pointer"
+                        >
+                          Cancel
+                        </button>
                       </div>
                     </div>
                   )}

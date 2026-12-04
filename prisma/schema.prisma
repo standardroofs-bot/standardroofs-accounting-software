@@ -919,6 +919,9 @@ model EmployeeOrLabour {
   fnfSettledAt            DateTime?
   active             Boolean            @default(true)
   isActive           Boolean            @default(true)
+  employmentStatus   String             @default("ACTIVE") // "ACTIVE" | "INACTIVE" | "RELIEVED"
+  relievedDate       DateTime?
+  relievedReason     String?
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
@@ -2284,6 +2287,18 @@ model Notification {
 
   @@index([userId, isRead, createdAt])
   @@index([companyId, createdAt])
+}
+
+model AttendanceSite {
+  id        String   @id @default(cuid())
+  companyId String   @default("standard-roofs")
+  name      String
+  location  String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([companyId, name])
+  @@index([companyId])
 }
 
 

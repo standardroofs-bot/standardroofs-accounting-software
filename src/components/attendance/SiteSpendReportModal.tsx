@@ -8,6 +8,7 @@ import { formatINR } from "@/lib/decimal";
 interface SiteSpendReportModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialSite?: string;
 }
 
 type PeriodPreset = "daily" | "cycle_1_15" | "cycle_16_end" | "monthly" | "custom";
@@ -24,14 +25,30 @@ function computePresetRange(preset: PeriodPreset, refDate: string): { start: str
   return { start: `${ym}-01`, end: `${ym}-${lastStr}` };
 }
 
-export function SiteSpendReportModal({ isOpen, onClose }: SiteSpendReportModalProps) {
+export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpendReportModalProps) {
   const today = new Date().toLocaleDateString("en-CA");
-  const [site, setSite] = useState("ALL");
+  const [site, setSite] = useState(initialSite || "ALL");
   const [preset, setPreset] = useState<PeriodPreset>("monthly");
   const [startDate, setStartDate] = useState(`${today.slice(0, 7)}-01`);
   const [endDate, setEndDate] = useState(today);
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<any>(null);
+
+  useEffect(() => {
+    if (initialSite) setSite(initialSite);
+  }, [initialSite]);
+
+  useEffect(() => {
+    if (!isOpen || typeof document === "undefined") return;
+    const prevBody = document.body.style.overflow;
+    const prevHtml = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevBody;
+      document.documentElement.style.overflow = prevHtml;
+    };
+  }, [isOpen]);
 
   const handlePresetChange = (next: PeriodPreset) => {
     setPreset(next);
@@ -69,7 +86,7 @@ export function SiteSpendReportModal({ isOpen, onClose }: SiteSpendReportModalPr
   if (!isOpen) return null;
 
   const summary = data?.summary || {};
-  const roles = data?.roleBreakdown || { welders: {}, helpers: {}, others: {} };
+  const roles = data?.roleBreakdown || { welders: {}, layers: {}, helpersAndOthers: {} };
   const logs: any[] = data?.logs || [];
   const availableSites: string[] = data?.availableSites || [];
 
@@ -91,10 +108,10 @@ export function SiteSpendReportModal({ isOpen, onClose }: SiteSpendReportModalPr
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-6xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-6xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-slate-900">
+        <div className="shrink-0 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-slate-900">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
               <MapPin size={18} />
@@ -104,7 +121,7 @@ export function SiteSpendReportModal({ isOpen, onClose }: SiteSpendReportModalPr
                 Site-Wise Labour &amp; Spend Report
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Morning (0.5d) + Evening (0.5d) split tracking across Tamil &amp; Hindi crews
+                Current &amp; past crew breakdown (Welders, Layers, Helpers &amp; Others) • Morning (0.5d) + Evening (0.5d)
               </p>
             </div>
           </div>
@@ -136,7 +153,7 @@ export function SiteSpendReportModal({ isOpen, onClose }: SiteSpendReportModalPr
         </div>
 
         {/* Filters Bar */}
-        <div className="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-3 bg-white dark:bg-slate-900">
+        <div className="shrink-0 px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-3 bg-white dark:bg-slate-900">
           <div className="flex items-center gap-2">
             <label className="text-xs font-bold text-slate-500">Site:</label>
             <select
@@ -201,13 +218,13 @@ export function SiteSpendReportModal({ isOpen, onClose }: SiteSpendReportModalPr
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-5">
           {loading ? (
             <div className="py-12 text-center text-xs text-slate-400">Calculating site spend &amp; headcount...</div>
           ) : (
             <>
-              {/* Timeline Summary Cards */}
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              {/* Timeline & Headcount Summary Cards */}
+              <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
                 <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
                   <div className="text-[10px] font-bold uppercase text-slate-400">Start Date Worked</div>
                   <div className="text-sm font-black text-slate-900 dark:text-slate-100 mt-1">
@@ -215,21 +232,27 @@ export function SiteSpendReportModal({ isOpen, onClose }: SiteSpendReportModalPr
                   </div>
                 </div>
                 <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
-                  <div className="text-[10px] font-bold uppercase text-slate-400">Finish / Latest Date</div>
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Latest Date Worked</div>
                   <div className="text-sm font-black text-slate-900 dark:text-slate-100 mt-1">
                     {summary.finishDateWorked || "—"}
                   </div>
                 </div>
-                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
-                  <div className="text-[10px] font-bold uppercase text-slate-400">Active Site Days</div>
-                  <div className="text-sm font-black text-blue-600 mt-1">
-                    {summary.activeSiteDays || 0} days
+                <div className="p-3 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/20">
+                  <div className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400">Currently Working</div>
+                  <div className="text-sm font-black text-emerald-700 dark:text-emerald-300 mt-1">
+                    {summary.currentlyWorkingCount || 0} workers
                   </div>
                 </div>
                 <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
-                  <div className="text-[10px] font-bold uppercase text-slate-400">Total Man-Days</div>
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Previously Worked</div>
+                  <div className="text-sm font-black text-slate-700 dark:text-slate-200 mt-1">
+                    {summary.previouslyWorkedCount || 0} workers
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Active Days / Man-Days</div>
                   <div className="text-sm font-black text-indigo-600 mt-1">
-                    {summary.totalManDays || 0} ({summary.uniqueWorkersCount || 0} workers)
+                    {summary.activeSiteDays || 0}d / {summary.totalManDays || 0} md
                   </div>
                 </div>
                 <div className="p-3 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30">
@@ -240,24 +263,24 @@ export function SiteSpendReportModal({ isOpen, onClose }: SiteSpendReportModalPr
                 </div>
               </div>
 
-              {/* Role-Wise Headcount & Spend Breakdown */}
+              {/* Role-Wise Headcount & Spend Breakdown (Welders | Layers | Helpers & Others) */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {[
-                  { key: "welders", title: "Welders & Fabricators", icon: Wrench, color: "blue", bucket: roles.welders },
-                  { key: "helpers", title: "Helpers", icon: HardHat, color: "amber", bucket: roles.helpers },
-                  { key: "others", title: "Other Roles (Drivers, Supervisors)", icon: Users2, color: "purple", bucket: roles.others },
+                  { key: "welders", title: "Welders (Welder / A.Welder)", icon: Wrench, bucket: roles.welders },
+                  { key: "layers", title: "Layers (Sheet / Tile Layer)", icon: HardHat, bucket: roles.layers },
+                  { key: "helpersAndOthers", title: "Helpers & Other Roles", icon: Users2, bucket: roles.helpersAndOthers },
                 ].map((card) => {
                   const Icon = card.icon;
                   const b = card.bucket || { count: 0, totalSpend: 0, manDays: 0, workers: [] };
                   return (
                     <div key={card.key} className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 bg-white dark:bg-slate-900 space-y-2.5">
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                          <Icon size={14} className="text-blue-600" />
+                          <Icon size={14} className="text-blue-600 shrink-0" />
                           {card.title}
                         </span>
-                        <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                          {b.count || 0} workers
+                        <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">
+                          {b.count || 0} total
                         </span>
                       </div>
                       <div className="flex items-baseline justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
@@ -268,16 +291,27 @@ export function SiteSpendReportModal({ isOpen, onClose }: SiteSpendReportModalPr
                           {b.manDays || 0} man-days
                         </span>
                       </div>
-                      <div className="max-h-36 overflow-y-auto space-y-1 text-[11px]">
+                      <div className="max-h-44 overflow-y-auto space-y-1.5 text-[11px]">
                         {(b.workers || []).length === 0 ? (
                           <p className="text-slate-400">No workers in this role</p>
                         ) : (
                           b.workers.map((w: any) => (
-                            <div key={w.id} className="flex items-center justify-between gap-2">
-                              <span className="truncate text-slate-700 dark:text-slate-300">
-                                <span className="font-mono text-[10px] text-slate-400 mr-1">{w.employeeCode}</span>
-                                {w.name}
-                              </span>
+                            <div key={w.id} className="flex items-center justify-between gap-2 py-0.5">
+                              <div className="min-w-0">
+                                <div className="truncate text-slate-800 dark:text-slate-200 font-semibold">
+                                  <span className="font-mono text-[10px] text-slate-400 mr-1">{w.employeeCode}</span>
+                                  {w.name}
+                                </div>
+                                <span
+                                  className={`inline-block text-[9px] font-bold px-1.5 py-0.2 rounded-full ${
+                                    w.isCurrentlyWorking
+                                      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                                      : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                                  }`}
+                                >
+                                  {w.isCurrentlyWorking ? "Currently Working" : "Previously Worked"}
+                                </span>
+                              </div>
                               <span className="font-bold text-slate-900 dark:text-slate-100 shrink-0 tabular-nums">
                                 {formatINR(w.spend)} ({w.manDays}d)
                               </span>

@@ -28,6 +28,7 @@ export function AppraisalArchiveModal({
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [activeSubTab, setActiveSubTab] = useState<"salary" | "attendance">("salary");
+  const [categoryFilter, setCategoryFilter] = useState<"ALL" | "OFFICE_STAFF" | "TAMIL_LABOUR" | "HINDI_LABOUR">("ALL");
   const [loading, setLoading] = useState(false);
   const [historyData, setHistoryData] = useState<any>(null);
 
@@ -38,14 +39,27 @@ export function AppraisalArchiveModal({
   }, [initialEmployee]);
 
   useEffect(() => {
+    if (!isOpen || typeof document === "undefined") return;
+    const prevBody = document.body.style.overflow;
+    const prevHtml = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevBody;
+      document.documentElement.style.overflow = prevHtml;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
     if (!isOpen) return;
     fetch("/api/labour?status=ALL", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
-        if (d?.success && Array.isArray(d.workers)) {
-          setDirectory(d.workers);
-          if (!selectedEmp && !initialEmployee && d.workers.length > 0) {
-            setSelectedEmp(d.workers[0]);
+        const list = d?.labourers || d?.workers || [];
+        if (d?.success && Array.isArray(list)) {
+          setDirectory(list);
+          if (!selectedEmp && !initialEmployee && list.length > 0) {
+            setSelectedEmp(list[0]);
           }
         }
       })
@@ -89,15 +103,15 @@ export function AppraisalArchiveModal({
 
   const filteredDirectory = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return directory.slice(0, 30);
-    return directory
-      .filter(
-        (w) =>
-          w.name.toLowerCase().includes(q) ||
-          w.employeeCode.toLowerCase().includes(q)
-      )
-      .slice(0, 30);
-  }, [directory, searchQuery]);
+    return directory.filter((w) => {
+      if (categoryFilter !== "ALL" && w.category !== categoryFilter) return false;
+      if (!q) return true;
+      return (
+        w.name.toLowerCase().includes(q) ||
+        w.employeeCode.toLowerCase().includes(q)
+      );
+    });
+  }, [directory, searchQuery, categoryFilter]);
 
   if (!isOpen) return null;
 
@@ -140,8 +154,8 @@ export function AppraisalArchiveModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-6xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-6xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-slate-900">
           <div className="flex items-center gap-2.5">
@@ -176,80 +190,112 @@ export function AppraisalArchiveModal({
           </div>
         </div>
 
-        {/* Search & Date Range Bar */}
-        <div className="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-3 bg-white dark:bg-slate-900">
-          <div className="relative flex-1 min-w-[240px]">
-            <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search SRE- / SRL- code or worker name..."
-              className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold"
-            />
-          </div>
+        {/* Search, Category Filter & Date Range Bar */}
+        <div className="shrink-0 px-5 py-3 border-b border-slate-100 dark:border-slate-800 space-y-2.5 bg-white dark:bg-slate-900">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+              {(
+                [
+                  { key: "ALL", label: "All" },
+                  { key: "OFFICE_STAFF", label: "Office (SRE)" },
+                  { key: "TAMIL_LABOUR", label: "Tamil Labour (SRL)" },
+                  { key: "HINDI_LABOUR", label: "Hindi Labour (SRL)" },
+                ] as const
+              ).map((cat) => (
+                <button
+                  key={cat.key}
+                  type="button"
+                  onClick={() => setCategoryFilter(cat.key)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                    categoryFilter === cat.key
+                      ? "bg-white dark:bg-slate-900 text-indigo-600 shadow-2xs"
+                      : "text-slate-600 dark:text-slate-400"
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
 
-          <select
-            value={selectedEmp?.id || ""}
-            onChange={(e) => {
-              const found = directory.find((w) => w.id === e.target.value);
-              if (found) setSelectedEmp(found);
-            }}
-            className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold max-w-xs"
-          >
-            {filteredDirectory.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.employeeCode} — {w.name}
-              </option>
-            ))}
-          </select>
-
-          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
-            {(
-              [
-                { key: "all", label: "All Time" },
-                { key: "6m", label: "Last 6 Months" },
-                { key: "1y", label: "Last 1 Year" },
-                { key: "custom", label: "Custom" },
-              ] as const
-            ).map((p) => (
-              <button
-                key={p.key}
-                type="button"
-                onClick={() => handlePreset(p.key)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
-                  preset === p.key
-                    ? "bg-white dark:bg-slate-900 text-indigo-600 shadow-2xs"
-                    : "text-slate-600 dark:text-slate-400"
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-
-          {preset === "custom" && (
-            <div className="flex items-center gap-1.5 text-xs">
-              <Calendar size={13} className="text-slate-400" />
+            <div className="relative flex-1 min-w-[200px]">
+              <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
               <input
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs"
-              />
-              <span>to</span>
-              <input
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter by SRE- / SRL- code or name..."
+                className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold"
               />
             </div>
-          )}
+
+            <select
+              value={selectedEmp?.id || ""}
+              onChange={(e) => {
+                const found = directory.find((w) => w.id === e.target.value);
+                if (found) setSelectedEmp(found);
+              }}
+              className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold min-w-[240px] max-w-sm"
+            >
+              {filteredDirectory.length === 0 ? (
+                <option value="">No matching workers ({directory.length} total)</option>
+              ) : (
+                filteredDirectory.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.employeeCode} — {w.name}
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+              {(
+                [
+                  { key: "all", label: "All Time" },
+                  { key: "6m", label: "Last 6 Months" },
+                  { key: "1y", label: "Last 1 Year" },
+                  { key: "custom", label: "Custom" },
+                ] as const
+              ).map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => handlePreset(p.key)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                    preset === p.key
+                      ? "bg-white dark:bg-slate-900 text-indigo-600 shadow-2xs"
+                      : "text-slate-600 dark:text-slate-400"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+
+            {preset === "custom" && (
+              <div className="flex items-center gap-1.5 text-xs">
+                <Calendar size={13} className="text-slate-400" />
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs"
+                />
+                <span>to</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs"
+                />
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-4">
           {loading ? (
             <div className="py-12 text-center text-xs text-slate-400">Loading appraisal archive...</div>
           ) : (

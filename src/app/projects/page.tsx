@@ -23,6 +23,7 @@ import {
 import { formatINR } from "@/lib/decimal";
 import ModuleHeaderWithAnalytics from "@/components/common/ModuleHeaderWithAnalytics";
 import ArchiveConfirmModal from "@/components/common/ArchiveConfirmModal";
+import { SiteSpendReportModal } from "@/components/attendance/SiteSpendReportModal";
 import { exportToExcel, exportToPDF } from "@/lib/exportUtils";
 
 interface ProjectItem {
@@ -74,6 +75,7 @@ export default function ProjectsPage() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [showAddModal, setShowAddModal] = useState(false);
+  const [siteSpendTarget, setSiteSpendTarget] = useState<string | null>(null);
 
   // Form State
   const [customerId, setCustomerId] = useState("");
@@ -391,6 +393,15 @@ export default function ProjectsPage() {
                     ))}
                   </div>
 
+                  <button
+                    type="button"
+                    onClick={() => setSiteSpendTarget(prj.name)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold rounded-lg transition cursor-pointer"
+                  >
+                    <Users size={14} />
+                    Labour &amp; Spend Report
+                  </button>
+
                   <Link
                     href={`/projects/${prj.id}`}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold rounded-lg transition"
@@ -653,6 +664,12 @@ export default function ProjectsPage() {
           setArchiveModal({ isOpen: false, projectId: "", projectCode: "", loading: false })
         }
         loading={archiveModal.loading}
+      />
+
+      <SiteSpendReportModal
+        isOpen={Boolean(siteSpendTarget)}
+        onClose={() => setSiteSpendTarget(null)}
+        initialSite={siteSpendTarget || "ALL"}
       />
     </div>
   );
