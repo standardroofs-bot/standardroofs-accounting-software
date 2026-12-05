@@ -127,6 +127,16 @@ function applyGatewayHeaders(
   return response;
 }
 
+function publicUrl(path: string, request: NextRequest): URL {
+  const host =
+    request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+    request.headers.get("host") ||
+    "erp.standardroofcare.com";
+  const proto =
+    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
+  return new URL(path, `${proto}://${host}`);
+}
+
 export async function middleware(request: NextRequest) {
   const startTime = performance.now();
   const { pathname } = request.nextUrl;
@@ -217,7 +227,7 @@ export async function middleware(request: NextRequest) {
         rateLimitInfo
       );
     }
-    const loginUrl = new URL("/login", request.url);
+    const loginUrl = publicUrl("/login", request);
     loginUrl.searchParams.set("from", pathname);
     return applyGatewayHeaders(NextResponse.redirect(loginUrl), requestId, startTime);
   }
@@ -233,7 +243,7 @@ export async function middleware(request: NextRequest) {
               { success: false, error: "Session expired due to inactivity. Please log in again." },
               { status: 401 }
             )
-          : NextResponse.redirect(new URL("/login?reason=idle", request.url));
+          : NextResponse.redirect(publicUrl("/login?reason=idle", request));
       expiredRes.cookies.delete(COOKIE_NAME);
       expiredRes.cookies.delete(LAST_ACTIVE_COOKIE);
       return applyGatewayHeaders(expiredRes, requestId, startTime, rateLimitInfo);
@@ -269,7 +279,7 @@ export async function middleware(request: NextRequest) {
           )
         );
       }
-      return withIdleRefresh(NextResponse.redirect(new URL("/change-password", request.url)));
+      return withIdleRefresh(NextResponse.redirect(publicUrl("/change-password", request)));
     }
     return withIdleRefresh(NextResponse.next());
   }
@@ -311,7 +321,7 @@ export async function middleware(request: NextRequest) {
           rateLimitInfo
         );
       }
-      return applyGatewayHeaders(NextResponse.redirect(new URL("/my-attendance", request.url)), requestId, startTime);
+      return applyGatewayHeaders(NextResponse.redirect(publicUrl("/my-attendance", request)), requestId, startTime);
     }
     return applyGatewayHeaders(NextResponse.next(), requestId, startTime, rateLimitInfo);
   }
@@ -355,7 +365,7 @@ export async function middleware(request: NextRequest) {
           rateLimitInfo
         );
       }
-      return applyGatewayHeaders(NextResponse.redirect(new URL("/attendance", request.url)), requestId, startTime);
+      return applyGatewayHeaders(NextResponse.redirect(publicUrl("/attendance", request)), requestId, startTime);
     }
     return applyGatewayHeaders(NextResponse.next(), requestId, startTime, rateLimitInfo);
   }
@@ -401,9 +411,9 @@ export async function middleware(request: NextRequest) {
         }
         // Redirect unauthorized page access to allowed landing page
         if (session.role === "SITE_SUPERVISOR") {
-          return applyGatewayHeaders(NextResponse.redirect(new URL("/expenses", request.url)), requestId, startTime);
+          return applyGatewayHeaders(NextResponse.redirect(publicUrl("/expenses", request)), requestId, startTime);
         }
-        return applyGatewayHeaders(NextResponse.redirect(new URL("/", request.url)), requestId, startTime);
+        return applyGatewayHeaders(NextResponse.redirect(publicUrl("/", request)), requestId, startTime);
       }
       break;
     }

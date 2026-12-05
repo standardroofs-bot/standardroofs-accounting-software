@@ -1,3 +1,23 @@
+async function nextFreeEmployeeCode(db: any, requested: string | null | undefined, prefix: string): Promise<string> {
+  const clean = typeof requested === "string" ? requested.trim() : "";
+  if (clean) {
+    const taken = await db.employeeOrLabour.findUnique({ where: { employeeCode: clean }, select: { id: true } });
+    if (!taken) return clean;
+  }
+  const rows = await db.employeeOrLabour.findMany({
+    where: { employeeCode: { startsWith: prefix } },
+    select: { employeeCode: true },
+  });
+  let max = 0;
+  for (const r of rows) {
+    const m = /^([A-Z]+-)(\d+)$/i.exec(r.employeeCode || "");
+    if (m && m[1].toUpperCase() === prefix.toUpperCase()) {
+      max = Math.max(max, Number(m[2]));
+    }
+  }
+  return `${prefix}${String(max + 1).padStart(3, "0")}`;
+}
+
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toDecimal } from "@/lib/decimal";
@@ -511,10 +531,11 @@ export async function POST(request: Request) {
       code = `${stdPrefix}${String(num).padStart(3, "0")}`;
     }
 
+    const finalCode = await nextFreeEmployeeCode(prisma, code, stdPrefix);
     const labourer = await prisma.employeeOrLabour.create({
       data: {
-        employeeCode: code,
-        empCode: code,
+        employeeCode: finalCode,
+        empCode: finalCode,
         name: name.trim(),
         fatherName: fatherName || null,
         dob: dob || null,
