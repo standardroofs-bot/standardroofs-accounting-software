@@ -1,20 +1,18 @@
 module.exports = {
   apps: [
     {
-      name: "sr-books-production",
+      name: "sr-books",
       script: ".next/standalone/server.js",
-      instances: "max", // Scale across all available CPU cores
-      exec_mode: "cluster",
-      autorestart: true,
+      exec_mode: "fork",
+      instances: 1,
       watch: false,
-      max_memory_restart: "600M",
+      autorestart: true,
+      max_memory_restart: "1G",
       env: {
         NODE_ENV: "production",
+        HOSTNAME: "127.0.0.1",
         PORT: 3000,
       },
-      exp_backoff_restart_delay: 200,
-      listen_timeout: 10000,
-      kill_timeout: 5000,
     },
   ],
 };

@@ -1,0 +1,34 @@
+# Completed Upgrades Log
+
+> Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
+
+- **2026-12-05 | Ubuntu 26.04 Production Deploy Files (`sr-books`, Nginx, PM2, Neon)**
+  Added root PM2 config (`ecosystem.config.cjs`), `.env.example`, Nginx HTTP proxy config for `erp.standardroofcare.com`, and `deploy/deploy-sr-books.sh`.
+  Files: `ecosystem.config.cjs`, `.env.example`, `deploy/erp.standardroofcare.com.nginx`, `deploy/deploy-sr-books.sh`
+
+- **2026-12-04 | Centered `SiteSpendReportModal`, Finished/Unfinished Sites & 4-Role Breakdown (`f8f0b2a`)**
+  Wrapped `SiteSpendReportModal` in `ViewportPortal`, defaulted selected sites to `All Time (Full Project)`, added `UNFINISHED`/`FINISHED` status tracking + toggle, and broke down Welders, Layers, Helpers, and Other Roles.
+  Files: `prisma/schema.prisma`, `src/app/api/attendance/sites/route.ts`, `src/app/api/attendance/site-report/route.ts`, `src/components/attendance/SiteSpendReportModal.tsx`
+
+- **2026-12-04 | Responsive Attendance Toolbar, `RELIEVED` Status, Archive Selector & Inline `+ Add New Site...` (`88b4e5d`)**
+  Added `employmentStatus` (`ACTIVE` / `INACTIVE` / `RELIEVED`) across `/people`, `/attendance`, `RosterManagerDrawer`, and `/api/payroll/generate`, fixed `AppraisalArchiveModal` worker selector + scrolling, upgraded Attendance category tabs, and added `AttendanceSite` inline creation + Projects drill-down.
+  Files: `prisma/schema.prisma`, `src/app/api/labour/route.ts`, `src/app/api/attendance/route.ts`, `src/app/api/attendance/sites/route.ts`, `src/app/api/payroll/generate/route.ts`, `src/app/attendance/page.tsx`, `src/app/people/page.tsx`, `src/app/projects/page.tsx`, `src/components/workforce/RosterManagerDrawer.tsx`, `src/components/payroll/AppraisalArchiveModal.tsx`
+
+- **2026-12-02 | Roster Scroll Lock, Conditional 2-Site Split, OT/Perm `M`/`E` Badges, Experience Letter & Clean Advance Modal (`67d1613`)**
+  Locked background scroll in `RosterManagerDrawer`, added conditional 2-site toggle + `otSlot` (`M`/`E`) badges in Attendance, added Experience Certificate template in `OfferLetterAndExitModal`, and removed `"Paid From"` from `QuickEmployeeAdvanceModal`.
+  Files: `prisma/schema.prisma`, `src/app/api/attendance/route.ts`, `src/app/attendance/page.tsx`, `src/components/workforce/RosterManagerDrawer.tsx`, `src/components/labour/OfferLetterAndExitModal.tsx`, `src/components/advances/QuickEmployeeAdvanceModal.tsx`
+
+- **2026-12-02 | Morning/Evening Sites, Clean Payslip & Advances, Historical Excel Import & Appraisal Archive (`85add14`)**
+  Added `morningSite`/`eveningSite` tracking, cleaned payment mode clutter from `BrandedPayslip` & `/advances`, built `/api/historical-import` + `HistoricalExcelImportModal`, and built `AppraisalArchiveModal`.
+  Files: `prisma/schema.prisma`, `src/app/api/historical-import/route.ts`, `src/app/api/payroll/employee-history/route.ts`, `src/components/payroll/BrandedPayslip.tsx`, `src/components/payroll/HistoricalExcelImportModal.tsx`, `src/components/payroll/AppraisalArchiveModal.tsx`, `src/app/advances/page.tsx`
+
+- **2026-12-02 | `SRE`/`SRL` Code Standardization, Rotational `isActive`, Attendance Approval & 3-Way Audit Notifications (`7e19091`)**
+  Normalized `SRE-XXX` (Office) and `SRL-XXX` (Labour) codes, added `AttendanceBatchApproval`, `AttendanceAuditLog`, and `Notification` bell + `/attendance` Change Log.
+  Files: `prisma/schema.prisma`, `scripts/normalize-emp-codes.ts`, `src/lib/attendanceActivity.ts`, `src/app/api/attendance/approval/route.ts`, `src/app/api/notifications/route.ts`, `src/components/layout/Header.tsx`, `src/middleware.ts`
+
+---
+
+## Current Codebase Architecture Summary
+- **Stack:** Next.js 15 (App Router, `standalone` output), TypeScript, Prisma ORM, Neon PostgreSQL, Cloudflare R2 (`src/lib/r2Storage.ts`), `bcryptjs` + `jose` JWT sessions.
+- **Workforce & Payroll:** Multi-tenant (`companyId`: `standard-roofs`, `invi-creation`), `SRE-` / `SRL-` codes, `ACTIVE` / `INACTIVE` / `RELIEVED` status, AM/PM split-site tracking, Daily Batch Approval, 4-role Site Spend Reports, and clean Payslips/Advances.
+- **Workflow & Security:** Test on `http://127.0.0.1:3000` first, verify with `tsc --noEmit`, `next build`, and `npx tsx scripts/verify-rbac-auth.ts`, and sync `origin main`, `company main`, and `backups/sr-books-backup.bundle`.
