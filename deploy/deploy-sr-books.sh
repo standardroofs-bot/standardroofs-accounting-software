@@ -2,7 +2,7 @@
 set -euo pipefail
 
 git pull --ff-only
-npm ci
+npm ci --include=dev
 npx prisma generate
 npx next build
 node scripts/copy-standalone-assets.mjs
