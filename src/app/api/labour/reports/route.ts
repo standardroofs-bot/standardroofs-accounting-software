@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserSession, hasModulePermission } from "@/lib/auth";
 import { getActiveTenantContext } from "@/lib/tenant";
+import { getSiteScopeForSession, matchesAllowedSite } from "@/lib/siteScope";
 
 export const dynamic = "force-dynamic";
 
@@ -102,6 +103,7 @@ export async function GET(req: NextRequest) {
     }
 
     const tenant = await getActiveTenantContext();
+    const siteScope = await getSiteScopeForSession(session);
     const canViewAmounts = ["SUPER_ADMIN", "MANAGING_DIRECTOR", "HR_MANAGER"].includes(session.role);
 
     const { searchParams } = new URL(req.url);
@@ -158,11 +160,15 @@ export async function GET(req: NextRequest) {
       ]);
 
       const rows = filteredContractors.map((c) => {
-        const logs = dailyLogs.filter(
+        const rawLogs = dailyLogs.filter(
           (l) =>
             l.contractorId === c.id ||
             l.contractorTeamName.toLowerCase() === c.name.toLowerCase()
         );
+        const logs = siteScope.isSiteScoped
+          ? rawLogs.filter((l) => matchesAllowedSite(l.siteName, siteScope.allowedSites))
+          : rawLogs;
+        if (siteScope.isSiteScoped && logs.length === 0) return null;
         const uniqueDates = new Set(logs.map((l) => formatYMD(l.date)));
         const sites = Array.from(
           new Set(logs.map((l) => l.siteName?.trim()).filter((s): s is string => Boolean(s)))
@@ -194,12 +200,13 @@ export async function GET(req: NextRequest) {
           milestonePaid: canViewAmounts ? Number(milestonePaid.toFixed(2)) : null,
           milestonePending: canViewAmounts ? Number(milestonePending.toFixed(2)) : null,
         };
-      });
+      }).filter((r): r is NonNullable<typeof r> => r !== null);
 
       return NextResponse.json({
         success: true,
         tab,
         canViewAmounts,
+        siteScope,
         period: { preset, startDate: startYmd, endDate: endYmd, matchedMonths },
         companyUnit: tenant.companyUnit,
         rows,
@@ -261,7 +268,16 @@ export async function GET(req: NextRequest) {
     ]);
 
     const rows = filteredEmployees.map((emp) => {
-      const empAtt = attendances.filter((a) => a.employeeId === emp.id);
+      const rawAtt = attendances.filter((a) => a.employeeId === emp.id);
+      const empAtt = siteScope.isSiteScoped
+        ? rawAtt.filter(
+            (a) =>
+              matchesAllowedSite(a.siteName, siteScope.allowedSites) ||
+              matchesAllowedSite(a.morningSite, siteScope.allowedSites) ||
+              matchesAllowedSite(a.eveningSite, siteScope.allowedSites)
+          )
+        : rawAtt;
+      if (siteScope.isSiteScoped && empAtt.length === 0) return null;
 
       let countP = 0;
       let countH = 0;
@@ -359,12 +375,13 @@ export async function GET(req: NextRequest) {
         draftNet: canViewAmounts ? Number(draftNet.toFixed(2)) : null,
         runStatuses: Array.from(runStatusSet),
       };
-    });
+    }).filter((r): r is NonNullable<typeof r> => r !== null);
 
     return NextResponse.json({
       success: true,
       tab,
       canViewAmounts,
+      siteScope,
       period: { preset, startDate: startYmd, endDate: endYmd, matchedMonths },
       companyUnit: tenant.companyUnit,
       rows,

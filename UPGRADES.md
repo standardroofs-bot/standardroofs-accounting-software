@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-07 | Site-Wise Role Filters (`PROJECT_MANAGER` / `SITE_SUPERVISOR`)**
+  Added `getSiteScopeForSession` server-side site scoping in `src/lib/siteScope.ts` and enforced it in `GET /api/labour/reports` and `GET /api/attendance/sites` without restricting `SUPER_ADMIN`, `MANAGING_DIRECTOR`, `HR_MANAGER`, `ACCOUNTANT`, or `VIEWER`.
+  Files: `src/lib/siteScope.ts`, `src/app/api/labour/reports/route.ts`, `src/app/api/attendance/sites/route.ts`
+
 - **2026-12-07 | Workforce Reports (`/people/reports` + `GET /api/labour/reports`)**
   Added consolidated Workforce Reports with 4 tabs (Employee, Tamil Labour, Hindi Labour, Contractor), period presets + custom range, attendance/OT/advance/payroll/KYC breakdown, role-based amount masking (`ACCOUNTANT` masked `—`), Excel/PDF/Print exports, Sidebar link, and `/people` Reports button.
   Files: `src/app/api/labour/reports/route.ts`, `src/app/people/reports/page.tsx`, `src/components/layout/Sidebar.tsx`, `src/app/people/page.tsx`

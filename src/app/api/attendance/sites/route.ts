@@ -1,12 +1,16 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
+import { getCurrentUserSession } from "@/lib/auth";
+import { getSiteScopeForSession, matchesAllowedSite } from "@/lib/siteScope";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
     const tenant = await getActiveTenantContext();
+    const session = await getCurrentUserSession();
+    const siteScope = await getSiteScopeForSession(session);
     const [customSites, projects] = await Promise.all([
       prisma.attendanceSite.findMany({
         where: { companyId: tenant.companyId, isActive: true },
@@ -34,7 +38,19 @@ export async function GET() {
       }
     }
 
-    return NextResponse.json({ success: true, sites, customSites });
+    const scopedSites = siteScope.isSiteScoped
+      ? sites.filter((s) => matchesAllowedSite(s, siteScope.allowedSites))
+      : sites;
+    const scopedCustomSites = siteScope.isSiteScoped
+      ? customSites.filter((s) => matchesAllowedSite(s.name, siteScope.allowedSites))
+      : customSites;
+
+    return NextResponse.json({
+      success: true,
+      sites: scopedSites,
+      customSites: scopedCustomSites,
+      siteScope,
+    });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err?.message || "Failed to load sites" },
@@ -46,6 +62,8 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const tenant = await getActiveTenantContext();
+    const session = await getCurrentUserSession();
+    const siteScope = await getSiteScopeForSession(session);
     if (!tenant.userId) {
       return NextResponse.json({ success: false, error: "Authentication required." }, { status: 401 });
     }
@@ -80,6 +98,8 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const tenant = await getActiveTenantContext();
+    const session = await getCurrentUserSession();
+    const siteScope = await getSiteScopeForSession(session);
     if (!tenant.userId) {
       return NextResponse.json({ success: false, error: "Authentication required." }, { status: 401 });
     }
