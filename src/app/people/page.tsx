@@ -737,6 +737,13 @@ export default function LabourWorkforceMasterPage() {
         onPrintPDF={() => window.print()}
         extraControls={
           <div className="flex items-center gap-2">
+            <Link
+              href="/people/reports"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl border border-white/20 transition"
+              title="Open Consolidated Workforce Reports"
+            >
+              Reports
+            </Link>
             {isSuperAdmin && (
               <button
                 type="button"

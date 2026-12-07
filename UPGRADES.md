@@ -2,6 +2,14 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-07 | Workforce Reports (`/people/reports` + `GET /api/labour/reports`)**
+  Added consolidated Workforce Reports with 4 tabs (Employee, Tamil Labour, Hindi Labour, Contractor), period presets + custom range, attendance/OT/advance/payroll/KYC breakdown, role-based amount masking (`ACCOUNTANT` masked `—`), Excel/PDF/Print exports, Sidebar link, and `/people` Reports button.
+  Files: `src/app/api/labour/reports/route.ts`, `src/app/people/reports/page.tsx`, `src/components/layout/Sidebar.tsx`, `src/app/people/page.tsx`
+
+- **2026-12-07 | RBAC Hardening: Unmapped API Prefixes, Contractor/Bill/Payment Auth, Company-Switch Reset Bypass, Permission-Filtered Search**
+  Added the missing page/API prefixes to `ROUTE_MODULE_MAP` (`bills`, `payments-made`, `purchase-orders`, `sales-orders`, `contractors`, `historical-import`, `performance`, `roofing-masters`), so they no longer default-allow for any authenticated user. Added `requireAuthorizedSession` to `/api/contractors` (projects), `/api/bills` and `/api/payments-made` (suppliers) and replaced the `prisma.user.findFirstOrThrow()` "default user" audit attribution with the real session user. Blocked `/api/auth/switch-company` while `mustChangePassword` is set, preserved the flag in the re-minted token, and aligned company cookies to the 12h JWT lifetime. `/api/search` now requires a session and filters results by module view permission.
+  Files: `src/middleware.ts`, `src/app/api/contractors/route.ts`, `src/app/api/bills/route.ts`, `src/app/api/payments-made/route.ts`, `src/app/api/auth/switch-company/route.ts`, `src/app/api/search/route.ts`
+
 - **2026-12-05 | Ubuntu 26.04 Production Deploy Files (`sr-books`, Nginx, PM2, Neon)**
   Added root PM2 config (`ecosystem.config.cjs`), `.env.example`, Nginx HTTP proxy config for `erp.standardroofcare.com`, and `deploy/deploy-sr-books.sh`.
   Files: `ecosystem.config.cjs`, `.env.example`, `deploy/erp.standardroofcare.com.nginx`, `deploy/deploy-sr-books.sh`

@@ -1,0 +1,486 @@
+"use client";
+
+import React, { useEffect, useState, useCallback } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Download,
+  FileSpreadsheet,
+  Printer,
+  Search,
+  Users,
+  Hammer,
+  HardHat,
+  Briefcase,
+  ShieldCheck,
+  Calendar,
+} from "lucide-react";
+import { exportToExcel, exportToPDF } from "@/lib/exportUtils";
+import EmployeeMultiYearDossierModal from "@/components/attendance/EmployeeMultiYearDossierModal";
+
+type ReportTab = "OFFICE_STAFF" | "TAMIL_LABOUR" | "HINDI_LABOUR" | "CONTRACTOR";
+
+const TABS: { key: ReportTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { key: "OFFICE_STAFF", label: "Employee", icon: Users },
+  { key: "TAMIL_LABOUR", label: "Tamil Labour", icon: Hammer },
+  { key: "HINDI_LABOUR", label: "Hindi Labour", icon: HardHat },
+  { key: "CONTRACTOR", label: "Contractor", icon: Briefcase },
+];
+
+const PRESETS = [
+  { key: "this_month", label: "This Month" },
+  { key: "first_half", label: "First Half (1-15)" },
+  { key: "second_half", label: "Second Half (16-End)" },
+  { key: "fy_2026_27", label: "FY 2026-27" },
+  { key: "custom", label: "Custom Range" },
+];
+
+function fmtMoney(val: number | null | undefined, canView: boolean): string {
+  if (!canView || val === null || val === undefined) return "—";
+  return `₹${Number(val).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+}
+
+function fmtMoneyExport(val: number | null | undefined, canView: boolean): string | number {
+  if (!canView || val === null || val === undefined) return "—";
+  return Number(val);
+}
+
+export default function WorkforceReportsPage() {
+  const [tab, setTab] = useState<ReportTab>("OFFICE_STAFF");
+  const [preset, setPreset] = useState<string>("this_month");
+  const [startDate, setStartDate] = useState<string>("");
+  const [endDate, setEndDate] = useState<string>("");
+  const [status, setStatus] = useState<string>("ALL");
+  const [search, setSearch] = useState<string>("");
+
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string>("");
+  const [rows, setRows] = useState<any[]>([]);
+  const [canViewAmounts, setCanViewAmounts] = useState<boolean>(false);
+  const [periodInfo, setPeriodInfo] = useState<{
+    startDate: string;
+    endDate: string;
+    matchedMonths: string[];
+  }>({ startDate: "", endDate: "", matchedMonths: [] });
+  const [companyUnit, setCompanyUnit] = useState<string>("");
+
+  const [dossierEmployee, setDossierEmployee] = useState<{
+    id: string;
+    name: string;
+    employeeCode: string;
+    category: string;
+  } | null>(null);
+
+  const fetchReport = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({
+        tab,
+        preset,
+        status,
+      });
+      if (search.trim()) params.set("search", search.trim());
+      if (preset === "custom" && startDate && endDate) {
+        params.set("startDate", startDate);
+        params.set("endDate", endDate);
+      }
+
+      const res = await fetch(`/api/labour/reports?${params.toString()}`, { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to load report");
+      }
+      setRows(data.rows || []);
+      setCanViewAmounts(Boolean(data.canViewAmounts));
+      setPeriodInfo(data.period || { startDate: "", endDate: "", matchedMonths: [] });
+      setCompanyUnit(data.companyUnit || "");
+    } catch (e: any) {
+      setError(e?.message || "Failed to load report");
+      setRows([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [tab, preset, startDate, endDate, status, search]);
+
+  useEffect(() => {
+    if (preset === "custom" && (!startDate || !endDate)) return;
+    fetchReport();
+  }, [fetchReport, preset, startDate, endDate]);
+
+  const buildExportRows = () => {
+    if (tab === "CONTRACTOR") {
+      return rows.map((r) => ({
+        Code: r.code,
+        Name: r.name,
+        Specialty: r.roleOrSpecialty,
+        Status: r.status,
+        KYC: r.kycStatus,
+        "Days Logged": r.daysLogged,
+        "Total Headcount": r.totalHeadcount,
+        "OT Hours": r.totalOtHours,
+        Sites: (r.sitesWorked || []).join(", ") || "—",
+        "Contract Value": fmtMoneyExport(r.contractValue, canViewAmounts),
+        "Milestone Total": fmtMoneyExport(r.milestoneTotal, canViewAmounts),
+        "Milestone Paid": fmtMoneyExport(r.milestonePaid, canViewAmounts),
+        "Milestone Pending": fmtMoneyExport(r.milestonePending, canViewAmounts),
+      }));
+    }
+    return rows.map((r) => ({
+      Code: r.code,
+      Name: r.name,
+      Role: r.roleOrSpecialty,
+      Status: r.status,
+      KYC: r.kycStatus,
+      P: r.attendance?.P ?? 0,
+      H: r.attendance?.H ?? 0,
+      "1H": r.attendance?.["1H"] ?? 0,
+      PL: r.attendance?.PL ?? 0,
+      A: r.attendance?.A ?? 0,
+      L: r.attendance?.L ?? 0,
+      "Worked Days": r.workedDays,
+      "Payable Days": r.payableDays,
+      "Total OT (h)": r.totalOtHours,
+      "Pending OT (h)": r.pendingOtHours,
+      Sites: (r.sitesWorked || []).join(", ") || "—",
+      "Daily Adv": fmtMoneyExport(r.dailyAdvance, canViewAmounts),
+      "Emp Adv": fmtMoneyExport(r.employeeAdvance, canViewAmounts),
+      "Payroll Gross": fmtMoneyExport(r.payrollGross, canViewAmounts),
+      "Payroll Ded": fmtMoneyExport(r.payrollDeduction, canViewAmounts),
+      "Payroll Net": fmtMoneyExport(r.payrollNet, canViewAmounts),
+      "Payroll Paid": fmtMoneyExport(r.payrollPaid, canViewAmounts),
+      "Draft Net": fmtMoneyExport(r.draftNet, canViewAmounts),
+      "Run Status": (r.runStatuses || []).join(", ") || "—",
+    }));
+  };
+
+  const handleExcelExport = () => {
+    exportToExcel(buildExportRows(), `workforce-report-${tab.toLowerCase()}-${periodInfo.startDate || "current"}`, "Report");
+  };
+
+  const handlePdfExport = () => {
+    const data = buildExportRows();
+    if (!data.length) return;
+    const headers = Object.keys(data[0]);
+    const body = data.map((row) => headers.map((h) => String((row as any)[h] ?? "—")));
+    exportToPDF(
+      `Workforce Report - ${tab.replace("_", " ")} (${periodInfo.startDate} to ${periodInfo.endDate})`,
+      headers,
+      body,
+      `workforce-report-${tab.toLowerCase()}.pdf`
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 p-4 md:p-6 space-y-5">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+        <div className="flex items-center gap-3">
+          <Link
+            href="/people"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 text-sm font-medium"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back to People
+          </Link>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">Workforce Reports</h1>
+            <p className="text-xs text-slate-500">
+              Consolidated attendance, OT, advances, payroll &amp; KYC {companyUnit ? `• ${companyUnit}` : ""}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={handleExcelExport}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            Excel
+          </button>
+          <button
+            onClick={handlePdfExport}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium"
+          >
+            <Download className="w-4 h-4" />
+            PDF
+          </button>
+          <button
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium"
+          >
+            <Printer className="w-4 h-4" />
+            Print
+          </button>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-2">
+        {TABS.map((t) => {
+          const Icon = t.icon;
+          const active = tab === t.key;
+          return (
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold border transition ${
+                active
+                  ? "bg-blue-600 text-white border-blue-600 shadow-sm"
+                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Filters */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-wrap items-end gap-3">
+        <div>
+          <label className="block text-xs font-medium text-slate-600 mb-1">Period Preset</label>
+          <select
+            value={preset}
+            onChange={(e) => setPreset(e.target.value)}
+            className="px-3 py-1.5 rounded-lg border border-slate-300 text-sm bg-white"
+          >
+            {PRESETS.map((p) => (
+              <option key={p.key} value={p.key}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {preset === "custom" && (
+          <>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Start Date</label>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">End Date</label>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 text-sm"
+              />
+            </div>
+          </>
+        )}
+
+        <div>
+          <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
+          <select
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+            className="px-3 py-1.5 rounded-lg border border-slate-300 text-sm bg-white"
+          >
+            <option value="ALL">All</option>
+            <option value="ACTIVE">Active</option>
+            <option value="INACTIVE">On Leave</option>
+            <option value="RELIEVED">Relieved</option>
+          </select>
+        </div>
+
+        <div className="flex-1 min-w-[200px]">
+          <label className="block text-xs font-medium text-slate-600 mb-1">Search</label>
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search name, code, role..."
+              className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-300 text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="text-xs text-slate-500 flex items-center gap-1.5 ml-auto">
+          <Calendar className="w-4 h-4 text-blue-600" />
+          <span>
+            {periodInfo.startDate} → {periodInfo.endDate}
+          </span>
+          {periodInfo.matchedMonths.length > 0 && (
+            <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-medium">
+              Payroll: {periodInfo.matchedMonths.join(", ")}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Table */}
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+        {loading ? (
+          <div className="p-8 text-center text-sm text-slate-500">Loading workforce report...</div>
+        ) : error ? (
+          <div className="p-8 text-center text-sm text-red-600">{error}</div>
+        ) : rows.length === 0 ? (
+          <div className="p-8 text-center text-sm text-slate-500">No records found for this filter.</div>
+        ) : tab === "CONTRACTOR" ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
+                <tr>
+                  <th className="px-3 py-2.5">Code</th>
+                  <th className="px-3 py-2.5">Contractor</th>
+                  <th className="px-3 py-2.5">Specialty</th>
+                  <th className="px-3 py-2.5">KYC</th>
+                  <th className="px-3 py-2.5 text-right">Days</th>
+                  <th className="px-3 py-2.5 text-right">Headcount</th>
+                  <th className="px-3 py-2.5 text-right">OT (h)</th>
+                  <th className="px-3 py-2.5">Sites Worked</th>
+                  <th className="px-3 py-2.5 text-right">Milestone Total</th>
+                  <th className="px-3 py-2.5 text-right">Paid</th>
+                  <th className="px-3 py-2.5 text-right">Pending</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((r) => (
+                  <tr key={r.id} className="hover:bg-slate-50">
+                    <td className="px-3 py-2 font-mono text-slate-600">{r.code}</td>
+                    <td className="px-3 py-2 font-semibold text-slate-900">{r.name}</td>
+                    <td className="px-3 py-2 text-slate-600">{r.roleOrSpecialty}</td>
+                    <td className="px-3 py-2">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                          r.kycStatus === "COMPLETE"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : r.kycStatus === "PARTIAL"
+                            ? "bg-amber-50 text-amber-700"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        <ShieldCheck className="w-3 h-3" />
+                        {r.kycStatus}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-right font-medium">{r.daysLogged}</td>
+                    <td className="px-3 py-2 text-right">{r.totalHeadcount}</td>
+                    <td className="px-3 py-2 text-right">{r.totalOtHours}</td>
+                    <td className="px-3 py-2 text-slate-600 max-w-[200px] truncate">
+                      {(r.sitesWorked || []).join(", ") || "—"}
+                    </td>
+                    <td className="px-3 py-2 text-right">{fmtMoney(r.milestoneTotal, canViewAmounts)}</td>
+                    <td className="px-3 py-2 text-right text-emerald-700 font-medium">
+                      {fmtMoney(r.milestonePaid, canViewAmounts)}
+                    </td>
+                    <td className="px-3 py-2 text-right text-amber-700">
+                      {fmtMoney(r.milestonePending, canViewAmounts)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
+                <tr>
+                  <th className="px-3 py-2.5">Code</th>
+                  <th className="px-3 py-2.5">Name</th>
+                  <th className="px-3 py-2.5">KYC</th>
+                  <th className="px-3 py-2.5 text-center">P / H / 1H / PL / A / L</th>
+                  <th className="px-3 py-2.5 text-right">Worked</th>
+                  <th className="px-3 py-2.5 text-right">Payable</th>
+                  <th className="px-3 py-2.5 text-right">OT (Pend)</th>
+                  <th className="px-3 py-2.5">Sites</th>
+                  <th className="px-3 py-2.5 text-right">Daily Adv</th>
+                  <th className="px-3 py-2.5 text-right">Emp Adv</th>
+                  <th className="px-3 py-2.5 text-right">Gross</th>
+                  <th className="px-3 py-2.5 text-right">Ded</th>
+                  <th className="px-3 py-2.5 text-right">Net / Paid</th>
+                  <th className="px-3 py-2.5">Run Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((r) => (
+                  <tr
+                    key={r.id}
+                    onClick={() =>
+                      setDossierEmployee({
+                        id: r.id,
+                        name: r.name,
+                        employeeCode: r.code,
+                        category: tab,
+                      })
+                    }
+                    className="hover:bg-blue-50/50 cursor-pointer"
+                    title="Click to view multi-year dossier"
+                  >
+                    <td className="px-3 py-2 font-mono text-slate-600">{r.code}</td>
+                    <td className="px-3 py-2">
+                      <div className="font-semibold text-slate-900">{r.name}</div>
+                      <div className="text-[11px] text-slate-500">{r.roleOrSpecialty}</div>
+                    </td>
+                    <td className="px-3 py-2">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                          r.kycStatus === "COMPLETE"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : r.kycStatus === "PARTIAL"
+                            ? "bg-amber-50 text-amber-700"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {r.kycStatus}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-center font-mono">
+                      {r.attendance.P}/{r.attendance.H}/{r.attendance["1H"]}/{r.attendance.PL}/{r.attendance.A}/
+                      {r.attendance.L}
+                    </td>
+                    <td className="px-3 py-2 text-right font-medium">{r.workedDays}</td>
+                    <td className="px-3 py-2 text-right font-semibold text-blue-700">{r.payableDays}</td>
+                    <td className="px-3 py-2 text-right">
+                      {r.totalOtHours}h{" "}
+                      {r.pendingOtHours > 0 && (
+                        <span className="text-amber-600">({r.pendingOtHours}h)</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-slate-600 max-w-[160px] truncate">
+                      {(r.sitesWorked || []).join(", ") || "—"}
+                    </td>
+                    <td className="px-3 py-2 text-right">{fmtMoney(r.dailyAdvance, canViewAmounts)}</td>
+                    <td className="px-3 py-2 text-right">{fmtMoney(r.employeeAdvance, canViewAmounts)}</td>
+                    <td className="px-3 py-2 text-right">{fmtMoney(r.payrollGross, canViewAmounts)}</td>
+                    <td className="px-3 py-2 text-right">{fmtMoney(r.payrollDeduction, canViewAmounts)}</td>
+                    <td className="px-3 py-2 text-right font-medium">
+                      {fmtMoney(r.payrollNet, canViewAmounts)} /{" "}
+                      <span className="text-emerald-700">{fmtMoney(r.payrollPaid, canViewAmounts)}</span>
+                      {canViewAmounts && r.draftNet > 0 && (
+                        <div className="text-[10px] text-amber-600">Draft: {fmtMoney(r.draftNet, true)}</div>
+                      )}
+                    </td>
+                    <td className="px-3 py-2">
+                      {(r.runStatuses || []).length > 0 ? (r.runStatuses || []).join(", ") : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {dossierEmployee && (
+        <EmployeeMultiYearDossierModal
+          isOpen={true}
+          onClose={() => setDossierEmployee(null)}
+          employee={dossierEmployee}
+        />
+      )}
+    </div>
+  );
+}
