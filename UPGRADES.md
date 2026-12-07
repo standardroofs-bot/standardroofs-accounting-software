@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-07 | Attendance Change Logs Audit Endpoint (`GET /api/attendance/audit`)**
+  Added filterable attendance audit log endpoint (`startDate`, `endDate`, `actorEmail`, `workerCode`, `actionType`, `search`) restricted to `SUPER_ADMIN`, `MANAGING_DIRECTOR`, and `HR_MANAGER` without blocking normal attendance marking.
+  Files: `src/app/api/attendance/audit/route.ts`
+
 - **2026-12-07 | Advance Carry-Forward & History Timeline (`GET /api/advances/history`)**
   Added chronological per-worker advance history endpoint reconciling `AttendanceRecord.dailyAdvance`, `EmployeeAdvance`, and `PayrollItem.advanceDeduction` (excluding legacy `LabourAdvance` to avoid double-counting) with running carry-forward balance.
   Files: `src/app/api/advances/history/route.ts`
