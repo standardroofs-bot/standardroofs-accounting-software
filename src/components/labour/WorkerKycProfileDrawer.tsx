@@ -140,7 +140,6 @@ export default function WorkerKycProfileDrawer({
   if (!isOpen || !worker) return null;
 
   const isOffice = worker.category === "OFFICE_STAFF";
-  const isInvi = worker.companyUnit === "INVI_CREATION";
   const isContractor = worker.category === "CONTRACTOR_TEAM" || worker.isContractor;
   const isTamil = worker.category === "TAMIL_LABOUR";
   const isHindi = worker.category === "HINDI_LABOUR";
@@ -367,7 +366,7 @@ export default function WorkerKycProfileDrawer({
                 <table class="data-grid">
                   <tr><td class="label">Full Name:</td><td class="val">${worker.name}</td></tr>
                   <tr><td class="label">Workforce ID / Code:</td><td class="val" style="font-family: monospace;">${worker.employeeCode}</td></tr>
-                  <tr><td class="label">Designation / Role:</td><td class="val">${worker.designation || worker.role || (isInvi ? "Digital Specialist" : "Staff")}</td></tr>
+                  <tr><td class="label">Designation / Role:</td><td class="val">${worker.designation || worker.role || "Staff"}</td></tr>
                   <tr><td class="label">Father's Name:</td><td class="val">${worker.fatherName || "—"}</td></tr>
                   <tr><td class="label">Date of Birth:</td><td class="val">${worker.dob || "—"}</td></tr>
                   <tr><td class="label">Primary Phone:</td><td class="val">${worker.phone || "—"}</td></tr>
@@ -531,10 +530,10 @@ export default function WorkerKycProfileDrawer({
                 </span>
               </div>
               <p className="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
-                <span>{worker.designation || worker.role || (isInvi ? "Invi Specialist" : "Workforce")}</span>
+                <span>{worker.designation || worker.role || "Workforce"}</span>
                 <span>&bull;</span>
                 <span className="font-semibold text-slate-700 dark:text-slate-300">
-                  {isInvi ? "Invi Creation" : "Standard Roofs"}
+                  Standard Roofs
                 </span>
               </p>
             </div>

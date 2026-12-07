@@ -68,8 +68,7 @@ function formatDotDate(dStr?: string | null) {
 }
 
 export function OfferLetterAndExitModal({ mode, worker, salaryVisible, onClose, onSuccess }: Props) {
-  const isInvi = worker.companyUnit === "INVI_CREATION";
-  const orgName = isInvi ? "INVI CREATION" : "STANDARD ROOFS";
+  const orgName = "STANDARD ROOFS";
   const isDriver = (worker.designation || "").toLowerCase().includes("driver");
   const basePay =
     worker.category === "OFFICE_STAFF"
@@ -86,8 +85,6 @@ export function OfferLetterAndExitModal({ mode, worker, salaryVisible, onClose, 
       ? "Tamil Site Fabrication & Roofing"
       : worker.category === "HINDI_LABOUR"
       ? "Hindi Site Crew"
-      : isInvi
-      ? "Digital & Creative"
       : "Operations & Accounts"
   );
   const [joiningDate, setJoiningDate] = useState(
@@ -321,7 +318,7 @@ export function OfferLetterAndExitModal({ mode, worker, salaryVisible, onClose, 
                           <div>
                             <div className="text-lg font-black tracking-tight text-[#0F172A]">{orgName}</div>
                             <div className="text-[11px] text-slate-500 font-medium">
-                              {isInvi ? "Digital Branding, Creative & ERP Solutions" : "Construction, Roofing & Structural Fabrication • Erode"}
+                              Construction, Roofing & Structural Fabrication • Erode
                             </div>
                           </div>
                         </div>
@@ -417,7 +414,7 @@ export function OfferLetterAndExitModal({ mode, worker, salaryVisible, onClose, 
                           {orgName}
                         </div>
                         <div className="text-[9.5px] font-extrabold tracking-widest uppercase text-slate-500 mt-0.5">
-                          {isInvi ? "ETHNIC & CONTEMPORARY APPAREL" : "HIGH QUALITY ROOFING SOLUTIONS"}
+                          HIGH QUALITY ROOFING SOLUTIONS
                         </div>
                         <div className="text-[10.5px] text-slate-600 mt-1 max-w-sm leading-snug">
                           D144/A, Vellakkal Medu, Infront of Manjal Vaniga Valagam, Nasiyanur Post, Erode - 638107

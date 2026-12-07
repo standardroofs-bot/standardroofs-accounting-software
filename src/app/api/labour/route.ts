@@ -33,10 +33,10 @@ import { recordAttendanceAuditAndNotify } from "@/lib/attendanceActivity";
 
 export const dynamic = "force-dynamic";
 
-async function computeOrgKycMetrics(companyId: string) {
+async function computeOrgKycMetrics(companyId: string, companyUnit: string) {
   const [activeEmployees, activeContractors] = await Promise.all([
     prisma.employeeOrLabour.findMany({
-      where: { companyId, status: "ACTIVE" },
+      where: { companyId, companyUnit, status: "ACTIVE" },
       select: {
         category: true,
         companyUnit: true,
@@ -75,7 +75,6 @@ async function computeOrgKycMetrics(companyId: string) {
   const mkBucket = (): Bucket => ({ count: 0, verifiedDocs: 0, full: 0, partial: 0, pending: 0 });
   const buckets = {
     srOffice: mkBucket(),
-    inviOffice: mkBucket(),
     tamil: mkBucket(),
     hindi: mkBucket(),
     contractor: mkBucket(),
@@ -105,9 +104,7 @@ async function computeOrgKycMetrics(companyId: string) {
         e.photoUrl
     );
 
-    if (e.category === "OFFICE_STAFF" && e.companyUnit === "INVI_CREATION") {
-      addDocsToBucket(buckets.inviOffice, hasId, hasBank, hasSoft);
-    } else if (e.category === "OFFICE_STAFF") {
+    if (e.category === "OFFICE_STAFF") {
       addDocsToBucket(buckets.srOffice, hasId, hasBank, hasSoft);
     } else if (e.category === "TAMIL_LABOUR") {
       addDocsToBucket(buckets.tamil, hasId, hasBank, hasSoft);
@@ -128,7 +125,6 @@ async function computeOrgKycMetrics(companyId: string) {
   return {
     kycHealth: {
       srOffice: pct(buckets.srOffice),
-      inviOffice: pct(buckets.inviOffice),
       tamil: pct(buckets.tamil),
       hindi: pct(buckets.hindi),
       contractor: pct(buckets.contractor),
@@ -151,11 +147,10 @@ export async function GET(request: Request) {
     const category = searchParams.get("category"); // OFFICE_STAFF, TAMIL_LABOUR, HINDI_LABOUR, CONTRACTOR_TEAM
     const status = searchParams.get("status") || "ACTIVE"; // ACTIVE, ARCHIVED, ALL
     const search = searchParams.get("search")?.toLowerCase().trim();
-    const companyUnit = searchParams.get("companyUnit");
 
     // Contractors handling (strictly scoped by tenant.companyId)
     if (category === "CONTRACTOR_TEAM" || category === "CONTRACTOR") {
-      const [contractors, srOfficeCount, inviOfficeCount, tamilCount, hindiCount, contractorCount, kycMetrics] = await Promise.all([
+      const [contractors, srOfficeCount, tamilCount, hindiCount, contractorCount, kycMetrics] = await Promise.all([
         prisma.contractor.findMany({
           where: {
             companyId: tenant.companyId,
@@ -179,12 +174,11 @@ export async function GET(request: Request) {
           },
           orderBy: { code: "asc" },
         }),
-        prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, status: "ACTIVE", category: "OFFICE_STAFF", companyUnit: "STANDARD_ROOFS" } }),
-        prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, status: "ACTIVE", category: "OFFICE_STAFF", companyUnit: "INVI_CREATION" } }),
-        prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, status: "ACTIVE", category: "TAMIL_LABOUR" } }),
-        prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, status: "ACTIVE", category: "HINDI_LABOUR" } }),
+        prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, companyUnit: tenant.companyUnit, status: "ACTIVE", category: "OFFICE_STAFF" } }),
+        prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, companyUnit: tenant.companyUnit, status: "ACTIVE", category: "TAMIL_LABOUR" } }),
+        prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, companyUnit: tenant.companyUnit, status: "ACTIVE", category: "HINDI_LABOUR" } }),
         prisma.contractor.count({ where: { companyId: tenant.companyId, status: "ACTIVE" } }),
-        computeOrgKycMetrics(tenant.companyId),
+        computeOrgKycMetrics(tenant.companyId, tenant.companyUnit),
       ]);
 
       const currentMonthIST = getTodayISTDateString().slice(0, 7);
@@ -222,21 +216,19 @@ export async function GET(request: Request) {
         },
         segmentCounts: {
           srOffice: srOfficeCount,
-          inviOffice: inviOfficeCount,
           tamil: tamilCount,
           hindi: hindiCount,
           contractor: contractorCount,
-          total: srOfficeCount + inviOfficeCount + tamilCount + hindiCount + contractorCount,
+          total: srOfficeCount + tamilCount + hindiCount + contractorCount,
         },
         kycHealth: kycMetrics.kycHealth,
         kycSummary: kycMetrics.kycSummary,
       });
     }
 
-    const where: any = { companyId: tenant.companyId };
+    const where: any = { companyId: tenant.companyId, companyUnit: tenant.companyUnit };
     if (status !== "ALL") where.status = status;
     if (category) where.category = category;
-    if (companyUnit) where.companyUnit = companyUnit;
 
     if (search) {
       where.OR = [
@@ -255,7 +247,7 @@ export async function GET(request: Request) {
 
     const isSuperAdmin = tenant.isSuperAdmin;
 
-    const [rawLabourers, srOfficeCount, inviOfficeCount, tamilCount, hindiCount, contractorCount, kycMetrics] = await Promise.all([
+    const [rawLabourers, srOfficeCount, tamilCount, hindiCount, contractorCount, kycMetrics] = await Promise.all([
       prisma.employeeOrLabour.findMany({
         where,
         include: {
@@ -281,12 +273,11 @@ export async function GET(request: Request) {
           { employeeCode: "asc" },
         ],
       }),
-      prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, status: "ACTIVE", category: "OFFICE_STAFF", companyUnit: "STANDARD_ROOFS" } }),
-      prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, status: "ACTIVE", category: "OFFICE_STAFF", companyUnit: "INVI_CREATION" } }),
-      prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, status: "ACTIVE", category: "TAMIL_LABOUR" } }),
-      prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, status: "ACTIVE", category: "HINDI_LABOUR" } }),
+      prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, companyUnit: tenant.companyUnit, status: "ACTIVE", category: "OFFICE_STAFF" } }),
+      prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, companyUnit: tenant.companyUnit, status: "ACTIVE", category: "TAMIL_LABOUR" } }),
+      prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, companyUnit: tenant.companyUnit, status: "ACTIVE", category: "HINDI_LABOUR" } }),
       prisma.contractor.count({ where: { companyId: tenant.companyId, status: "ACTIVE" } }),
-      computeOrgKycMetrics(tenant.companyId),
+      computeOrgKycMetrics(tenant.companyId, tenant.companyUnit),
     ]);
 
     const currentMonthIST = getTodayISTDateString().slice(0, 7);
@@ -336,11 +327,10 @@ export async function GET(request: Request) {
       },
       segmentCounts: {
         srOffice: srOfficeCount,
-        inviOffice: inviOfficeCount,
         tamil: tamilCount,
         hindi: hindiCount,
         contractor: contractorCount,
-        total: srOfficeCount + inviOfficeCount + tamilCount + hindiCount + contractorCount,
+        total: srOfficeCount + tamilCount + hindiCount + contractorCount,
       },
       kycHealth: kycMetrics.kycHealth,
       kycSummary: kycMetrics.kycSummary,
@@ -560,8 +550,8 @@ export async function POST(request: Request) {
         bankIfsc: cleanIfsc,
         ifscCode: cleanIfsc,
         bankBranch: bankBranch || null,
-        designation: designation || (category === "OFFICE_STAFF" ? (targetUnit === "INVI_CREATION" ? null : "Staff") : "Site Helper"),
-        role: role || designation || (category === "OFFICE_STAFF" ? (targetUnit === "INVI_CREATION" ? null : "Staff") : "Site Helper"),
+        designation: designation || (category === "OFFICE_STAFF" ? "Staff" : "Site Helper"),
+        role: role || designation || (category === "OFFICE_STAFF" ? "Staff" : "Site Helper"),
         category,
         companyUnit: targetUnit,
         companyId: tenant.companyId,
@@ -626,7 +616,6 @@ export async function PUT(request: Request) {
       designation,
       role,
       category,
-      companyUnit,
       dailyWage,
       monthlySalary,
       baseWage,

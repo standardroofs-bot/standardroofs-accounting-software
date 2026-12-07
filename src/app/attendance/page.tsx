@@ -95,7 +95,7 @@ interface EmployeeItem {
   designation?: string | null;
   role?: string | null;
   category: "OFFICE_STAFF" | "TAMIL_LABOUR" | "HINDI_LABOUR" | "CONTRACTOR_TEAM";
-  companyUnit: "STANDARD_ROOFS" | "INVI_CREATION";
+  companyUnit: "STANDARD_ROOFS";
   dailyWage?: number | null;
   monthlySalary?: number | null;
   dateOfJoining?: string | null;
@@ -287,7 +287,6 @@ export default function AttendancePage() {
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState("");
-  const [companyUnitFilter, setCompanyUnitFilter] = useState<"ALL" | "STANDARD_ROOFS" | "INVI_CREATION">("ALL");
 
   // Modals & Popovers
   const [showImportModal, setShowImportModal] = useState(false);
@@ -502,9 +501,6 @@ export default function AttendancePage() {
             if (data.success) {
               if (data.activeCompany) {
                 setActiveCompany(data.activeCompany);
-                if (data.activeCompany.id === "invi-creation") {
-                  setActiveTab("office");
-                }
               }
               setEmployees(data.employees || []);
               setContractorLogs(data.contractorLogs || []);
@@ -903,10 +899,6 @@ export default function AttendancePage() {
       if (activeTab === "tamil" && emp.category !== "TAMIL_LABOUR") return false;
       if (activeTab === "hindi" && emp.category !== "HINDI_LABOUR") return false;
 
-      if (activeTab === "office" && companyUnitFilter !== "ALL" && emp.companyUnit !== companyUnitFilter) {
-        return false;
-      }
-
       if (searchQuery) {
         const q = searchQuery.toLowerCase();
         const matchesName = emp.name.toLowerCase().includes(q);
@@ -917,7 +909,7 @@ export default function AttendancePage() {
       }
       return true;
     });
-  }, [employees, activeTab, companyUnitFilter, searchQuery]);
+  }, [employees, activeTab, searchQuery]);
 
   // Mark status helper with Optimistic UI
   const handleMarkStatus = async (
@@ -1486,7 +1478,7 @@ export default function AttendancePage() {
         "Emp Code": emp.employeeCode,
         Name: emp.name,
         Role: emp.designation || emp.role || "Worker",
-        Unit: emp.companyUnit === "INVI_CREATION" ? "Invi Creation" : "Standard Roofs",
+        Unit: "Standard Roofs",
       };
 
       let p = 0;
@@ -1653,7 +1645,7 @@ export default function AttendancePage() {
       )}
 
       {/* 2. TOP REAL-TIME ATTENDANCE KPI CARDS (TENANT ISOLATED) */}
-      <div className={`grid gap-3 ${activeCompany?.id === "invi-creation" ? "grid-cols-1 max-w-sm" : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"}`}>
+      <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
         {/* KPI 1: Office Staff Presence */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-3 shadow-2xs flex flex-col justify-between">
           <div>
@@ -1694,8 +1686,6 @@ export default function AttendancePage() {
           </div>
         </div>
 
-        {activeCompany?.id !== "invi-creation" && (
-        <>
         {/* KPI 2: Active Tamil Site Labours */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-3 shadow-2xs flex flex-col justify-between">
           <div>
@@ -1800,8 +1790,6 @@ export default function AttendancePage() {
             <div className="bg-amber-500 h-full w-[70%]" />
           </div>
         </div>
-        </>
-        )}
       </div>
 
       {/* 3. DEDICATED SUBTAB NAVIGATION & CONTROL STRIP */}
@@ -1827,8 +1815,6 @@ export default function AttendancePage() {
               </span>
             </button>
 
-            {activeCompany?.id !== "invi-creation" && (
-            <>
             <button
               onClick={() => setActiveTab("tamil")}
               className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
@@ -1879,8 +1865,6 @@ export default function AttendancePage() {
                 {contractorsFromDb.length}
               </span>
             </button>
-            </>
-            )}
           </div>
 
           {/* Right Toolbar Controls with consistent 38px height */}
@@ -2006,38 +1990,6 @@ export default function AttendancePage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {activeTab === "office" && (
-              <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg h-[34px]">
-                <button
-                  type="button"
-                  onClick={() => setCompanyUnitFilter("ALL")}
-                  className={`px-2.5 h-full rounded-md font-bold text-[11px] transition cursor-pointer ${
-                    companyUnitFilter === "ALL" ? "bg-white dark:bg-slate-900 text-blue-600 shadow-2xs" : "text-slate-500"
-                  }`}
-                >
-                  All (13)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCompanyUnitFilter("STANDARD_ROOFS")}
-                  className={`px-2.5 h-full rounded-md font-bold text-[11px] transition cursor-pointer ${
-                    companyUnitFilter === "STANDARD_ROOFS" ? "bg-white dark:bg-slate-900 text-blue-600 shadow-2xs" : "text-slate-500"
-                  }`}
-                >
-                  Standard Roofs (10)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCompanyUnitFilter("INVI_CREATION")}
-                  className={`px-2.5 h-full rounded-md font-bold text-[11px] transition cursor-pointer ${
-                    companyUnitFilter === "INVI_CREATION" ? "bg-white dark:bg-slate-900 text-blue-600 shadow-2xs" : "text-slate-500"
-                  }`}
-                >
-                  Invi Creation (3)
-                </button>
-              </div>
-            )}
-
             {(activeTab === "tamil" || activeTab === "hindi") && (
               <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg h-[34px]">
                 {(
@@ -2410,7 +2362,6 @@ export default function AttendancePage() {
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase font-bold text-slate-400">
                   <th className="py-3 px-3">ID & Personnel (Click for Dossier)</th>
                   <th className="py-3 px-3">Role / Designation</th>
-                  {activeTab === "office" && <th className="py-3 px-3">Company Unit</th>}
                   {activeTab !== "office" && <th className="py-3 px-3">Morning &amp; Evening Site</th>}
                   {activeTab !== "office" && <th className="py-3 px-3 text-right">Daily Advance (₹)</th>}
                   {activeTab === "office" && <th className="py-3 px-3 text-center">In Time</th>}
@@ -2732,21 +2683,6 @@ export default function AttendancePage() {
                           </span>
                         ) : null}
                       </td>
-
-                      {/* Company Unit for Office */}
-                      {activeTab === "office" && (
-                        <td className="py-3 px-3">
-                          <span
-                            className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                              emp.companyUnit === "INVI_CREATION"
-                                ? "bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300"
-                                : "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300"
-                            }`}
-                          >
-                            {emp.companyUnit === "INVI_CREATION" ? "Invi Creation" : "Standard Roofs"}
-                          </span>
-                        </td>
-                      )}
 
                       {/* Site Location for Labours (Morning + Evening Split) */}
                       {activeTab !== "office" && (
@@ -4868,16 +4804,11 @@ export default function AttendancePage() {
                       {employees
                         .filter((e) => e.category === "OFFICE_STAFF")
                         .map((emp) => {
-                          const isInvi =
-                            emp.companyUnit === "INVI_CREATION" ||
-                            (emp.employeeCode && emp.employeeCode.toLowerCase().startsWith("invi"));
                           return (
                             <option key={emp.id} value={emp.id}>
-                              {isInvi
-                                ? `${emp.employeeCode} • ${emp.name}`
-                                : `${emp.employeeCode} • ${emp.name}${
-                                    emp.designation || emp.role ? ` (${emp.designation || emp.role})` : ""
-                                  } - Standard Roofs`}
+                              {`${emp.employeeCode} • ${emp.name}${
+                                emp.designation || emp.role ? ` (${emp.designation || emp.role})` : ""
+                              } - Standard Roofs`}
                             </option>
                           );
                         })}

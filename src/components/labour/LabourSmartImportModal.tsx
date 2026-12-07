@@ -25,11 +25,10 @@ interface LabourSmartImportModalProps {
   isOpen: boolean;
   onClose: () => void;
   defaultCategory?: "OFFICE_STAFF" | "TAMIL_LABOUR" | "HINDI_LABOUR" | "CONTRACTOR_TEAM";
-  defaultCompanyUnit?: "STANDARD_ROOFS" | "INVI_CREATION";
   onImportComplete?: () => void;
 }
 
-type SegmentKey = "SR_OFFICE" | "INVI_OFFICE" | "TAMIL" | "HINDI" | "CONTRACTOR";
+type SegmentKey = "SR_OFFICE" | "TAMIL" | "HINDI" | "CONTRACTOR";
 
 interface ColumnDef {
   key: string;
@@ -44,7 +43,7 @@ const SEGMENT_CONFIGS: Record<
     title: string;
     icon: any;
     category: "OFFICE_STAFF" | "TAMIL_LABOUR" | "HINDI_LABOUR" | "CONTRACTOR_TEAM";
-    companyUnit: "STANDARD_ROOFS" | "INVI_CREATION";
+    companyUnit: "STANDARD_ROOFS";
     badgeClass: string;
     columns: ColumnDef[];
   }
@@ -73,30 +72,6 @@ const SEGMENT_CONFIGS: Record<
       { key: "tenthDetails", label: "10th Details", example: "Govt School, 2010, 85%", required: false },
       { key: "twelfthDetails", label: "12th Details", example: "Model HSS, 2012, 82%", required: false },
       { key: "graduationDetails", label: "Graduation", example: "BE Civil, 2016, 78%", required: false },
-    ],
-  },
-  INVI_OFFICE: {
-    title: "Invi Creation Team",
-    icon: Users2,
-    category: "OFFICE_STAFF",
-    companyUnit: "INVI_CREATION",
-    badgeClass: "bg-purple-50 text-purple-700 border-purple-200",
-    columns: [
-      { key: "employeeCode", label: "Employee Code", example: "Invi004", required: true },
-      { key: "name", label: "Full Name", example: "Priya D", required: true },
-      { key: "fatherName", label: "Father Name", example: "Dhanapal", required: false },
-      { key: "dob", label: "Date of Birth", example: "1998-04-12", required: false },
-      { key: "phone", label: "Phone", example: "9876501234", required: false },
-      { key: "designation", label: "Designation", example: "", required: false },
-      { key: "address", label: "Address", example: "Coimbatore, Tamil Nadu", required: false },
-      { key: "monthlySalary", label: "Monthly Salary (₹)", example: "20000", required: false },
-      { key: "aadhaarNumber", label: "Aadhaar Number", example: "456789123456", required: false },
-      { key: "panNumber", label: "PAN Number", example: "XYZPK4321A", required: false },
-      { key: "bankName", label: "Bank Name", example: "HDFC Bank", required: false },
-      { key: "bankAccountNo", label: "Bank Account No", example: "5010049281920", required: false },
-      { key: "bankIfsc", label: "IFSC Code", example: "HDFC0000123", required: false },
-      { key: "bankBranch", label: "Branch", example: "Gandhipuram", required: false },
-      { key: "graduationDetails", label: "Graduation", example: "B.Sc CS, 2019, 80%", required: false },
     ],
   },
   TAMIL: {
@@ -166,14 +141,11 @@ export default function LabourSmartImportModal({
   isOpen,
   onClose,
   defaultCategory = "OFFICE_STAFF",
-  defaultCompanyUnit = "STANDARD_ROOFS",
   onImportComplete,
 }: LabourSmartImportModalProps) {
   // Determine initial segment
   const getInitialSegment = (): SegmentKey => {
-    if (defaultCategory === "OFFICE_STAFF") {
-      return defaultCompanyUnit === "INVI_CREATION" ? "INVI_OFFICE" : "SR_OFFICE";
-    }
+    if (defaultCategory === "OFFICE_STAFF") return "SR_OFFICE";
     if (defaultCategory === "TAMIL_LABOUR") return "TAMIL";
     if (defaultCategory === "HINDI_LABOUR") return "HINDI";
     if (defaultCategory === "CONTRACTOR_TEAM") return "CONTRACTOR";

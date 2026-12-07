@@ -96,7 +96,7 @@ export default function UniversalAttendanceExportModal({
           "Full Name": emp.name,
           "Role / Designation": emp.designation || emp.role || "Workforce",
           Category: emp.category?.replace(/_/g, " "),
-          "Company Unit": emp.companyUnit === "INVI_CREATION" ? "Invi Creation" : "Standard Roofs",
+          "Company Unit": "Standard Roofs",
           "Present (P)": pTotal,
           "1-Hr Perm (1H)": p1hTotal,
           "Mrg Perm": mrgPermTotal,

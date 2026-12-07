@@ -244,7 +244,7 @@ export default function EmployeeMultiYearDossierModal({
               <td style="width: 25%;"><strong>Employee:</strong> ${employee.name}</td>
               <td style="width: 25%;"><strong>Code:</strong> <span style="font-family: monospace; font-weight: bold;">${employee.employeeCode}</span></td>
               <td style="width: 25%;"><strong>Role / Designation:</strong> ${employee.designation || employee.role || 'Workforce'}</td>
-              <td style="width: 25%;"><strong>Company Unit:</strong> ${employee.companyUnit === 'INVI_CREATION' ? 'Invi Creation' : 'Standard Roofs'}</td>
+              <td style="width: 25%;"><strong>Company Unit:</strong> Standard Roofs</td>
             </tr>
           </table>
 
@@ -405,7 +405,7 @@ export default function EmployeeMultiYearDossierModal({
       "Field / Month": "144, Vellakkal Medu, Nasiyanur Post, Erode 638107, Tamil Nadu",
       "Metric / Value": `Employee: ${employee.name} (${employee.employeeCode})`,
       "Payable / Status": `Role: ${employee.designation || employee.role || "Workforce"}`,
-      "Overtime / Hours": `Company Unit: ${employee.companyUnit === "INVI_CREATION" ? "Invi Creation" : "Standard Roofs"}`,
+      "Overtime / Hours": `Company Unit: Standard Roofs`,
       Details: `Report Period: Annual ${activeYear}`,
     });
 
@@ -546,7 +546,7 @@ export default function EmployeeMultiYearDossierModal({
                 </span>
                 {employee.companyUnit && (
                   <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
-                    {employee.companyUnit === "INVI_CREATION" ? "Invi Creation" : "Standard Roofs"}
+                    Standard Roofs
                   </span>
                 )}
                 <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
@@ -1256,7 +1256,7 @@ export default function EmployeeMultiYearDossierModal({
               <div><span className="text-[9px] font-bold text-slate-500 uppercase block">Name</span><strong>{employee.name}</strong></div>
               <div><span className="text-[9px] font-bold text-slate-500 uppercase block">Code</span><strong className="font-mono">{employee.employeeCode}</strong></div>
               <div><span className="text-[9px] font-bold text-slate-500 uppercase block">Role</span><strong>{employee.designation || employee.role || "Workforce"}</strong></div>
-              <div><span className="text-[9px] font-bold text-slate-500 uppercase block">Unit</span><strong>{employee.companyUnit === "INVI_CREATION" ? "Invi Creation" : "Standard Roofs"}</strong></div>
+              <div><span className="text-[9px] font-bold text-slate-500 uppercase block">Unit</span><strong>Standard Roofs</strong></div>
             </div>
           </div>
 

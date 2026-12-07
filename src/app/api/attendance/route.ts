@@ -38,7 +38,6 @@ export async function GET(request: Request) {
     const dateStr = searchParams.get("date") || getTodayISTDateString(); // live auto-today default
     const monthStr = searchParams.get("month") || dateStr.substring(0, 7); // YYYY-MM
     const category = searchParams.get("category"); // OFFICE_STAFF, TAMIL_LABOUR, HINDI_LABOUR
-    const companyUnit = searchParams.get("companyUnit"); // STANDARD_ROOFS, INVI_CREATION
     const activeFilter = searchParams.get("activeFilter") || "active"; // active | inactive | all
 
     const targetDate = new Date(`${dateStr}T00:00:00.000Z`);
@@ -48,10 +47,11 @@ export async function GET(request: Request) {
     const startOfMonth = new Date(Date.UTC(year, month - 1, 1));
     const endOfMonth = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
 
-    // Strictly isolate active employees by tenant.companyId
+    // Strictly isolate active employees by tenant.companyId and active company unit
     const whereEmployee: any = {
       status: "ACTIVE",
       companyId: tenant.companyId,
+      companyUnit: tenant.companyUnit,
     };
     if (activeFilter === "active") {
       whereEmployee.isActive = true;
@@ -66,7 +66,6 @@ export async function GET(request: Request) {
       whereEmployee.employmentStatus = { not: "RELIEVED" };
     }
     if (category) whereEmployee.category = category;
-    if (companyUnit) whereEmployee.companyUnit = companyUnit;
 
     let employees: any[] = [];
     let targetDateAttendance: any[] = [];
@@ -133,6 +132,7 @@ export async function GET(request: Request) {
           prisma.leaveRequest.findMany({
             where: {
               companyId: tenant.companyId,
+              employee: { companyUnit: tenant.companyUnit },
               OR: [
                 { startDate: { gte: startOfMonth, lte: endOfMonth } },
                 { endDate: { gte: startOfMonth, lte: endOfMonth } },

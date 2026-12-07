@@ -45,7 +45,7 @@ interface PersonnelItem {
   designation?: string | null;
   role?: string | null;
   category: "OFFICE_STAFF" | "TAMIL_LABOUR" | "HINDI_LABOUR" | "CONTRACTOR_TEAM";
-  companyUnit?: "STANDARD_ROOFS" | "INVI_CREATION" | null;
+  companyUnit?: "STANDARD_ROOFS" | null;
   phone?: string | null;
   dailyWage?: number | null;
   monthlySalary?: number | null;
@@ -95,7 +95,7 @@ export default function AttendanceSettingsModal({
     employeeCode: "",
     empCode: "",
     category: "OFFICE_STAFF" as "OFFICE_STAFF" | "TAMIL_LABOUR" | "HINDI_LABOUR" | "CONTRACTOR_TEAM",
-    companyUnit: "STANDARD_ROOFS" as "STANDARD_ROOFS" | "INVI_CREATION",
+    companyUnit: "STANDARD_ROOFS" as "STANDARD_ROOFS",
     designation: "",
     role: "",
     phone: "",
@@ -619,7 +619,7 @@ export default function AttendanceSettingsModal({
 
                           {/* Company Unit */}
                           <td className="py-2.5 px-3 text-slate-500 text-[11px]">
-                            {person.companyUnit === "INVI_CREATION" ? "Invi Creation" : "Standard Roofs"}
+                            Standard Roofs
                           </td>
 
                           {/* Phone */}
@@ -899,7 +899,7 @@ export default function AttendanceSettingsModal({
               <div className="p-4 rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/20 space-y-2.5">
                 <h4 className="text-sm font-extrabold text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
                   <Building size={16} className="text-emerald-600" />
-                  <span>Rule Set A — Office Employees (Standard Roofs & Invi)</span>
+                  <span>Rule Set A — Office Employees (Standard Roofs)</span>
                 </h4>
                 <ul className="text-xs text-slate-600 dark:text-slate-300 space-y-1.5 list-disc pl-4">
                   <li><strong>Work Week:</strong> 6 days per week (Monday through Saturday).</li>
@@ -991,10 +991,10 @@ export default function AttendanceSettingsModal({
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900">
               <div className="bg-slate-50 dark:bg-slate-800/60 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
                 <span className="text-xs font-black uppercase tracking-wider text-slate-500">
-                  13 Registered Office Staff Logins
+                  10 Registered Office Staff Logins
                 </span>
                 <span className="text-[11px] font-bold text-slate-400">
-                  Standard Roofs (10) • Invi Creation (3)
+                  Standard Roofs (10)
                 </span>
               </div>
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1009,9 +1009,6 @@ export default function AttendanceSettingsModal({
                   { code: "SR008", name: "Adhi", email: "adhi@standardroofs.com", role: "AI Prompt Engineer", unit: "Standard Roofs" },
                   { code: "SR009", name: "Gowri", email: "gowri@standardroofs.com", role: "Senior Manager", unit: "Standard Roofs" },
                   { code: "SR010", name: "Kaviya", email: "kaviya@standardroofs.com", role: "Data Ops", unit: "Standard Roofs" },
-                  { code: "Invi001", name: "Indhu", email: "indhu@invicreation.com", role: "UI/UX Designer", unit: "Invi Creation" },
-                  { code: "Invi002", name: "Malar", email: "malar@invicreation.com", role: "Full-Stack Developer", unit: "Invi Creation" },
-                  { code: "Invi003", name: "Keerthika", email: "keerthika@invicreation.com", role: "Operations Specialist", unit: "Invi Creation" },
                 ].map((s) => (
                   <div key={s.code} className="p-3 px-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
                     <div className="flex items-center gap-3">
@@ -1136,7 +1133,6 @@ export default function AttendanceSettingsModal({
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
                   >
                     <option value="STANDARD_ROOFS">Standard Roofs</option>
-                    <option value="INVI_CREATION">Invi Creation</option>
                   </select>
                 </div>
               </div>

@@ -62,7 +62,7 @@ import {
   extractUploadedFileName,
 } from "@/lib/uiFormatters";
 
-type SegmentType = "SR_OFFICE" | "INVI_OFFICE" | "TAMIL" | "HINDI" | "CONTRACTOR";
+type SegmentType = "SR_OFFICE" | "TAMIL" | "HINDI" | "CONTRACTOR";
 
 const EDITORIAL_AVATARS = [
   "bg-indigo-50 text-indigo-700 border border-indigo-200/70",
@@ -263,7 +263,6 @@ export default function LabourWorkforceMasterPage() {
   }, []);
   const [loading, setLoading] = useState(true);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
-  const [activeOrgId, setActiveOrgId] = useState<string>("standard-roofs");
   const [showSalaries, setShowSalaries] = useState(false);
   const [copiedPhoneId, setCopiedPhoneId] = useState<string | null>(null);
   const [spotlightWorkerId, setSpotlightWorkerId] = useState<string | null>(null);
@@ -273,7 +272,6 @@ export default function LabourWorkforceMasterPage() {
   const [quickFilter, setQuickFilter] = useState<"ALL" | "KYC_COMPLETE" | "MISSING_KYC" | "ACTIVE" | "RELIEVED">("ALL");
   const [kycHealth, setKycHealth] = useState({
     srOffice: 0,
-    inviOffice: 0,
     tamil: 0,
     hindi: 0,
     contractor: 0,
@@ -295,12 +293,6 @@ export default function LabourWorkforceMasterPage() {
         if (d.success) {
           const role = String(d.user?.role || "").toUpperCase();
           if (role === "SUPER_ADMIN" || role === "MANAGING_DIRECTOR") setIsSuperAdmin(true);
-          if (d.user?.activeCompanyId) {
-            setActiveOrgId(d.user.activeCompanyId);
-            if (d.user.activeCompanyId === "invi-creation") {
-              setActiveSegment("INVI_OFFICE");
-            }
-          }
         }
       })
       .catch(() => {});
@@ -310,11 +302,10 @@ export default function LabourWorkforceMasterPage() {
   const [workers, setWorkers] = useState<any[]>([]);
   const [segmentCounts, setSegmentCounts] = useState({
     srOffice: 10,
-    inviOffice: 3,
     tamil: 71,
     hindi: 5,
     contractor: 6,
-    total: 95,
+    total: 92,
   });
 
   // Modals state
@@ -393,10 +384,6 @@ export default function LabourWorkforceMasterPage() {
 
       if (activeSegment === "SR_OFFICE") {
         params.set("category", "OFFICE_STAFF");
-        params.set("companyUnit", "STANDARD_ROOFS");
-      } else if (activeSegment === "INVI_OFFICE") {
-        params.set("category", "OFFICE_STAFF");
-        params.set("companyUnit", "INVI_CREATION");
       } else if (activeSegment === "TAMIL") {
         params.set("category", "TAMIL_LABOUR");
       } else if (activeSegment === "HINDI") {
@@ -442,13 +429,7 @@ export default function LabourWorkforceMasterPage() {
     let mSal = 15000;
     let dWage = 850;
 
-    if (activeSegment === "INVI_OFFICE") {
-      cat = "OFFICE_STAFF";
-      unit = "INVI_CREATION";
-      desig = ""; // Kept blank for Invi team
-      mSal = 15000;
-      dWage = 0;
-    } else if (activeSegment === "TAMIL") {
+    if (activeSegment === "TAMIL") {
       cat = "TAMIL_LABOUR";
       desig = "Fitter / Layer";
       mSal = 0;
@@ -686,9 +667,7 @@ export default function LabourWorkforceMasterPage() {
       "Full Name": w.name,
       "Father / Lead": w.fatherName || w.contractorLeadName || "—",
       "Segment / Unit":
-        w.companyUnit === "INVI_CREATION"
-          ? "Invi Creation"
-          : w.category === "OFFICE_STAFF"
+        w.category === "OFFICE_STAFF"
           ? "Standard Roofs Office"
           : w.category === "TAMIL_LABOUR"
           ? "Tamil Site Labour"
@@ -736,7 +715,7 @@ export default function LabourWorkforceMasterPage() {
       {/* 1. TOP MODULE HEADER WITH ANALYTICS & QUICK ACTIONS */}
       <ModuleHeaderWithAnalytics
         title="Standard People Directory (HR & KYC Hub)"
-        subtitle="Single Master Source of Truth for Standard Roofs Office, Invi Digital Hub, Tamil Labours, Hindi Crew & Contractors"
+        subtitle="Single Master Source of Truth for Standard Roofs Office, Tamil Labours, Hindi Crew & Contractors"
         storageKey="sr_labour_show_analytics"
         totalCount={segmentCounts.total}
         activeCount={segmentCounts.total}
@@ -745,8 +724,6 @@ export default function LabourWorkforceMasterPage() {
           label: `+ Add to ${
             activeSegment === "SR_OFFICE"
               ? "SR Office"
-              : activeSegment === "INVI_OFFICE"
-              ? "Invi Team"
               : activeSegment === "TAMIL"
               ? "Tamil Labour"
               : activeSegment === "HINDI"
@@ -810,25 +787,21 @@ export default function LabourWorkforceMasterPage() {
           },
           {
             title: "Workforce Headcount Distribution",
-            description: activeOrgId === "invi-creation" ? "Invi Creation digital hub workforce" : "Breakdown across functional teams",
+            description: "Breakdown across functional teams",
             type: "bar",
-            data:
-              activeOrgId === "invi-creation"
-                ? [{ name: "Invi Hub", value: segmentCounts.inviOffice, color: "#8b5cf6" }]
-                : [
-                    { name: "SR Office", value: segmentCounts.srOffice, color: "#2563eb" },
-                    { name: "Tamil Labours", value: segmentCounts.tamil, color: "#10b981" },
-                    { name: "Hindi Crew", value: segmentCounts.hindi, color: "#f59e0b" },
-                    { name: "Contractors", value: segmentCounts.contractor, color: "#ec4899" },
-                  ],
+            data: [
+              { name: "SR Office", value: segmentCounts.srOffice, color: "#2563eb" },
+              { name: "Tamil Labours", value: segmentCounts.tamil, color: "#10b981" },
+              { name: "Hindi Crew", value: segmentCounts.hindi, color: "#f59e0b" },
+              { name: "Contractors", value: segmentCounts.contractor, color: "#ec4899" },
+            ],
           },
         ]}
       />
 
       {/* 2. TENANT-ISOLATED HRIS SEGMENT CARDS */}
-      <div className={`grid gap-3.5 ${activeOrgId === "invi-creation" ? "grid-cols-1 max-w-sm" : "grid-cols-2 lg:grid-cols-4"}`}>
+      <div className="grid gap-3.5 grid-cols-2 lg:grid-cols-4">
         {/* Tab 1: Standard Roofs Office */}
-        {activeOrgId !== "invi-creation" && (
         <button
           type="button"
           onClick={() => setActiveSegment("SR_OFFICE")}
@@ -870,55 +843,7 @@ export default function LabourWorkforceMasterPage() {
             </div>
           </div>
         </button>
-        )}
 
-        {/* Tab 2: Invi Creation Team */}
-        {activeOrgId === "invi-creation" && (
-        <button
-          type="button"
-          onClick={() => setActiveSegment("INVI_OFFICE")}
-          className={`rounded-2xl border text-left transition-all duration-200 relative overflow-hidden flex flex-col justify-between cursor-pointer group ${
-            activeSegment === "INVI_OFFICE"
-              ? "bg-white dark:bg-slate-900 border-purple-500/80 ring-2 ring-purple-500/30 shadow-lg shadow-purple-500/10 scale-[1.01]"
-              : "bg-white/95 dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 hover:border-purple-300 hover:shadow-md"
-          }`}
-        >
-          <div className="h-1.5 w-full bg-gradient-to-r from-purple-600 via-fuchsia-600 to-indigo-600" />
-          <div className="p-4 sm:p-5 flex flex-col justify-between flex-1">
-            <div className="flex items-center justify-between">
-              <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center transition-transform group-hover:scale-105 ${
-                  activeSegment === "INVI_OFFICE"
-                    ? "bg-gradient-to-br from-purple-600 to-fuchsia-600 text-white shadow-sm"
-                    : "bg-purple-50 text-purple-600 border border-purple-200/60"
-                }`}
-              >
-                <Users2 className="w-5 h-5" />
-              </div>
-              <div className="text-right">
-                <span className="text-3xl font-black text-slate-900 dark:text-slate-100 font-mono tabular-nums">
-                  {segmentCounts.inviOffice}
-                </span>
-                <span className="flex items-center gap-1 text-[11px] text-purple-600 font-bold justify-end mt-0.5">
-                  <span className="w-2 h-2 rounded-full bg-purple-500 animate-pulse" />
-                  Digital Hub
-                </span>
-              </div>
-            </div>
-            <div className="mt-3.5">
-              <h4 className="text-[15px] font-bold text-slate-900 dark:text-slate-100 tracking-tight">Invi Creation Team</h4>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">Invi001 – Invi003 • Tech & Creative</p>
-              <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
-                <span className="text-slate-400 font-semibold">KYC Health</span>
-                <span className="font-bold text-purple-600 tabular-nums">{kycHealth.inviOffice}% Complete</span>
-              </div>
-            </div>
-          </div>
-        </button>
-        )}
-
-        {activeOrgId !== "invi-creation" && (
-        <>
         {/* Tab 3: Tamil Site Labours */}
         <button
           type="button"
@@ -1047,8 +972,6 @@ export default function LabourWorkforceMasterPage() {
             </div>
           </div>
         </button>
-        </>
-        )}
       </div>
 
       {/* 3. EXECUTIVE HRIS TOOLBAR, QUICK FILTERS & SEARCH */}
@@ -1245,8 +1168,6 @@ export default function LabourWorkforceMasterPage() {
 
                         const rawRole = isContractor
                           ? w.tradeSpecialty || w.specialty || "Roofing & Fabrication"
-                          : activeSegment === "INVI_OFFICE"
-                          ? w.designation || w.role || "Digital Hub"
                           : w.designation || w.role || "Staff";
                         const roleLabel = toTitleCase(rawRole);
 
@@ -2010,7 +1931,6 @@ export default function LabourWorkforceMasterPage() {
             ? "CONTRACTOR_TEAM"
             : "OFFICE_STAFF"
         }
-        defaultCompanyUnit={activeSegment === "INVI_OFFICE" ? "INVI_CREATION" : "STANDARD_ROOFS"}
         onImportComplete={fetchWorkers}
       />
 
@@ -2251,7 +2171,6 @@ export default function LabourWorkforceMasterPage() {
                           className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold outline-none focus:border-blue-500"
                         >
                           <option value="STANDARD_ROOFS">Standard Roofs</option>
-                          <option value="INVI_CREATION">Invi Creation</option>
                         </select>
                       </div>
 
@@ -2261,7 +2180,7 @@ export default function LabourWorkforceMasterPage() {
                         </label>
                         <input
                           type="text"
-                          placeholder={formData.companyUnit === "INVI_CREATION" ? "(Optional)" : "e.g. Fitter, Welder, HR"}
+                          placeholder="e.g. Fitter, Welder, HR"
                           value={formData.designation || formData.tradeSpecialty}
                           onChange={(e) =>
                             setFormData({
