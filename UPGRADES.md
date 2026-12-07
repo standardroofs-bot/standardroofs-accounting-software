@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-07 | Advance Carry-Forward & History Timeline (`GET /api/advances/history`)**
+  Added chronological per-worker advance history endpoint reconciling `AttendanceRecord.dailyAdvance`, `EmployeeAdvance`, and `PayrollItem.advanceDeduction` (excluding legacy `LabourAdvance` to avoid double-counting) with running carry-forward balance.
+  Files: `src/app/api/advances/history/route.ts`
+
 - **2026-12-07 | Site-Wise Role Filters (`PROJECT_MANAGER` / `SITE_SUPERVISOR`)**
   Added `getSiteScopeForSession` server-side site scoping in `src/lib/siteScope.ts` and enforced it in `GET /api/labour/reports` and `GET /api/attendance/sites` without restricting `SUPER_ADMIN`, `MANAGING_DIRECTOR`, `HR_MANAGER`, `ACCOUNTANT`, or `VIEWER`.
   Files: `src/lib/siteScope.ts`, `src/app/api/labour/reports/route.ts`, `src/app/api/attendance/sites/route.ts`
