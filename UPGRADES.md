@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-08 | Batch A: Schema, Org Chart, HR Analytics & Workforce Validation**
+  Applied approved `prisma/schema.prisma` additions (`User.googleSub`, `EmployeeOrLabour` reporting hierarchy, marital/family fields, `policySigned`, appointment letter fields), added `src/lib/workforceOrg.ts`, `GET /api/labour/org-chart`, `/people/org-chart` UI with 4 HR Analytics KPIs, and Sidebar/`/people` links.
+  Files: `prisma/schema.prisma`, `src/lib/workforceOrg.ts`, `src/app/api/labour/org-chart/route.ts`, `src/app/people/org-chart/page.tsx`, `src/components/layout/Sidebar.tsx`, `src/app/people/page.tsx`
+
 - **2026-12-07 | Attendance Change Logs Audit Endpoint (`GET /api/attendance/audit`)**
   Added filterable attendance audit log endpoint (`startDate`, `endDate`, `actorEmail`, `workerCode`, `actionType`, `search`) restricted to `SUPER_ADMIN`, `MANAGING_DIRECTOR`, and `HR_MANAGER` without blocking normal attendance marking.
   Files: `src/app/api/attendance/audit/route.ts`

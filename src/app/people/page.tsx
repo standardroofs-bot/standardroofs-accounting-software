@@ -744,6 +744,13 @@ export default function LabourWorkforceMasterPage() {
             >
               Reports
             </Link>
+            <Link
+              href="/people/org-chart"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl border border-white/20 transition"
+              title="Open Organization Chart & HR Analytics"
+            >
+              Org Chart
+            </Link>
             {isSuperAdmin && (
               <button
                 type="button"

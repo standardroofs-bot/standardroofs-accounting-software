@@ -185,6 +185,7 @@ model User {
   defaultCompanyId       String            @default("standard-roofs")
   active                 Boolean           @default(true)
   mustChangePassword     Boolean           @default(false)
+  googleSub              String?           @unique
   createdAt              DateTime          @default(now())
   updatedAt              DateTime          @updatedAt
 
@@ -934,7 +935,27 @@ model EmployeeOrLabour {
   performanceReviews PerformanceReview[]
   employeeAdvances   EmployeeAdvance[]
 
+  // Reporting hierarchy & Org Chart
+  reportingManagerId      String?
+  reportingManager        EmployeeOrLabour?  @relation("ReportingHierarchy", fields: [reportingManagerId], references: [id], onDelete: SetNull)
+  directReports           EmployeeOrLabour[] @relation("ReportingHierarchy")
+
+  // Marital & Family Details
+  maritalStatus           String?            @default("Single")
+  spouseName              String?
+  kidsCount               Int?               @default(0)
+  kidsDetails             String?
+
+  // Policy & Appointment Letter
+  policySigned            Boolean            @default(false)
+  policySignedAt          DateTime?
+  primaryResponsibilities String?
+  workTiming              String?
+  timingCalendarNotes     String?
+  bonusPolicyNote         String?
+
   @@index([companyId])
+  @@index([reportingManagerId])
 }
 
 model AttendanceRecord {
