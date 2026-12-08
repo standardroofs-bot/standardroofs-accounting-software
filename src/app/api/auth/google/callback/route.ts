@@ -94,7 +94,7 @@ export async function GET(req: NextRequest) {
           email,
           name: displayName,
           passwordHash: "",
-          role: "SUPER_ADMIN",
+          role: "VIEWER",
           googleSub: sub,
           active: true,
           mustChangePassword: false,
@@ -102,7 +102,7 @@ export async function GET(req: NextRequest) {
           companyAccess: {
             create: {
               companyId: trialCompanyId,
-              role: "SUPER_ADMIN",
+              role: "VIEWER",
               isDefault: true,
             },
           },
