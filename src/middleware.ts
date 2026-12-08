@@ -17,6 +17,7 @@ const PUBLIC_PATHS = [
   "/api/auth/login",
   "/api/auth/logout",
   "/api/auth/google",
+  "/api/auth/google/callback",
   "/api/health",
   "/logo.png",
   "/og-logo.png",
