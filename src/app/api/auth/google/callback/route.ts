@@ -76,8 +76,22 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    if (!user || !user.active) {
-      return loginRedirect("No active SR-Books account found for this Google user.");
+    if (!user) {
+      // Auto-provision new Google sign-ins as read-only VIEWER (trial access)
+      user = await prisma.user.create({
+        data: {
+          email,
+          name: typeof payload.name === "string" ? payload.name : email.split("@")[0],
+          passwordHash: "",
+          role: "VIEWER",
+          googleSub: sub,
+          active: true,
+          mustChangePassword: false,
+          defaultCompanyId: "standard-roofs",
+        },
+      });
+    } else if (!user.active) {
+      return loginRedirect("This SR-Books account is inactive.");
     }
 
     if (user.googleSub && user.googleSub !== sub) {
