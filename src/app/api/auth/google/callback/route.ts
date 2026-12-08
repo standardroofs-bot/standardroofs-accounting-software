@@ -87,7 +87,6 @@ export async function GET(req: NextRequest) {
           id: trialCompanyId,
           code: `TRL-${sub.slice(0, 6).toUpperCase()}`,
           name: `${displayName}'s Workspace`,
-          shortName: displayName.slice(0, 12),
           state: "Tamil Nadu",
           stateCode: "33",
         },
