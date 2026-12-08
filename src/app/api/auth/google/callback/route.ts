@@ -87,8 +87,6 @@ export async function GET(req: NextRequest) {
           id: trialCompanyId,
           code: `TRL-${sub.slice(0, 6).toUpperCase()}`,
           name: `${displayName}'s Workspace`,
-          state: "Tamil Nadu",
-          stateCode: "33",
         },
       });
       user = await prisma.user.create({
