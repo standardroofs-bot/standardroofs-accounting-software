@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-08 | Org Chart Top-Down Tree + Inline Assign & 7-Day Trial Schema/API**
+  Upgraded `/people/org-chart` to a top-down tree with connector lines, zoom/fit, collapse/expand, search, inline `reportingManagerId` assignment (`PATCH /api/labour/org-chart`), and an Unassigned Manager drawer; added `Company.planStatus`/`trialEndsAt`, `src/lib/trial.ts`, `GET /api/billing/trial-status`, and 7-day trial provisioning in `GET /api/auth/google/callback`.
+  Files: `prisma/schema.prisma`, `src/app/api/labour/org-chart/route.ts`, `src/app/people/org-chart/page.tsx`, `src/app/api/auth/google/callback/route.ts`, `src/lib/trial.ts`, `src/app/api/billing/trial-status/route.ts`
+
 - **2026-12-08 | Batch C: Google Sign-In Only (PKCE + JWKS + `googleSub` Binding)**
   Added `GET /api/auth/google` and `GET /api/auth/google/callback` with CSRF `state`, `nonce`, PKCE (`S256`), Google JWKS ID token verification (`aud`, `iss`, `email_verified === true`), `googleSub` binding, and pre-provisioned active-user matching.
   Files: `src/app/api/auth/google/route.ts`, `src/app/api/auth/google/callback/route.ts`

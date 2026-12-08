@@ -150,8 +150,10 @@ model Company {
   website        String?
   esignPublicUrl String?
   logoUrl        String?
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
+  isActive    Boolean   @default(true)
+  planStatus  String    @default("ACTIVE") // ACTIVE | TRIAL
+  trialEndsAt DateTime?
+  createdAt   DateTime  @default(now())
   updatedAt DateTime @updatedAt
 
   userAccess UserCompanyAccess[]

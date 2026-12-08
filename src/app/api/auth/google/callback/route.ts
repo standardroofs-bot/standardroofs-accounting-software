@@ -87,6 +87,8 @@ export async function GET(req: NextRequest) {
           id: trialCompanyId,
           code: `TRL-${sub.slice(0, 6).toUpperCase()}`,
           name: `${displayName}'s Workspace`,
+          planStatus: "TRIAL",
+          trialEndsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
         },
       });
       user = await prisma.user.create({
