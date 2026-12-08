@@ -77,18 +77,38 @@ export async function GET(req: NextRequest) {
     });
 
     if (!user) {
-      // Auto-provision new Google sign-ins in an isolated fresh trial workspace (no live company data)
+      // Auto-provision new Google sign-ins with their own fresh Company & SUPER_ADMIN workspace
       const trialCompanyId = `trial-${sub.slice(0, 12)}`;
+      const displayName = typeof payload.name === "string" ? payload.name : email.split("@")[0];
+      await prisma.company.upsert({
+        where: { id: trialCompanyId },
+        update: {},
+        create: {
+          id: trialCompanyId,
+          code: `TRL-${sub.slice(0, 6).toUpperCase()}`,
+          name: `${displayName}'s Workspace`,
+          shortName: displayName.slice(0, 12),
+          state: "Tamil Nadu",
+          stateCode: "33",
+        },
+      });
       user = await prisma.user.create({
         data: {
           email,
-          name: typeof payload.name === "string" ? payload.name : email.split("@")[0],
+          name: displayName,
           passwordHash: "",
-          role: "VIEWER",
+          role: "SUPER_ADMIN",
           googleSub: sub,
           active: true,
           mustChangePassword: false,
           defaultCompanyId: trialCompanyId,
+          companyAccess: {
+            create: {
+              companyId: trialCompanyId,
+              role: "SUPER_ADMIN",
+              isDefault: true,
+            },
+          },
         },
       });
     } else if (!user.active) {
@@ -129,6 +149,13 @@ export async function GET(req: NextRequest) {
     });
     res.cookies.set(LAST_ACTIVE_COOKIE, String(Date.now()), {
       httpOnly: true,
+      secure: isProd,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 12,
+    });
+    res.cookies.set("sr_company_id", user.defaultCompanyId, {
+      httpOnly: false,
       secure: isProd,
       sameSite: "lax",
       path: "/",
