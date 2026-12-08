@@ -77,7 +77,8 @@ export async function GET(req: NextRequest) {
     });
 
     if (!user) {
-      // Auto-provision new Google sign-ins as read-only VIEWER (trial access)
+      // Auto-provision new Google sign-ins in an isolated fresh trial workspace (no live company data)
+      const trialCompanyId = `trial-${sub.slice(0, 12)}`;
       user = await prisma.user.create({
         data: {
           email,
@@ -87,7 +88,7 @@ export async function GET(req: NextRequest) {
           googleSub: sub,
           active: true,
           mustChangePassword: false,
-          defaultCompanyId: "standard-roofs",
+          defaultCompanyId: trialCompanyId,
         },
       });
     } else if (!user.active) {
