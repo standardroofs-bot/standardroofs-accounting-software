@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-08 | Batch C: Google Sign-In Only (PKCE + JWKS + `googleSub` Binding)**
+  Added `GET /api/auth/google` and `GET /api/auth/google/callback` with CSRF `state`, `nonce`, PKCE (`S256`), Google JWKS ID token verification (`aud`, `iss`, `email_verified === true`), `googleSub` binding, and pre-provisioned active-user matching.
+  Files: `src/app/api/auth/google/route.ts`, `src/app/api/auth/google/callback/route.ts`
+
 - **2026-12-08 | Batch B: Appointment Letter Template & Generator (`/people/appointment-letter`)**
   Added printable/PDF-ready Appointment Letter Generator with Primary Responsibilities, Work Timing, Timing Calendar (Paid & Unpaid Leaves), and performance-based Bonus sections.
   Files: `src/app/people/appointment-letter/page.tsx`

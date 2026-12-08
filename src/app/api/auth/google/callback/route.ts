@@ -1,0 +1,130 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createRemoteJWKSet, jwtVerify } from "jose";
+import { prisma } from "@/lib/prisma";
+import { COOKIE_NAME, LAST_ACTIVE_COOKIE, createSessionToken, getDefaultPermissionsForRole, UserPermissions } from "@/lib/auth";
+
+export const dynamic = "force-dynamic";
+
+const GOOGLE_JWKS = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"));
+
+function getPublicOrigin(req: NextRequest): string {
+  const proto = req.headers.get("x-forwarded-proto") || "https";
+  const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || "localhost:3000";
+  return `${proto}://${host}`;
+}
+
+export async function GET(req: NextRequest) {
+  const origin = getPublicOrigin(req);
+  const loginRedirect = (err: string) =>
+    NextResponse.redirect(`${origin}/login?error=${encodeURIComponent(err)}`);
+
+  try {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+    if (!clientId || !clientSecret) {
+      return loginRedirect("Google Sign-In is not configured on this server.");
+    }
+
+    const { searchParams } = new URL(req.url);
+    const code = searchParams.get("code");
+    const state = searchParams.get("state");
+    const cookieState = req.cookies.get("sr_oauth_state")?.value;
+    const cookieNonce = req.cookies.get("sr_oauth_nonce")?.value;
+    const codeVerifier = req.cookies.get("sr_oauth_verifier")?.value;
+
+    if (!code || !state || !cookieState || state !== cookieState || !cookieNonce || !codeVerifier) {
+      return loginRedirect("Invalid OAuth state. Please try again.");
+    }
+
+    const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${origin}/api/auth/google/callback`;
+    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri,
+        grant_type: "authorization_code",
+        code_verifier: codeVerifier,
+      }),
+    });
+
+    const tokenData = await tokenRes.json();
+    if (!tokenRes.ok || !tokenData.id_token) {
+      return loginRedirect("Failed to exchange Google authorization code.");
+    }
+
+    const { payload } = await jwtVerify(tokenData.id_token, GOOGLE_JWKS, {
+      audience: clientId,
+      issuer: ["https://accounts.google.com", "accounts.google.com"],
+    });
+
+    if (payload.nonce !== cookieNonce) {
+      return loginRedirect("Invalid OAuth nonce.");
+    }
+    if (payload.email_verified !== true || typeof payload.email !== "string" || typeof payload.sub !== "string") {
+      return loginRedirect("Google account email is not verified.");
+    }
+
+    const email = payload.email.toLowerCase();
+    const sub = payload.sub;
+
+    let user = await prisma.user.findFirst({
+      where: {
+        OR: [{ googleSub: sub }, { email }],
+      },
+    });
+
+    if (!user || !user.active) {
+      return loginRedirect("No active SR-Books account found for this Google user.");
+    }
+
+    if (user.googleSub && user.googleSub !== sub) {
+      return loginRedirect("Google account mismatch for this SR-Books user.");
+    }
+
+    if (!user.googleSub) {
+      user = await prisma.user.update({
+        where: { id: user.id },
+        data: { googleSub: sub },
+      });
+    }
+
+    const permissions = (user.permissions as UserPermissions | null) || getDefaultPermissionsForRole(user.role);
+    const sessionToken = await createSessionToken({
+      userId: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      employeeId: user.employeeId || undefined,
+      activeCompanyId: user.defaultCompanyId,
+      permissions,
+      mustChangePassword: user.mustChangePassword,
+    });
+
+    const isProd = process.env.NODE_ENV === "production";
+    const res = NextResponse.redirect(`${origin}/`);
+    res.cookies.set(COOKIE_NAME, sessionToken, {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 12,
+    });
+    res.cookies.set(LAST_ACTIVE_COOKIE, String(Date.now()), {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 12,
+    });
+    res.cookies.delete("sr_oauth_state");
+    res.cookies.delete("sr_oauth_nonce");
+    res.cookies.delete("sr_oauth_verifier");
+    return res;
+  } catch (err) {
+    console.error("[GET /api/auth/google/callback] Error:", err);
+    return loginRedirect("Google Sign-In verification failed.");
+  }
+}
