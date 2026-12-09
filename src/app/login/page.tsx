@@ -31,6 +31,12 @@ export default function LoginPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [logoSrc, setLogoSrc] = useState("/logo.png");
   const [logoFailed, setLogoFailed] = useState(false);
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
+  const [signupName, setSignupName] = useState("");
+  const [signupWorkspace, setSignupWorkspace] = useState("");
+  const [signupEmail, setSignupEmail] = useState("");
+  const [signupPassword, setSignupPassword] = useState("");
+  const [signupConfirm, setSignupConfirm] = useState("");
 
   useEffect(() => {
     try {
@@ -38,6 +44,51 @@ export default function LoginPage() {
       if (err) setErrorMsg(err);
     } catch {}
   }, []);
+
+  const pwdChecks = {
+    len: signupPassword.length >= 13,
+    upper: /[A-Z]/.test(signupPassword),
+    lower: /[a-z]/.test(signupPassword),
+    num: /[0-9]/.test(signupPassword),
+    special: /[^A-Za-z0-9]/.test(signupPassword),
+  };
+  const pwdAllOk = Object.values(pwdChecks).every(Boolean);
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg("");
+    if (!pwdAllOk) {
+      setErrorMsg("Password must be 13+ characters (> 12) with uppercase, lowercase, number, and special character.");
+      return;
+    }
+    if (signupPassword !== signupConfirm) {
+      setErrorMsg("Passwords do not match.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: signupName,
+          workspaceName: signupWorkspace,
+          email: signupEmail,
+          password: signupPassword,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        window.location.replace(data.redirectTo || "/");
+      } else {
+        setErrorMsg(data.error || "Failed to create account.");
+      }
+    } catch (err: any) {
+      setErrorMsg("Network connection error: " + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -248,11 +299,33 @@ export default function LoginPage() {
               <Sparkles className="w-3 h-3 text-blue-600" />
               <span>Secure Single Sign-On</span>
             </div>
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200 w-fit">
+              <button
+                type="button"
+                onClick={() => { setAuthMode("signin"); setErrorMsg(""); }}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  authMode === "signin" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => { setAuthMode("signup"); setErrorMsg(""); }}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  authMode === "signup" ? "bg-white text-blue-700 shadow-xs" : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                Create Account (7-Day Trial)
+              </button>
+            </div>
             <h2 className="text-2xl lg:text-3xl font-extrabold tracking-tight text-slate-900">
-              Sign in to your account
+              {authMode === "signin" ? "Sign in to your account" : "Create your free trial workspace"}
             </h2>
             <p className="text-xs text-slate-500 leading-normal">
-              Enter your official Standard Roofs Employee ID or Email address to access your workspace.
+              {authMode === "signin"
+                ? "Enter your official Standard Roofs Employee ID or Email address to access your workspace."
+                : "Start an isolated 7-day free trial workspace. Password must be > 12 characters (13+)."}
             </p>
           </div>
 
@@ -263,6 +336,87 @@ export default function LoginPage() {
             </div>
           )}
 
+          {authMode === "signup" ? (
+            <form onSubmit={handleRegister} className="space-y-3.5 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={signupName}
+                    onChange={(e) => setSignupName(e.target.value)}
+                    placeholder="Your full name"
+                    className="w-full px-3.5 py-2 text-sm rounded-xl bg-slate-50/80 border border-slate-200 text-slate-900 focus:outline-hidden focus:bg-white focus:ring-4 focus:ring-blue-600/10 focus:border-blue-600"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Company / Workspace</label>
+                  <input
+                    type="text"
+                    value={signupWorkspace}
+                    onChange={(e) => setSignupWorkspace(e.target.value)}
+                    placeholder="e.g. Apex Builders"
+                    className="w-full px-3.5 py-2 text-sm rounded-xl bg-slate-50/80 border border-slate-200 text-slate-900 focus:outline-hidden focus:bg-white focus:ring-4 focus:ring-blue-600/10 focus:border-blue-600"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Work Email Address *</label>
+                <input
+                  type="email"
+                  required
+                  value={signupEmail}
+                  onChange={(e) => setSignupEmail(e.target.value)}
+                  placeholder="you@company.com"
+                  className="w-full px-3.5 py-2 text-sm rounded-xl bg-slate-50/80 border border-slate-200 text-slate-900 focus:outline-hidden focus:bg-white focus:ring-4 focus:ring-blue-600/10 focus:border-blue-600"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Password (13+ chars) *</label>
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  value={signupPassword}
+                  onChange={(e) => setSignupPassword(e.target.value)}
+                  placeholder="Strictly > 12 characters"
+                  className="w-full px-3.5 py-2 text-sm rounded-xl bg-slate-50/80 border border-slate-200 text-slate-900 focus:outline-hidden focus:bg-white focus:ring-4 focus:ring-blue-600/10 focus:border-blue-600"
+                />
+                <div className="grid grid-cols-2 gap-1 mt-1.5 text-[10.5px]">
+                  {[
+                    [pwdChecks.len, "13+ characters (> 12)"],
+                    [pwdChecks.upper, "Uppercase (A-Z)"],
+                    [pwdChecks.lower, "Lowercase (a-z)"],
+                    [pwdChecks.num, "Number (0-9)"],
+                    [pwdChecks.special, "Special char (!@#...)"],
+                  ].map(([ok, lbl]) => (
+                    <span key={String(lbl)} className={ok ? "text-emerald-700 font-semibold" : "text-slate-400"}>
+                      {ok ? "✓" : "•"} {lbl}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Confirm Password *</label>
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  value={signupConfirm}
+                  onChange={(e) => setSignupConfirm(e.target.value)}
+                  placeholder="Re-enter password"
+                  className="w-full px-3.5 py-2 text-sm rounded-xl bg-slate-50/80 border border-slate-200 text-slate-900 focus:outline-hidden focus:bg-white focus:ring-4 focus:ring-blue-600/10 focus:border-blue-600"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 px-4 rounded-xl font-bold text-sm bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-600/20 disabled:opacity-50 transition flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <span>{loading ? "Creating Workspace..." : "Create Free Trial Account"}</span>
+                <ArrowRight size={16} />
+              </button>
+            </form>
+          ) : (
           <form onSubmit={handleLogin} className="space-y-4.5 pt-1">
             <div>
               <label className="text-xs font-bold text-slate-700 block mb-1.5">
@@ -357,6 +511,7 @@ export default function LoginPage() {
               <span>Sign in with Google</span>
             </a>
           </form>
+          )}
 
           {/* Mobile App & Enterprise Security Section */}
           <div className="pt-3 text-center space-y-3.5 border-t border-slate-100">

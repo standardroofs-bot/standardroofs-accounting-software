@@ -15,6 +15,7 @@ import { invalidateRouteCache } from "@/lib/cache";
 const PUBLIC_PATHS = [
   "/login",
   "/api/auth/login",
+  "/api/auth/register",
   "/api/auth/logout",
   "/api/auth/google",
   "/api/auth/google/callback",

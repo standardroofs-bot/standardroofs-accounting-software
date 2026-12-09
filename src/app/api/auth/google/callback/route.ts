@@ -9,9 +9,22 @@ export const dynamic = "force-dynamic";
 const GOOGLE_JWKS = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"));
 
 function getPublicOrigin(req: NextRequest): string {
-  const proto = req.headers.get("x-forwarded-proto") || "https";
   const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || "localhost:3000";
+  const isLocal = host.startsWith("localhost") || host.startsWith("127.0.0.1");
+  const proto = req.headers.get("x-forwarded-proto") || (isLocal ? "http" : "https");
   return `${proto}://${host}`;
+}
+
+function resolveGoogleRedirectUri(origin: string): string {
+  const envUri = process.env.GOOGLE_REDIRECT_URI;
+  if (envUri) {
+    try {
+      if (new URL(envUri).host === new URL(origin).host) {
+        return envUri;
+      }
+    } catch {}
+  }
+  return `${origin}/api/auth/google/callback`;
 }
 
 export async function GET(req: NextRequest) {
@@ -37,7 +50,7 @@ export async function GET(req: NextRequest) {
       return loginRedirect("Invalid OAuth state. Please try again.");
     }
 
-    const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${origin}/api/auth/google/callback`;
+    const redirectUri = resolveGoogleRedirectUri(origin);
     const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
