@@ -690,12 +690,12 @@ export function Sidebar() {
                         {isActive && (
                           <motion.span
                             layoutId="srActiveSidebarPill"
-                            className="absolute inset-0 bg-indigo-600 text-white font-semibold shadow-sm shadow-indigo-600/25 rounded-xl z-0"
+                            className="absolute inset-0 bg-indigo-600 text-white font-semibold shadow-sm shadow-indigo-600/25 rounded-xl z-0 pointer-events-none"
                             transition={{ type: "spring", stiffness: 380, damping: 30 }}
                           />
                         )}
                         {!isActive && (
-                          <span className="absolute inset-0 rounded-xl hover:bg-white/70 transition-colors z-0" />
+                          <span className="absolute inset-0 rounded-xl hover:bg-white/70 transition-colors z-0 pointer-events-none" />
                         )}
                         <Icon
                           size={16}

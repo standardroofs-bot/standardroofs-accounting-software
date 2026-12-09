@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-09 | Neon Tenant DB Provisioning, Clean Trial Dashboard, Drag-and-Drop Org Chart (CEO + CTO Ravi) & People Reporting Manager**
+  Added `Company.tenantDbUrl` / `Company.neonBranchId` + `EmployeeOrLabour.secondaryManagerId` in `prisma/schema.prisma`; added `src/lib/tenantDb.ts` (`getTenantPrisma` & Neon branch provisioning for new Google/Create-Account signups); removed remaining ICICI/Erode/Member hardcoded strings on non-Standard Roofs dashboards & `Header.tsx`; ensured trial `SUPER_ADMIN` permissions + `pointer-events-none` on `Sidebar.tsx` active pill; upgraded `/people/org-chart` with drag-and-drop reassignment, `+ Add Person / Role` modal, Fit-to-Screen, CTO `Ravi` (`SRE-014`), and dual reporting (`Gowri` -> CEO + CTO, `Sivakumar` -> Gowri + CTO, `Sri Manikandan` -> Sivakumar + Gowri); added **Reporting Manager** column and inline assign in `/people`.
+  Files: `prisma/schema.prisma`, `src/lib/tenantDb.ts`, `src/lib/tenant.ts`, `src/app/api/auth/register/route.ts`, `src/app/api/auth/google/callback/route.ts`, `src/app/api/auth/me/route.ts`, `src/app/page.tsx`, `src/components/dashboard/HomeVisualDashboard.tsx`, `src/components/layout/Header.tsx`, `src/components/layout/Sidebar.tsx`, `src/app/api/labour/route.ts`, `src/app/api/labour/org-chart/route.ts`, `src/app/people/org-chart/page.tsx`, `src/app/people/page.tsx`
+
 - **2026-12-09 | Self-Serve Trial Signup (>12-Char Password) & Dynamic OAuth Redirect Host**
   Added self-serve `Create Account (7-Day Trial)` on `/login` and `POST /api/auth/register` enforcing passwords strictly > 12 chars (13+, upper, lower, number, special) and provisioning an isolated 7-day `TRIAL` `Company` with `SUPER_ADMIN` role; updated `/api/auth/google` and `/api/auth/google/callback` to dynamically match `x-forwarded-host` when `GOOGLE_REDIRECT_URI` host differs.
   Files: `src/app/api/auth/register/route.ts`, `src/app/login/page.tsx`, `src/middleware.ts`, `src/app/api/auth/google/route.ts`, `src/app/api/auth/google/callback/route.ts`

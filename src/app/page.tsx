@@ -23,8 +23,13 @@ export default async function DashboardPage() {
   const companyGstin = companyRecord?.gstin || tenant.companyGstin || null;
   const companyLocation = companyRecord?.location || "";
   const userName = tenant.session.name || "";
-  const userRole = String(tenant.role || "").replace(/_/g, " ");
   const isStandardRoofs = tenant.companyId === STANDARD_ROOFS_COMPANY_ID;
+  const userRole =
+    tenant.role === "SUPER_ADMIN"
+      ? isStandardRoofs
+        ? "Super Admin"
+        : "Workspace Owner"
+      : String(tenant.role || "").replace(/_/g, " ");
 
   const months = ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar"];
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -16,7 +16,11 @@ import {
   ChevronDown,
   ChevronRight,
   UserPlus,
+  Plus,
+  X,
+  GripVertical,
 } from "lucide-react";
+import { ViewportPortal } from "@/components/ui/ViewportPortal";
 
 interface OrgNode {
   id: string;
@@ -25,7 +29,7 @@ interface OrgNode {
   role: string;
   category: string;
   reportingManagerId: string | null;
-  reportingManagerCode?: string | null;
+  secondaryManagerId?: string | null;
   maritalStatus: string;
   policySigned: boolean;
 }
@@ -37,10 +41,39 @@ interface ContractorItem {
   specialty: string;
 }
 
+interface Analytics {
+  totalEmployees: number;
+  kycCompletedCount: number;
+  kycCompletionPct: number;
+  policySignedCount: number;
+  upcomingBirthdays: Array<{ id: string; name: string; employeeCode: string; date: string }>;
+  upcomingAnniversaries: Array<{ id: string; name: string; employeeCode: string; date: string }>;
+}
+
+const DESIGNATION_OPTIONS = [
+  "CEO",
+  "CTO",
+  "Senior Manager",
+  "Manager",
+  "Team Lead",
+  "AI Engineer",
+  "Accountant",
+  "HR Coordinator",
+  "Site Supervisor",
+  "Office Staff",
+  "Welder",
+  "Layer",
+  "Fitter",
+  "Site Helper",
+];
+
 function getTierBadge(node: OrgNode): { label: string; cls: string } {
   const r = (node.role || "").toLowerCase();
-  if (r.includes("ceo") || node.employeeCode === "SR-CEO") {
+  if (r === "ceo" || r.includes("chief executive") || node.employeeCode === "SR-CEO") {
     return { label: "CEO", cls: "bg-purple-100 text-purple-800 border-purple-200" };
+  }
+  if (r === "cto" || r.includes("chief technology") || node.employeeCode === "SRE-014") {
+    return { label: "CTO", cls: "bg-cyan-100 text-cyan-800 border-cyan-200" };
   }
   if (r.includes("senior manager")) {
     return { label: "Senior Manager", cls: "bg-indigo-100 text-indigo-800 border-indigo-200" };
@@ -60,15 +93,6 @@ function getTierBadge(node: OrgNode): { label: string; cls: string } {
   return { label: "Office Staff", cls: "bg-slate-100 text-slate-700 border-slate-200" };
 }
 
-interface Analytics {
-  totalEmployees: number;
-  kycCompletedCount: number;
-  kycCompletionPct: number;
-  policySignedCount: number;
-  upcomingBirthdays: Array<{ id: string; name: string; employeeCode: string; date: string }>;
-  upcomingAnniversaries: Array<{ id: string; name: string; employeeCode: string; date: string }>;
-}
-
 function FieldCategoryBranch({
   title,
   badgeCls,
@@ -85,7 +109,7 @@ function FieldCategoryBranch({
   if (items.length === 0) return null;
   return (
     <div className="flex flex-col items-center">
-      <div className="w-60 rounded-xl bg-white border border-dashed border-slate-300 shadow-xs p-3">
+      <div className="w-60 rounded-xl bg-white border border-dashed border-slate-300 shadow-xs p-3 transition-all hover:shadow-md">
         <div className="flex items-center justify-between gap-2">
           <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeCls}`}>
             {title}
@@ -100,7 +124,7 @@ function FieldCategoryBranch({
           </button>
         </div>
         {isExpanded && (
-          <div className="mt-2.5 pt-2 border-t border-slate-100 max-h-52 overflow-y-auto space-y-1.5">
+          <div className="mt-2.5 pt-2 border-t border-slate-100 max-h-52 overflow-y-auto space-y-1.5 animate-in fade-in duration-150">
             {items.map((it) => (
               <div key={it.id} className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-100 text-[11px]">
                 <div className="font-semibold text-slate-800 truncate">{it.name}</div>
@@ -126,6 +150,10 @@ function OrgTreeNode({
   searchQuery,
   onAssignManager,
   savingId,
+  draggedId,
+  setDraggedId,
+  dropTargetId,
+  setDropTargetId,
 }: {
   node: OrgNode;
   childrenMap: Map<string, OrgNode[]>;
@@ -136,6 +164,10 @@ function OrgTreeNode({
   searchQuery: string;
   onAssignManager: (employeeId: string, managerId: string | null) => void;
   savingId: string | null;
+  draggedId: string | null;
+  setDraggedId: (id: string | null) => void;
+  dropTargetId: string | null;
+  setDropTargetId: (id: string | null) => void;
 }) {
   const allReports = childrenMap.get(node.id) || [];
   const officeReports = allReports.filter((r) => r.category === "OFFICE_STAFF");
@@ -144,8 +176,12 @@ function OrgTreeNode({
   const isFieldManager = node.employeeCode === "SRE-005" || node.employeeCode === "SRE-009";
   const contractorItems = node.employeeCode === "SRE-005" ? contractors : [];
   const hasFieldGroups = tamilReports.length > 0 || hindiReports.length > 0 || contractorItems.length > 0;
-  const totalBranchCount = officeReports.length + (hasFieldGroups ? 1 : 0);
-  const tier = getTierBadge(node);
+  const branchTotal =
+    officeReports.length +
+    (tamilReports.length > 0 ? 1 : 0) +
+    (hindiReports.length > 0 ? 1 : 0) +
+    (contractorItems.length > 0 ? 1 : 0);
+
   const isCollapsed = collapsed.has(node.id);
   const q = searchQuery.trim().toLowerCase();
   const isMatch =
@@ -154,16 +190,61 @@ function OrgTreeNode({
       node.employeeCode.toLowerCase().includes(q) ||
       node.role.toLowerCase().includes(q));
 
+  const tier = getTierBadge(node);
+  const secondaryManager =
+    node.secondaryManagerId &&
+    node.secondaryManagerId !== node.id &&
+    node.secondaryManagerId !== node.reportingManagerId
+      ? allNodes.find((x) => x.id === node.secondaryManagerId) || null
+      : null;
+
+  const isDropActive = dropTargetId === node.id && draggedId !== null && draggedId !== node.id;
+
   return (
     <div className="flex flex-col items-center">
       <div
-        className={`relative w-64 rounded-xl bg-white border shadow-sm p-3 transition-all ${
-          isMatch ? "border-blue-500 ring-2 ring-blue-200" : "border-slate-200"
+        draggable
+        onDragStart={(e) => {
+          setDraggedId(node.id);
+          e.dataTransfer.setData("text/plain", node.id);
+          e.dataTransfer.effectAllowed = "move";
+        }}
+        onDragEnd={() => {
+          setDraggedId(null);
+          setDropTargetId(null);
+        }}
+        onDragOver={(e) => {
+          if (!draggedId || draggedId === node.id) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          if (dropTargetId !== node.id) setDropTargetId(node.id);
+        }}
+        onDragLeave={() => {
+          if (dropTargetId === node.id) setDropTargetId(null);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          const sourceId = draggedId || e.dataTransfer.getData("text/plain");
+          setDropTargetId(null);
+          setDraggedId(null);
+          if (sourceId && sourceId !== node.id) {
+            onAssignManager(sourceId, node.id);
+          }
+        }}
+        className={`relative w-64 rounded-xl bg-white border shadow-sm p-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-grab active:cursor-grabbing ${
+          isDropActive
+            ? "border-indigo-500 ring-2 ring-indigo-400 bg-indigo-50/40 scale-[1.02]"
+            : isMatch
+            ? "border-blue-500 ring-2 ring-blue-200"
+            : draggedId === node.id
+            ? "opacity-55 border-dashed border-indigo-400"
+            : "border-slate-200"
         }`}
       >
         <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 shrink-0 rounded-full bg-blue-100 text-blue-700 font-bold text-xs flex items-center justify-center">
+          <div className="flex items-center gap-2 min-w-0">
+            <GripVertical className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+            <div className="w-8 h-8 shrink-0 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center">
               {node.name.slice(0, 2).toUpperCase()}
             </div>
             <div className="min-w-0">
@@ -195,9 +276,9 @@ function OrgTreeNode({
           </span>
         </div>
 
-        {node.reportingManagerCode && (
-          <div className="mt-1.5 px-2 py-0.5 rounded-md border border-dashed border-indigo-300 bg-indigo-50/60 text-[10px] font-semibold text-indigo-700 truncate">
-            Dotted-line: {allNodes.find((x) => x.employeeCode === node.reportingManagerCode)?.name || node.reportingManagerCode} ({node.reportingManagerCode})
+        {secondaryManager && (
+          <div className="mt-1.5 px-2 py-0.5 rounded-md border border-dashed border-indigo-300 bg-indigo-50/70 text-[10px] font-semibold text-indigo-700 truncate">
+            Dotted-line: {secondaryManager.name} ({secondaryManager.employeeCode})
           </div>
         )}
 
@@ -221,11 +302,11 @@ function OrgTreeNode({
         </div>
       </div>
 
-      {(totalBranchCount > 0 || (isFieldManager && contractorItems.length > 0)) && !isCollapsed && (
-        <div className="flex flex-col items-center">
+      {(branchTotal > 0 || (isFieldManager && hasFieldGroups)) && !isCollapsed && (
+        <div className="flex flex-col items-center animate-in fade-in duration-150">
           <div className="w-px h-5 bg-slate-300" />
           <div className="relative flex items-start gap-5 pt-4">
-            {totalBranchCount > 1 && (
+            {branchTotal > 1 && (
               <div className="absolute top-0 left-1/4 right-1/4 h-px bg-slate-300" />
             )}
             {officeReports.map((child) => (
@@ -241,6 +322,10 @@ function OrgTreeNode({
                   searchQuery={searchQuery}
                   onAssignManager={onAssignManager}
                   savingId={savingId}
+                  draggedId={draggedId}
+                  setDraggedId={setDraggedId}
+                  dropTargetId={dropTargetId}
+                  setDropTargetId={setDropTargetId}
                 />
               </div>
             ))}
@@ -300,6 +385,21 @@ export default function OrgChartPage() {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [addingPerson, setAddingPerson] = useState(false);
+  const [addForm, setAddForm] = useState({
+    name: "",
+    designation: "Office Staff",
+    category: "OFFICE_STAFF",
+    reportingManagerId: "",
+    secondaryManagerId: "",
+  });
+
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const treeInnerRef = useRef<HTMLDivElement>(null);
 
   const loadData = () => {
     setLoading(true);
@@ -319,6 +419,33 @@ export default function OrgChartPage() {
   useEffect(() => {
     loadData();
   }, []);
+
+  const fitToScreen = () => {
+    const outer = canvasRef.current;
+    const inner = treeInnerRef.current;
+    if (!outer || !inner) {
+      setZoom(1);
+      return;
+    }
+    const availableW = Math.max(300, outer.clientWidth - 48);
+    const naturalW = inner.scrollWidth || availableW;
+    const nextZoom = Math.min(1, Math.max(0.45, Number((availableW / naturalW).toFixed(2))));
+    setZoom(nextZoom);
+    outer.scrollTo({ left: Math.max(0, (inner.scrollWidth * nextZoom - outer.clientWidth) / 2), behavior: "smooth" });
+  };
+
+  useEffect(() => {
+    if (!loading && nodes.length > 0) {
+      const t = setTimeout(() => {
+        const outer = canvasRef.current;
+        const inner = treeInnerRef.current;
+        if (outer && inner && inner.scrollWidth > outer.clientWidth) {
+          outer.scrollLeft = (inner.scrollWidth - outer.clientWidth) / 2;
+        }
+      }, 120);
+      return () => clearTimeout(t);
+    }
+  }, [loading, nodes.length]);
 
   const handleApplyStandardRoofsHierarchy = async () => {
     setApplyingPreset(true);
@@ -358,6 +485,44 @@ export default function OrgChartPage() {
     }
   };
 
+  const handleAddPerson = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!addForm.name.trim()) return;
+    setAddingPerson(true);
+    setError("");
+    try {
+      const res = await fetch("/api/labour", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: addForm.name.trim(),
+          designation: addForm.designation,
+          role: addForm.designation,
+          category: addForm.category,
+          reportingManagerId: addForm.reportingManagerId || null,
+          secondaryManagerId: addForm.secondaryManagerId || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to add person");
+      }
+      setAddOpen(false);
+      setAddForm({
+        name: "",
+        designation: "Office Staff",
+        category: "OFFICE_STAFF",
+        reportingManagerId: "",
+        secondaryManagerId: "",
+      });
+      loadData();
+    } catch (err: any) {
+      setError(err?.message || "Failed to add person");
+    } finally {
+      setAddingPerson(false);
+    }
+  };
+
   const toggleCollapse = (id: string) => {
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -382,12 +547,11 @@ export default function OrgChartPage() {
       }
     }
 
-    // Separate true tree roots (have reports or are CEO/MD/Manager) from unassigned leaf workers
     const treeRoots: OrgNode[] = [];
     const unassignedWorkers: OrgNode[] = [];
     for (const r of topLevel) {
       const hasReports = (cMap.get(r.id) || []).length > 0;
-      const isLeadership = /ceo|managing director|director|manager|head/i.test(r.role);
+      const isLeadership = /ceo|cto|managing director|director|manager|head/i.test(r.role);
       if (hasReports || isLeadership) {
         treeRoots.push(r);
       } else {
@@ -425,7 +589,8 @@ export default function OrgChartPage() {
               Organization Chart &amp; HR Analytics
             </h1>
             <p className="text-xs text-slate-500">
-              CEO → Senior Manager → Reporting Manager → Employee {companyUnit ? `• ${companyUnit}` : ""}
+              Drag &amp; drop cards onto a manager to reassign • CEO &amp; CTO → Senior Manager → Manager → Team{" "}
+              {companyUnit ? `• ${companyUnit}` : ""}
             </p>
           </div>
         </div>
@@ -444,8 +609,8 @@ export default function OrgChartPage() {
           <div className="inline-flex items-center border border-slate-200 rounded-lg bg-white overflow-hidden">
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.1).toFixed(2))))}
-              className="p-1.5 hover:bg-slate-100 text-slate-700"
+              onClick={() => setZoom((z) => Math.max(0.45, Number((z - 0.1).toFixed(2))))}
+              className="p-1.5 hover:bg-slate-100 text-slate-700 cursor-pointer"
               title="Zoom out"
             >
               <ZoomOut className="w-4 h-4" />
@@ -454,20 +619,29 @@ export default function OrgChartPage() {
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(1.5, Number((z + 0.1).toFixed(2))))}
-              className="p-1.5 hover:bg-slate-100 text-slate-700"
+              className="p-1.5 hover:bg-slate-100 text-slate-700 cursor-pointer"
               title="Zoom in"
             >
               <ZoomIn className="w-4 h-4" />
             </button>
             <button
               type="button"
-              onClick={() => setZoom(1)}
-              className="p-1.5 hover:bg-slate-100 text-slate-700 border-l border-slate-200"
-              title="Reset zoom"
+              onClick={fitToScreen}
+              className="px-2 py-1.5 hover:bg-slate-100 text-slate-700 border-l border-slate-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              title="Fit tree to screen"
             >
-              <Maximize2 className="w-4 h-4" />
+              <Maximize2 className="w-3.5 h-3.5" />
+              <span>Fit</span>
             </button>
           </div>
+          <button
+            type="button"
+            onClick={() => setAddOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Person / Role</span>
+          </button>
           {companyUnit === "STANDARD_ROOFS" && (
             <button
               type="button"
@@ -482,94 +656,107 @@ export default function OrgChartPage() {
           <button
             type="button"
             onClick={() => setDrawerOpen((o) => !o)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 text-sm font-medium"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 text-xs font-bold cursor-pointer"
           >
-            <UserPlus className="w-4 h-4" />
+            <UserPlus className="w-3.5 h-3.5" />
             Unassigned ({unassigned.length})
           </button>
         </div>
       </div>
 
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
+          {error}
+        </div>
+      )}
+
       {analytics && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase">
-              <span>Total Employees</span>
+            <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+              <span>Number of Employees</span>
               <Users className="w-4 h-4 text-blue-600" />
             </div>
             <div className="mt-2 text-2xl font-bold text-slate-900">{analytics.totalEmployees}</div>
+            <div className="mt-1 text-xs text-slate-500">Active roster in {companyUnit || "company"}</div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase">
-              <span>KYC Completion</span>
+            <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+              <span>KYC Completion Ratio</span>
               <ShieldCheck className="w-4 h-4 text-emerald-600" />
             </div>
-            <div className="mt-2 text-2xl font-bold text-slate-900">
-              {analytics.kycCompletedCount} / {analytics.totalEmployees}{" "}
-              <span className="text-sm font-medium text-emerald-600">({analytics.kycCompletionPct}%)</span>
+            <div className="mt-2 text-2xl font-bold text-emerald-700">{analytics.kycCompletionPct}%</div>
+            <div className="mt-1 text-xs text-slate-500">
+              {analytics.kycCompletedCount} of {analytics.totalEmployees} complete
             </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase">
-              <span>Policy Signed</span>
+            <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+              <span>Policy Document Signed</span>
               <FileCheck2 className="w-4 h-4 text-indigo-600" />
             </div>
-            <div className="mt-2 text-2xl font-bold text-slate-900">{analytics.policySignedCount}</div>
+            <div className="mt-2 text-2xl font-bold text-indigo-700">{analytics.policySignedCount}</div>
+            <div className="mt-1 text-xs text-slate-500">
+              {analytics.totalEmployees > 0
+                ? `${Math.round((analytics.policySignedCount / analytics.totalEmployees) * 100)}% signed`
+                : "0% signed"}
+            </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase">
+            <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
               <span>Birthdays &amp; Anniversaries (30d)</span>
-              <Cake className="w-4 h-4 text-amber-600" />
+              <Cake className="w-4 h-4 text-pink-600" />
             </div>
             <div className="mt-2 text-2xl font-bold text-slate-900">
               {analytics.upcomingBirthdays.length + analytics.upcomingAnniversaries.length}
             </div>
-            <div className="text-xs text-slate-500 mt-0.5">
+            <div className="mt-1 text-xs text-slate-500">
               {analytics.upcomingBirthdays.length} birthdays • {analytics.upcomingAnniversaries.length} anniversaries
             </div>
           </div>
         </div>
       )}
 
-      {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm">
-          {error}
-        </div>
-      )}
-
       {drawerOpen && (
         <div className="bg-white border border-amber-200 rounded-xl p-4 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">
-              Unassigned Manager ({filteredUnassigned.length})
+            <h2 className="text-sm font-semibold text-slate-900">
+              Unassigned Reporting Manager ({filteredUnassigned.length})
             </h2>
             <button
               type="button"
               onClick={() => setDrawerOpen(false)}
-              className="text-xs text-slate-500 hover:text-slate-800"
+              className="text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
             >
               Close
             </button>
           </div>
           {filteredUnassigned.length === 0 ? (
-            <p className="text-xs text-slate-500">All workers have a reporting manager assigned.</p>
+            <div className="text-xs text-slate-500">All workers are assigned in the reporting tree.</div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 max-h-80 overflow-y-auto pr-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-72 overflow-y-auto pr-1">
               {filteredUnassigned.map((u) => (
-                <div key={u.id} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 space-y-1.5">
-                  <div className="text-xs font-semibold text-slate-900 truncate">
-                    {u.name} <span className="font-mono text-slate-500">({u.employeeCode})</span>
+                <div
+                  key={u.id}
+                  className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-900 truncate">{u.name}</div>
+                    <div className="text-[11px] font-mono text-slate-500">
+                      {u.employeeCode} • {u.role}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-500 truncate">{u.role}</div>
                   <select
                     aria-label={`Assign manager for ${u.name}`}
                     value=""
                     disabled={savingId === u.id}
-                    onChange={(e) => handleAssignManager(u.id, e.target.value || null)}
-                    className="w-full text-[11px] bg-white border border-slate-200 rounded px-2 py-1 text-slate-700"
+                    onChange={(e) => {
+                      if (e.target.value) handleAssignManager(u.id, e.target.value);
+                    }}
+                    className="text-[11px] bg-white border border-slate-300 rounded px-2 py-1 text-slate-700 max-w-[140px]"
                   >
                     <option value="">Assign manager...</option>
                     {nodes
@@ -587,16 +774,21 @@ export default function OrgChartPage() {
         </div>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm overflow-x-auto min-h-[420px]">
+      {/* Top-Down Interactive Tree Canvas */}
+      <div
+        ref={canvasRef}
+        className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm overflow-auto min-h-[460px] flex justify-center"
+      >
         {loading ? (
-          <div className="text-sm text-slate-500">Loading organization chart...</div>
+          <div className="p-8 text-center text-sm text-slate-500">Loading organization chart...</div>
         ) : roots.length === 0 ? (
-          <div className="text-sm text-slate-500">
-            No top-level hierarchy found yet. Open &ldquo;Unassigned&rdquo; above to assign reporting managers.
+          <div className="p-8 text-center text-sm text-slate-500">
+            No top-level hierarchy found yet. Click <strong>Add Person / Role</strong> or open &ldquo;Unassigned&rdquo; above.
           </div>
         ) : (
           <div
-            className="inline-flex items-start gap-10 origin-top-left transition-transform"
+            ref={treeInnerRef}
+            className="inline-flex items-start gap-10 origin-top transition-transform duration-200 mx-auto"
             style={{ transform: `scale(${zoom})` }}
           >
             {roots.map((root) => (
@@ -611,11 +803,130 @@ export default function OrgChartPage() {
                 searchQuery={searchQuery}
                 onAssignManager={handleAssignManager}
                 savingId={savingId}
+                draggedId={draggedId}
+                setDraggedId={setDraggedId}
+                dropTargetId={dropTargetId}
+                setDropTargetId={setDropTargetId}
               />
             ))}
           </div>
         )}
       </div>
+
+      {/* Add Person / Role Modal */}
+      {addOpen && (
+        <ViewportPortal onBackdropClick={() => setAddOpen(false)}>
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900">Add Person / Role to Org Chart</h3>
+                <p className="text-[11px] text-slate-500">Auto-assigns next SRE- / SRL- code and places them live in the tree.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddOpen(false)}
+                className="w-7 h-7 rounded-full border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddPerson} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={addForm.name}
+                  onChange={(e) => setAddForm({ ...addForm, name: e.target.value })}
+                  placeholder="e.g. Ravi"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 font-semibold"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Role / Designation</label>
+                  <select
+                    value={addForm.designation}
+                    onChange={(e) => setAddForm({ ...addForm, designation: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white font-semibold"
+                  >
+                    {DESIGNATION_OPTIONS.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Category</label>
+                  <select
+                    value={addForm.category}
+                    onChange={(e) => setAddForm({ ...addForm, category: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white font-semibold"
+                  >
+                    <option value="OFFICE_STAFF">Office Staff (SRE-)</option>
+                    <option value="TAMIL_LABOUR">Tamil Labour (SRL-)</option>
+                    <option value="HINDI_LABOUR">Hindi Crew (SRL-)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Primary Reporting Manager</label>
+                <select
+                  value={addForm.reportingManagerId}
+                  onChange={(e) => setAddForm({ ...addForm, reportingManagerId: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white"
+                >
+                  <option value="">Top-level (No Manager)</option>
+                  {nodes.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.name} ({n.employeeCode} • {n.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Secondary Reporting Manager (Optional)</label>
+                <select
+                  value={addForm.secondaryManagerId}
+                  onChange={(e) => setAddForm({ ...addForm, secondaryManagerId: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white"
+                >
+                  <option value="">None</option>
+                  {nodes
+                    .filter((n) => n.id !== addForm.reportingManagerId)
+                    .map((n) => (
+                      <option key={n.id} value={n.id}>
+                        {n.name} ({n.employeeCode} • {n.role})
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAddOpen(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={addingPerson}
+                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-50 cursor-pointer"
+                >
+                  {addingPerson ? "Adding..." : "Add to Org Chart"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </ViewportPortal>
+      )}
     </div>
   );
 }

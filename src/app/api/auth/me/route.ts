@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentUserSession } from "@/lib/auth";
+import { getCurrentUserSession, getDefaultPermissionsForRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
 
@@ -39,6 +39,10 @@ export async function GET() {
       user: {
         ...user,
         role: tenant.role,
+        permissions:
+          tenant.role === "SUPER_ADMIN" || tenant.role === "MANAGING_DIRECTOR"
+            ? getDefaultPermissionsForRole(tenant.role)
+            : user.permissions || getDefaultPermissionsForRole(tenant.role),
         activeCompanyId: tenant.companyId,
         activeCompany: {
           id: tenant.companyId,

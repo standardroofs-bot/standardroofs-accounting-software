@@ -55,7 +55,7 @@ export async function GET() {
         category: true,
         designation: true,
         reportingManagerId: true,
-        reportingManagerCode: true,
+        secondaryManagerId: true,
         maritalStatus: true,
         policySigned: true,
         dob: true,
@@ -86,7 +86,7 @@ export async function GET() {
       role: e.designation || e.role || e.category,
       category: e.category,
       reportingManagerId: e.reportingManagerId,
-      reportingManagerCode: e.reportingManagerCode || null,
+      secondaryManagerId: e.secondaryManagerId || null,
       maritalStatus: e.maritalStatus || "Single",
       policySigned: Boolean(e.policySigned),
     }));
@@ -154,12 +154,50 @@ export async function POST() {
           active: true,
           isActive: true,
           reportingManagerId: null,
+          secondaryManagerId: null,
         },
       });
     } else {
       ceo = await prisma.employeeOrLabour.update({
         where: { id: ceo.id },
-        data: { designation: "CEO", role: "CEO", reportingManagerId: null },
+        data: { designation: "CEO", role: "CEO", reportingManagerId: null, secondaryManagerId: null, reportingManagerCode: null },
+      });
+    }
+
+    // 2. Ensure Ravi (SRE-014) exists as CTO under CEO
+    let ravi = await prisma.employeeOrLabour.findFirst({
+      where: {
+        companyId: tenant.companyId,
+        companyUnit: tenant.companyUnit,
+        OR: [
+          { employeeCode: "SRE-014" },
+          { name: { equals: "Ravi", mode: "insensitive" } },
+        ],
+      },
+    });
+    if (!ravi) {
+      ravi = await prisma.employeeOrLabour.create({
+        data: {
+          employeeCode: "SRE-014",
+          empCode: "SRE-014",
+          name: "Ravi",
+          designation: "CTO",
+          role: "CTO",
+          category: "OFFICE_STAFF",
+          companyId: tenant.companyId,
+          companyUnit: tenant.companyUnit,
+          status: "ACTIVE",
+          employmentStatus: "ACTIVE",
+          active: true,
+          isActive: true,
+          reportingManagerId: ceo.id,
+          secondaryManagerId: null,
+        },
+      });
+    } else {
+      ravi = await prisma.employeeOrLabour.update({
+        where: { id: ravi.id },
+        data: { designation: "CTO", role: "CTO", reportingManagerId: ceo.id, secondaryManagerId: null, reportingManagerCode: null },
       });
     }
 
@@ -184,56 +222,79 @@ export async function POST() {
     const kavin = findByCodeOrName("SRE-007", "kavin");
 
     const updates: Promise<any>[] = [];
+    // Clear stale reportingManagerCode across active org so bogus self-badges never render
+    updates.push(
+      prisma.employeeOrLabour.updateMany({
+        where: { companyId: tenant.companyId, companyUnit: tenant.companyUnit },
+        data: { reportingManagerCode: null },
+      })
+    );
+
+    // Gowri (Senior Manager) reports to both CEO (Prabhakaran T) and CTO (Ravi)
     if (gowri) {
       updates.push(
         prisma.employeeOrLabour.update({
           where: { id: gowri.id },
-          data: { reportingManagerId: ceo.id, designation: "Senior Manager", role: "Senior Manager" },
+          data: {
+            reportingManagerId: ceo.id,
+            secondaryManagerId: ravi.id,
+            designation: "Senior Manager",
+            role: "Senior Manager",
+          },
         })
       );
     }
-    if (sivakumar && gowri) {
+
+    // Sivakumar (Manager) reports to Senior Manager (Gowri) + executive link to CTO (Ravi) / CEO
+    if (sivakumar) {
       updates.push(
         prisma.employeeOrLabour.update({
           where: { id: sivakumar.id },
-          data: { reportingManagerId: gowri.id, designation: "Manager", role: "Manager" },
+          data: {
+            reportingManagerId: gowri?.id || ceo.id,
+            secondaryManagerId: ravi.id,
+            designation: "Manager",
+            role: "Manager",
+          },
         })
       );
     }
+
     for (const rep of [periyasamy, monika, sabari]) {
       if (rep && sivakumar) {
         updates.push(
           prisma.employeeOrLabour.update({
             where: { id: rep.id },
-            data: { reportingManagerId: sivakumar.id },
+            data: { reportingManagerId: sivakumar.id, secondaryManagerId: null },
           })
         );
       }
     }
+
+    // Sri Manikandan reports to Sivakumar (Manager) and Gowri (Senior Manager)
     if (sriMani && sivakumar) {
       updates.push(
         prisma.employeeOrLabour.update({
           where: { id: sriMani.id },
           data: {
             reportingManagerId: sivakumar.id,
-            reportingManagerCode: gowri?.employeeCode || "SRE-009",
+            secondaryManagerId: gowri?.id || null,
           },
         })
       );
     }
+
     for (const rep of [kaviya, adhi, kavin]) {
       if (rep && sriMani) {
         updates.push(
           prisma.employeeOrLabour.update({
             where: { id: rep.id },
-            data: { reportingManagerId: sriMani.id },
+            data: { reportingManagerId: sriMani.id, secondaryManagerId: null },
           })
         );
       }
     }
 
-    // Group Tamil & Hindi field workforce under Sivakumar (Manager) or Gowri (Senior Manager)
-    const fieldManagerId = sivakumar?.id || gowri?.id || ceo.id;
     const fieldWorkers = all.filter(
       (e) => e.category === "TAMIL_LABOUR" || e.category === "HINDI_LABOUR"
     );
@@ -241,7 +302,10 @@ export async function POST() {
       updates.push(
         prisma.employeeOrLabour.updateMany({
           where: { id: { in: fieldWorkers.map((f) => f.id) } },
-          data: { reportingManagerId: fieldManagerId },
+          data: {
+            reportingManagerId: sivakumar?.id || gowri?.id || ceo.id,
+            secondaryManagerId: gowri?.id || null,
+          },
         })
       );
     }
@@ -269,9 +333,15 @@ export async function PATCH(req: NextRequest) {
     const tenant = await getActiveTenantContext();
     const body = await req.json();
     const employeeId = typeof body?.employeeId === "string" ? body.employeeId.trim() : "";
+    const hasPrimary = Object.prototype.hasOwnProperty.call(body || {}, "reportingManagerId");
+    const hasSecondary = Object.prototype.hasOwnProperty.call(body || {}, "secondaryManagerId");
     const reportingManagerId =
       typeof body?.reportingManagerId === "string" && body.reportingManagerId.trim()
         ? body.reportingManagerId.trim()
+        : null;
+    const secondaryManagerId =
+      typeof body?.secondaryManagerId === "string" && body.secondaryManagerId.trim()
+        ? body.secondaryManagerId.trim()
         : null;
 
     if (!employeeId) {
@@ -292,7 +362,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Employee not found" }, { status: 404 });
     }
 
-    if (reportingManagerId) {
+    if (hasPrimary && reportingManagerId) {
       const managerExists = employees.some((e) => e.id === reportingManagerId);
       if (!managerExists) {
         return NextResponse.json({ success: false, error: "Reporting manager not found" }, { status: 404 });
@@ -305,10 +375,24 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
+    if (hasSecondary && secondaryManagerId) {
+      if (secondaryManagerId === employeeId) {
+        return NextResponse.json({ success: false, error: "Cannot assign self as secondary manager." }, { status: 400 });
+      }
+      const secExists = employees.some((e) => e.id === secondaryManagerId);
+      if (!secExists) {
+        return NextResponse.json({ success: false, error: "Secondary manager not found" }, { status: 404 });
+      }
+    }
+
+    const updateData: { reportingManagerId?: string | null; secondaryManagerId?: string | null } = {};
+    if (hasPrimary) updateData.reportingManagerId = reportingManagerId;
+    if (hasSecondary) updateData.secondaryManagerId = secondaryManagerId;
+
     const updated = await prisma.employeeOrLabour.update({
       where: { id: employeeId },
-      data: { reportingManagerId },
-      select: { id: true, reportingManagerId: true },
+      data: updateData,
+      select: { id: true, reportingManagerId: true, secondaryManagerId: true },
     });
 
     return NextResponse.json({ success: true, employee: updated });

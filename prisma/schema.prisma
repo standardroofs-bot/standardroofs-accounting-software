@@ -153,6 +153,8 @@ model Company {
   isActive    Boolean   @default(true)
   planStatus  String    @default("ACTIVE") // ACTIVE | TRIAL
   trialEndsAt DateTime?
+  tenantDbUrl  String?
+  neonBranchId String?
   createdAt   DateTime  @default(now())
   updatedAt DateTime @updatedAt
 
@@ -941,6 +943,9 @@ model EmployeeOrLabour {
   reportingManagerId      String?
   reportingManager        EmployeeOrLabour?  @relation("ReportingHierarchy", fields: [reportingManagerId], references: [id], onDelete: SetNull)
   directReports           EmployeeOrLabour[] @relation("ReportingHierarchy")
+  secondaryManagerId      String?
+  secondaryManager        EmployeeOrLabour?  @relation("SecondaryReportingHierarchy", fields: [secondaryManagerId], references: [id], onDelete: SetNull)
+  secondaryDirectReports  EmployeeOrLabour[] @relation("SecondaryReportingHierarchy")
 
   // Marital & Family Details
   maritalStatus           String?            @default("Single")
@@ -958,6 +963,7 @@ model EmployeeOrLabour {
 
   @@index([companyId])
   @@index([reportingManagerId])
+  @@index([secondaryManagerId])
 }
 
 model AttendanceRecord {

@@ -568,7 +568,9 @@ export function HomeVisualDashboard({
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Monthly liquidity curve, live ICICI balance anchor (₹ 24,03,272.00), and projected works contract inflows
+                  {isStandardRoofs
+                    ? `Monthly liquidity curve, live ICICI balance anchor (${formatINR(effectiveLiquidity)}), and projected works contract inflows`
+                    : `Monthly liquidity curve and cash flow trajectory (live balance: ${formatINR(effectiveLiquidity)})`}
                 </p>
               </div>
 
@@ -613,7 +615,9 @@ export function HomeVisualDashboard({
                 <div className="hidden md:flex items-center gap-4 text-xs tabular-nums pl-3 border-l border-slate-200 dark:border-slate-700">
                   <div>
                     <span className="text-[10px] text-slate-400 block">Opening Balance</span>
-                    <strong className="text-xs text-slate-800 dark:text-slate-200">₹ 21,80,000.00</strong>
+                    <strong className="text-xs text-slate-800 dark:text-slate-200">
+                      {isStandardRoofs ? "₹ 21,80,000.00" : "₹0.00"}
+                    </strong>
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-400 block">Live Closing (Nov)</span>
@@ -795,7 +799,13 @@ export function HomeVisualDashboard({
                 </span>
               </div>
               <Link href="/banking" className="text-blue-600 dark:text-blue-400 font-bold hover:underline flex items-center gap-1">
-                <span>View ICICI Bank Register</span>
+                <span>
+                  {isStandardRoofs
+                    ? "View ICICI Bank Register"
+                    : effectiveLiquidity > 0
+                    ? "View Bank Register"
+                    : "No bank account linked yet — Add Bank Account"}
+                </span>
                 <ArrowRight size={13} />
               </Link>
             </div>

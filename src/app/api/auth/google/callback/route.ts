@@ -3,6 +3,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
 import { COOKIE_NAME, LAST_ACTIVE_COOKIE, createSessionToken, getDefaultPermissionsForRole, UserPermissions } from "@/lib/auth";
 import { ACTIVE_COMPANY_COOKIE } from "@/lib/tenant";
+import { provisionNeonTenantBranch } from "@/lib/tenantDb";
 
 export const dynamic = "force-dynamic";
 
@@ -93,18 +94,21 @@ export async function GET(req: NextRequest) {
     if (!user) {
       // Auto-provision new Google sign-ins with their own fresh Company & SUPER_ADMIN workspace
       const trialCompanyId = `trial-${sub.slice(0, 12)}`;
+      const companyCode = `TRL-${sub.slice(0, 6).toUpperCase()}`;
       const displayName = typeof payload.name === "string" ? payload.name : email.split("@")[0];
+      const workspaceName = `${displayName}'s Workspace`;
+      const trialEndsAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       await prisma.company.upsert({
         where: { id: trialCompanyId },
         update: {},
         create: {
           id: trialCompanyId,
-          code: `TRL-${sub.slice(0, 6).toUpperCase()}`,
-          name: `${displayName}'s Workspace`,
+          code: companyCode,
+          name: workspaceName,
           tagline: "7-Day Free Trial Workspace",
           location: "",
           planStatus: "TRIAL",
-          trialEndsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+          trialEndsAt,
         },
       });
       user = await prisma.user.create({
@@ -127,6 +131,19 @@ export async function GET(req: NextRequest) {
           },
         },
       });
+      const neon = await provisionNeonTenantBranch({
+        companyId: trialCompanyId,
+        companyCode,
+        companyName: workspaceName,
+        trialEndsAt,
+        user: { id: user.id, name: user.name, email: user.email, passwordHash: "", googleSub: sub },
+      });
+      if (neon.tenantDbUrl || neon.neonBranchId) {
+        await prisma.company.update({
+          where: { id: trialCompanyId },
+          data: { tenantDbUrl: neon.tenantDbUrl, neonBranchId: neon.neonBranchId },
+        });
+      }
     } else if (!user.active) {
       return loginRedirect("This SR-Books account is inactive.");
     }

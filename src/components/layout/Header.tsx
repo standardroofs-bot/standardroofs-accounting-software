@@ -323,11 +323,6 @@ export function Header({ onQuickCreate }: HeaderProps) {
     }
   };
 
-  const displayName = currentUser?.name || "User";
-
-  const displayRole =
-    currentUser?.role === "SUPER_ADMIN" ? "Super Admin" : currentUser?.role?.replace(/_/g, " ") || "Member";
-
   const allowedCompanies: any[] = Array.isArray(currentUser?.allowedCompanies)
     ? currentUser.allowedCompanies
     : [];
@@ -340,6 +335,14 @@ export function Header({ onQuickCreate }: HeaderProps) {
   const isStandardRoofs = activeCompany.id === "standard-roofs";
   const isInviActive = activeCompany.id === "invi-creation" || activeCompany.code === "INVI_CREATION";
   const canSwitchOrg = allowedCompanies.length > 1;
+
+  const displayName = currentUser?.name || "User";
+  const displayRole =
+    currentUser?.role === "SUPER_ADMIN"
+      ? isStandardRoofs
+        ? "Super Admin"
+        : "Workspace Owner"
+      : currentUser?.role?.replace(/_/g, " ") || "Workspace Owner";
 
   const initials =
     displayName
@@ -387,7 +390,7 @@ export function Header({ onQuickCreate }: HeaderProps) {
                   <ChevronDown size={13} className="text-slate-500" />
                 </span>
                 <span className="text-[10px] text-slate-500 font-medium leading-none mt-0.5 hidden sm:inline">
-                  {activeCompany.tagline || (isInviActive ? "Digital Hub • Erode" : "Books & Roofing ERP")}
+                  {activeCompany.tagline || (isInviActive ? "Digital Hub • Erode" : isStandardRoofs ? "Books & Roofing ERP" : "Cloud Accounting & HR")}
                 </span>
               </div>
             </button>
@@ -410,7 +413,7 @@ export function Header({ onQuickCreate }: HeaderProps) {
                   <Lock size={11} className="text-slate-400" />
                 </span>
                 <span className="text-[10px] text-slate-500 font-medium leading-none mt-0.5 hidden sm:inline">
-                  {activeCompany.tagline || (isInviActive ? "Digital Hub • Erode" : "Books & Roofing ERP")}
+                  {activeCompany.tagline || (isInviActive ? "Digital Hub • Erode" : isStandardRoofs ? "Books & Roofing ERP" : "Cloud Accounting & HR")}
                 </span>
               </div>
             </div>
@@ -444,7 +447,7 @@ export function Header({ onQuickCreate }: HeaderProps) {
                       <div className="min-w-0">
                         <div className="font-bold text-slate-900 truncate">{org.name}</div>
                         <div className="text-[10.5px] text-slate-500 truncate">
-                          {org.tagline || (isInvi ? "Women's Ethnic Wear & Digital Hub" : "Construction & Roofing • Erode")}
+                          {org.tagline || (isInvi ? "Women's Ethnic Wear & Digital Hub" : org.id === "standard-roofs" ? "Construction & Roofing • Erode" : "Cloud Accounting & HR")}
                         </div>
                       </div>
                     </div>

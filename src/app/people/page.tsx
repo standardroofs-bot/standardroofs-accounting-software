@@ -310,6 +310,14 @@ export default function LabourWorkforceMasterPage() {
   } | null>(null);
 
   useEffect(() => {
+    fetch("/api/labour/org-chart", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success && Array.isArray(d.nodes)) {
+          setOrgManagers(d.nodes);
+        }
+      })
+      .catch(() => {});
     fetch("/api/auth/me", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
@@ -323,6 +331,8 @@ export default function LabourWorkforceMasterPage() {
 
   // Workforce records from DB
   const [workers, setWorkers] = useState<any[]>([]);
+  const [orgManagers, setOrgManagers] = useState<Array<{ id: string; employeeCode: string; name: string; role: string }>>([]);
+  const [assigningMgrId, setAssigningMgrId] = useState<string | null>(null);
   const [segmentCounts, setSegmentCounts] = useState({
     srOffice: 0,
     tamil: 0,
@@ -451,6 +461,27 @@ export default function LabourWorkforceMasterPage() {
   useEffect(() => {
     fetchWorkers();
   }, [activeSegment, statusFilter, searchQuery]);
+
+  const handleInlineAssignManager = async (employeeId: string, reportingManagerId: string | null) => {
+    setAssigningMgrId(employeeId);
+    try {
+      const res = await fetch("/api/labour/org-chart", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ employeeId, reportingManagerId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        alert(data.error || "Failed to update reporting manager.");
+      } else {
+        await fetchWorkers();
+      }
+    } catch (err: any) {
+      alert(err?.message || "Failed to update reporting manager.");
+    } finally {
+      setAssigningMgrId(null);
+    }
+  };
 
   // Handle open Add Modal
   const handleOpenAdd = () => {
@@ -1295,10 +1326,11 @@ export default function LabourWorkforceMasterPage() {
             {/* LEFT PANE (8 cols): Clean 4-Column Executive Directory */}
             <div className="lg:col-span-8 min-w-0 bg-white/95 dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)]">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[600px] text-left text-xs border-collapse">
+                <table className="w-full min-w-[760px] text-left text-xs border-collapse">
                   <thead className="bg-slate-50/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold uppercase text-[11px] tracking-wider border-b border-slate-200 dark:border-slate-700">
                     <tr>
                       <th className="py-3 px-3.5">Employee</th>
+                      <th className="py-3 px-3">Reporting Manager</th>
                       <th className="py-3 px-3">Contact</th>
                       <th className="py-3 px-3">Attendance</th>
                       <th className="py-3 px-3.5 text-right">Salary</th>
@@ -1307,14 +1339,14 @@ export default function LabourWorkforceMasterPage() {
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {loading ? (
                       <tr>
-                        <td colSpan={4} className="py-12 text-center text-slate-400">
+                        <td colSpan={5} className="py-12 text-center text-slate-400">
                           <Loader2 className="w-6 h-6 animate-spin mx-auto text-indigo-600 mb-2" />
                           Loading workforce directory...
                         </td>
                       </tr>
                     ) : displayedWorkers.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="py-12 text-center text-slate-400">
+                        <td colSpan={5} className="py-12 text-center text-slate-400">
                           No workforce profiles found matching current filters.
                         </td>
                       </tr>
@@ -1389,6 +1421,39 @@ export default function LabourWorkforceMasterPage() {
                                   </div>
                                 </div>
                               </div>
+                            </td>
+
+                            {/* 1b. REPORTING MANAGER */}
+                            <td className="py-3.5 px-3 align-middle" onClick={(e) => e.stopPropagation()}>
+                              {isContractor ? (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                                  Sivakumar / Gowri
+                                </span>
+                              ) : (
+                                <div className="space-y-1 max-w-[170px]">
+                                  <select
+                                    aria-label={`Reporting manager for ${displayName}`}
+                                    value={w.reportingManagerId || ""}
+                                    disabled={assigningMgrId === w.id}
+                                    onChange={(e) => handleInlineAssignManager(w.id, e.target.value || null)}
+                                    className="w-full text-[11px] font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                  >
+                                    <option value="">Top-level / Unassigned</option>
+                                    {(orgManagers.length > 0 ? orgManagers : workers)
+                                      .filter((m) => m.id !== w.id)
+                                      .map((m) => (
+                                        <option key={m.id} value={m.id}>
+                                          {m.name} ({m.employeeCode})
+                                        </option>
+                                      ))}
+                                  </select>
+                                  {w.secondaryManager && (
+                                    <div className="text-[10px] font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded px-1.5 py-0.5 truncate">
+                                      + {w.secondaryManager.name} ({w.secondaryManager.employeeCode})
+                                    </div>
+                                  )}
+                                </div>
+                              )}
                             </td>
 
                             {/* 2. CONTACT */}
@@ -1604,6 +1669,24 @@ export default function LabourWorkforceMasterPage() {
 
                     {/* Card Body */}
                     <div className="p-5 space-y-5">
+                      {!isContractor && (
+                        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                          <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                            Reporting Structure
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                            <span className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200">
+                              Primary: {sw.reportingManager ? `${sw.reportingManager.name} (${sw.reportingManager.employeeCode})` : "Top-level / Unassigned"}
+                            </span>
+                            {sw.secondaryManager && (
+                              <span className="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 font-semibold text-indigo-700">
+                                Secondary: {sw.secondaryManager.name} ({sw.secondaryManager.employeeCode})
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
                       {/* 3-Item KYC & Bank Status Checklist */}
                       <div>
                         <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2.5">

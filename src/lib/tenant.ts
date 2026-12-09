@@ -58,7 +58,18 @@ export async function getUserAllowedCompanies(userId: string, fallbackRole: User
   try {
     const rows = await prisma.userCompanyAccess.findMany({
       where: { userId },
-      include: { company: true },
+      include: {
+        company: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            tagline: true,
+            gstin: true,
+            isActive: true,
+          },
+        },
+      },
       orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
     });
     if (rows.length > 0) {
@@ -85,6 +96,14 @@ export async function getUserAllowedCompanies(userId: string, fallbackRole: User
   try {
     const company = await prisma.company.findUnique({
       where: { id: fallbackCompanyId },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        tagline: true,
+        gstin: true,
+        isActive: true,
+      },
     });
     if (company && company.isActive !== false) {
       return [

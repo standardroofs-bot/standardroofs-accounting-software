@@ -9,6 +9,7 @@ import {
   getDefaultPermissionsForRole,
 } from "@/lib/auth";
 import { ACTIVE_COMPANY_COOKIE } from "@/lib/tenant";
+import { provisionNeonTenantBranch } from "@/lib/tenantDb";
 
 export const dynamic = "force-dynamic";
 
@@ -64,17 +65,19 @@ export async function POST(req: NextRequest) {
     const companyCode = `TRL-${suffix.slice(0, 6).toUpperCase()}`;
     const passwordHash = await bcrypt.hash(password, 12);
     const permissions = getDefaultPermissionsForRole("SUPER_ADMIN");
+    const trialEndsAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const finalWorkspaceName = workspaceName || `${name}'s Workspace`;
 
     const user = await prisma.$transaction(async (tx) => {
       await tx.company.create({
         data: {
           id: trialCompanyId,
           code: companyCode,
-          name: workspaceName || `${name}'s Workspace`,
+          name: finalWorkspaceName,
           tagline: "7-Day Free Trial Workspace",
           location: "",
           planStatus: "TRIAL",
-          trialEndsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+          trialEndsAt,
         },
       });
 
@@ -98,6 +101,20 @@ export async function POST(req: NextRequest) {
         },
       });
     });
+
+    const neon = await provisionNeonTenantBranch({
+      companyId: trialCompanyId,
+      companyCode,
+      companyName: finalWorkspaceName,
+      trialEndsAt,
+      user: { id: user.id, name: user.name, email: user.email, passwordHash },
+    });
+    if (neon.tenantDbUrl || neon.neonBranchId) {
+      await prisma.company.update({
+        where: { id: trialCompanyId },
+        data: { tenantDbUrl: neon.tenantDbUrl, neonBranchId: neon.neonBranchId },
+      });
+    }
 
     const sessionToken = await createSessionToken({
       userId: user.id,

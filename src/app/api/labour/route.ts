@@ -394,6 +394,12 @@ export async function GET(request: Request) {
             orderBy: { month: "desc" },
             take: 3,
           },
+          reportingManager: {
+            select: { id: true, name: true, employeeCode: true, designation: true },
+          },
+          secondaryManager: {
+            select: { id: true, name: true, employeeCode: true, designation: true },
+          },
         },
         orderBy: [
           { companyUnit: "desc" },
@@ -710,6 +716,8 @@ export async function POST(request: Request) {
         location: location || "Erode",
         state: state || "Tamil Nadu",
         defaultVehicleAllowance: Number(defaultVehicleAllowance) || 0,
+        reportingManagerId: body.reportingManagerId || null,
+        secondaryManagerId: body.secondaryManagerId || null,
         status: "ACTIVE",
         active: true,
       },
@@ -856,6 +864,7 @@ export async function PUT(request: Request) {
       where: { id },
       data: {
         reportingManagerId: body.reportingManagerId !== undefined ? body.reportingManagerId || null : undefined,
+        secondaryManagerId: body.secondaryManagerId !== undefined ? body.secondaryManagerId || null : undefined,
         location: body.location !== undefined ? body.location : undefined,
         employmentStatus: body.employmentStatus !== undefined ? body.employmentStatus : undefined,
         isActive: body.employmentStatus !== undefined ? body.employmentStatus === "ACTIVE" : undefined,
