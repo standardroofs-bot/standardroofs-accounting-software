@@ -17,6 +17,10 @@ import {
   Clock,
   Wallet,
   Banknote,
+  LayoutGrid,
+  LayoutList,
+  MapPin,
+  AlertTriangle,
 } from "lucide-react";
 import { exportToExcel, exportToPDF } from "@/lib/exportUtils";
 import EmployeeMultiYearDossierModal from "@/components/attendance/EmployeeMultiYearDossierModal";
@@ -60,6 +64,8 @@ export default function WorkforceReportsPage() {
   const [endDate, setEndDate] = useState<string>("");
   const [status, setStatus] = useState<string>("ALL");
   const [search, setSearch] = useState<string>("");
+  const [layoutMode, setLayoutMode] = useState<"table" | "cards">("table");
+  const [alertFilter, setAlertFilter] = useState<"ALL" | "MISSING_KYC" | "PENDING_OT" | "ACTIVE_ADVANCES">("ALL");
 
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string>("");
@@ -499,7 +505,7 @@ export default function WorkforceReportsPage() {
         );
       })()}
 
-      {/* Tabs + View Mode Switcher */}
+      {/* Tabs + View Mode + Density Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-wrap gap-2">
         {TABS.map((t) => {
@@ -522,27 +528,54 @@ export default function WorkforceReportsPage() {
         })}
       </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-white border border-slate-200 shadow-2xs">
-          {(
-            [
-              { key: "worker", label: "Worker Wise" },
-              { key: "month", label: "Month Wise (12M)" },
-              { key: "year", label: "Year Wise (Multi-FY)" },
-            ] as const
-          ).map((vm) => (
-            <button
-              key={vm.key}
-              type="button"
-              onClick={() => setViewMode(vm.key)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                viewMode === vm.key
-                  ? "bg-indigo-600 text-white shadow-xs"
-                  : "text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              {vm.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          {viewMode === "worker" && (
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-white border border-slate-200 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setLayoutMode("table")}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  layoutMode === "table" ? "bg-slate-900 text-white shadow-xs" : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                <LayoutList className="w-3.5 h-3.5" />
+                Executive Table
+              </button>
+              <button
+                type="button"
+                onClick={() => setLayoutMode("cards")}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  layoutMode === "cards" ? "bg-slate-900 text-white shadow-xs" : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                Worker Cards Grid
+              </button>
+            </div>
+          )}
+
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-white border border-slate-200 shadow-2xs">
+            {(
+              [
+                { key: "worker", label: "Worker Wise" },
+                { key: "month", label: "Month Wise (12M)" },
+                { key: "year", label: "Year Wise (Multi-FY)" },
+              ] as const
+            ).map((vm) => (
+              <button
+                key={vm.key}
+                type="button"
+                onClick={() => setViewMode(vm.key)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  viewMode === vm.key
+                    ? "bg-indigo-600 text-white shadow-xs"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                {vm.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -641,7 +674,96 @@ export default function WorkforceReportsPage() {
         </div>
       </div>
 
-      {/* Table */}
+      {/* Interactive Alerts & Site Summary Strip */}
+      {!loading && !error && rows.length > 0 && (() => {
+        const missingKycCount = rows.filter((r) => r.kycStatus !== "COMPLETE").length;
+        const pendingOtCount = rows.filter((r) => (r.pendingOtHours || 0) > 0).length;
+        const activeAdvCount = rows.filter((r) => ((r.dailyAdvance || 0) + (r.employeeAdvance || 0)) > 0).length;
+        const siteMap = new Map<string, number>();
+        rows.forEach((r) => {
+          (r.sitesWorked || []).forEach((s: string) => {
+            if (s) siteMap.set(s, (siteMap.get(s) || 0) + 1);
+          });
+        });
+        const topSites = Array.from(siteMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 4);
+
+        return (
+          <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white border border-slate-200 rounded-xl px-4 py-2.5 shadow-2xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Quick Alerts:</span>
+              <button
+                type="button"
+                onClick={() => setAlertFilter("ALL")}
+                className={`px-2.5 py-1 rounded-full text-xs font-bold border transition cursor-pointer ${
+                  alertFilter === "ALL"
+                    ? "bg-slate-900 text-white border-slate-900"
+                    : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                }`}
+              >
+                All ({rows.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setAlertFilter(alertFilter === "MISSING_KYC" ? "ALL" : "MISSING_KYC")}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border transition cursor-pointer ${
+                  alertFilter === "MISSING_KYC"
+                    ? "bg-amber-600 text-white border-amber-600"
+                    : missingKycCount > 0
+                    ? "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
+                    : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                }`}
+              >
+                <AlertTriangle className="w-3 h-3" />
+                Missing KYC: {missingKycCount}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAlertFilter(alertFilter === "PENDING_OT" ? "ALL" : "PENDING_OT")}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border transition cursor-pointer ${
+                  alertFilter === "PENDING_OT"
+                    ? "bg-orange-600 text-white border-orange-600"
+                    : pendingOtCount > 0
+                    ? "bg-orange-50 text-orange-800 border-orange-200 hover:bg-orange-100"
+                    : "bg-slate-50 text-slate-500 border-slate-200"
+                }`}
+              >
+                <Clock className="w-3 h-3" />
+                Pending OT: {pendingOtCount}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAlertFilter(alertFilter === "ACTIVE_ADVANCES" ? "ALL" : "ACTIVE_ADVANCES")}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border transition cursor-pointer ${
+                  alertFilter === "ACTIVE_ADVANCES"
+                    ? "bg-rose-600 text-white border-rose-600"
+                    : activeAdvCount > 0
+                    ? "bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100"
+                    : "bg-slate-50 text-slate-500 border-slate-200"
+                }`}
+              >
+                <Wallet className="w-3 h-3" />
+                Active Advances: {activeAdvCount}
+              </button>
+            </div>
+            {topSites.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-bold text-slate-400">Active Sites:</span>
+                {topSites.map(([siteName, count]) => (
+                  <span
+                    key={siteName}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100 text-[11px] font-semibold"
+                  >
+                    <MapPin className="w-3 h-3" />
+                    {siteName} ({count})
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Table / Cards */}
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
         {loading ? (
           <div className="p-8 text-center text-sm text-slate-500">Loading workforce report...</div>
@@ -649,7 +771,17 @@ export default function WorkforceReportsPage() {
           <div className="p-8 text-center text-sm text-red-600">{error}</div>
         ) : rows.length === 0 ? (
           <div className="p-8 text-center text-sm text-slate-500">No records found for this filter.</div>
-        ) : viewMode === "month" ? (
+        ) : (() => {
+          const displayedRows = rows.filter((r) => {
+            if (alertFilter === "MISSING_KYC") return r.kycStatus !== "COMPLETE";
+            if (alertFilter === "PENDING_OT") return (r.pendingOtHours || 0) > 0;
+            if (alertFilter === "ACTIVE_ADVANCES") return ((r.dailyAdvance || 0) + (r.employeeAdvance || 0)) > 0;
+            return true;
+          });
+          if (displayedRows.length === 0) {
+            return <div className="p-8 text-center text-sm text-slate-500">No workers match this quick alert filter.</div>;
+          }
+          if (viewMode === "month") return (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1100px] text-xs text-left">
               <thead className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
@@ -664,7 +796,7 @@ export default function WorkforceReportsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {rows.map((r) => (
+                {displayedRows.map((r) => (
                   <tr
                     key={r.id}
                     onClick={() =>
@@ -703,7 +835,8 @@ export default function WorkforceReportsPage() {
               </tbody>
             </table>
           </div>
-        ) : viewMode === "year" ? (
+        );
+          if (viewMode === "year") return (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[800px] text-xs text-left">
               <thead className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
@@ -719,7 +852,7 @@ export default function WorkforceReportsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {rows.map((r) => (
+                {displayedRows.map((r) => (
                   <tr
                     key={r.id}
                     onClick={() =>
@@ -759,7 +892,8 @@ export default function WorkforceReportsPage() {
               </tbody>
             </table>
           </div>
-        ) : tab === "CONTRACTOR" ? (
+        );
+          if (tab === "CONTRACTOR") return (
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
@@ -778,7 +912,7 @@ export default function WorkforceReportsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {rows.map((r) => (
+                {displayedRows.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-50">
                     <td className="px-3 py-2 font-mono text-slate-600">{r.code}</td>
                     <td className="px-3 py-2 font-semibold text-slate-900">{r.name}</td>
@@ -815,10 +949,146 @@ export default function WorkforceReportsPage() {
               </tbody>
             </table>
           </div>
-        ) : (
+        );
+          if (layoutMode === "cards") return (
+            <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 bg-slate-50/60">
+              {displayedRows.map((r) => {
+                const tot =
+                  (r.attendance.P || 0) +
+                  (r.attendance.H || 0) +
+                  (r.attendance["1H"] || 0) +
+                  (r.attendance.PL || 0) +
+                  (r.attendance.A || 0) +
+                  (r.attendance.L || 0);
+                const pct = (v: number) => `${tot > 0 ? Math.round((v / tot) * 100) : 0}%`;
+                return (
+                  <div
+                    key={r.id}
+                    onClick={() =>
+                      setDossierEmployee({
+                        id: r.id,
+                        name: r.name,
+                        employeeCode: r.code,
+                        category: tab,
+                      })
+                    }
+                    className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs hover:shadow-md hover:border-indigo-300 transition cursor-pointer flex flex-col justify-between gap-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-9 h-9 rounded-full bg-indigo-100 text-indigo-700 font-extrabold text-xs flex items-center justify-center shrink-0">
+                          {String(r.name || "U").slice(0, 2).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-bold text-sm text-slate-900 truncate">{r.name}</div>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <span className="font-mono text-[11px] text-slate-500">{r.code}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold truncate">
+                              {r.roleOrSpecialty}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                          r.kycStatus === "COMPLETE"
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : r.kycStatus === "PARTIAL"
+                            ? "bg-amber-50 text-amber-700 border border-amber-200"
+                            : "bg-slate-100 text-slate-600 border border-slate-200"
+                        }`}
+                      >
+                        KYC: {r.kycStatus}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <div className="flex flex-wrap gap-1">
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[10px]">P:{r.attendance.P || 0}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-bold text-[10px]">H:{r.attendance.H || 0}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px]">PL:{r.attendance.PL || 0}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 font-bold text-[10px]">A:{r.attendance.A || 0}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold text-[10px]">L:{r.attendance.L || 0}</span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 font-extrabold text-[11px] tabular-nums">
+                          {r.payableDays}d Payable
+                        </span>
+                      </div>
+                      {tot > 0 && (
+                        <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden flex">
+                          <div className="bg-emerald-500 h-full" style={{ width: pct(r.attendance.P || 0) }} />
+                          <div className="bg-amber-400 h-full" style={{ width: pct(r.attendance.H || 0) }} />
+                          <div className="bg-indigo-500 h-full" style={{ width: pct(r.attendance.PL || 0) }} />
+                          <div className="bg-rose-500 h-full" style={{ width: pct(r.attendance.A || 0) }} />
+                          <div className="bg-slate-300 h-full" style={{ width: pct(r.attendance.L || 0) }} />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-[11px]">
+                      <div>
+                        <span className="text-slate-400 block">OT Hours</span>
+                        <span className="font-bold text-slate-800">{r.totalOtHours}h</span>
+                        {r.pendingOtHours > 0 && <span className="text-amber-600 ml-1">({r.pendingOtHours}h)</span>}
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">Advances</span>
+                        <span className="font-bold text-rose-700">
+                          {fmtMoney((r.dailyAdvance || 0) + (r.employeeAdvance || 0), canViewAmounts)}
+                        </span>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-slate-400 block">Net / Paid</span>
+                        <span className="font-bold text-emerald-700">{fmtMoney(r.payrollNet, canViewAmounts)}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <div className="flex flex-wrap gap-1 min-w-0">
+                        {(r.sitesWorked || []).length > 0 ? (
+                          (r.sitesWorked || []).slice(0, 2).map((s: string) => (
+                            <span key={s} className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium truncate max-w-[120px]">
+                              <MapPin className="w-2.5 h-2.5 shrink-0" />
+                              {s}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-[10px] text-slate-400">No site logged</span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1 shrink-0">
+                        {(r.runStatuses || []).length > 0 ? (
+                          (r.runStatuses || []).map((st: string) => (
+                            <span
+                              key={st}
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                st === "PAID"
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : st === "APPROVED"
+                                  ? "bg-blue-50 text-blue-700 border-blue-200"
+                                  : "bg-amber-50 text-amber-700 border-amber-200"
+                              }`}
+                            >
+                              {st}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border bg-slate-50 text-slate-500 border-slate-200">
+                            NO RUN
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+          return (
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
-              <thead className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
+              <thead className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200 sticky top-0 z-10">
                 <tr>
                   <th className="px-3 py-2.5">Code</th>
                   <th className="px-3 py-2.5">Name</th>
@@ -837,7 +1107,7 @@ export default function WorkforceReportsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {rows.map((r) => (
+                {displayedRows.map((r) => (
                   <tr
                     key={r.id}
                     onClick={() =>
@@ -878,9 +1148,16 @@ export default function WorkforceReportsPage() {
                         {r.kycStatus}
                       </span>
                     </td>
-                    <td className="px-3 py-2 min-w-[140px]">
-                      <div className="text-center font-mono text-[11px]">
-                        {r.attendance.P}/{r.attendance.H}/{r.attendance["1H"]}/{r.attendance.PL}/{r.attendance.A}/{r.attendance.L}
+                    <td className="px-3 py-2 min-w-[200px]">
+                      <div className="flex flex-wrap items-center justify-center gap-1">
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[10px]" title="Present">P:{r.attendance.P || 0}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-bold text-[10px]" title="Half Day">H:{r.attendance.H || 0}</span>
+                        {(r.attendance["1H"] || 0) > 0 && (
+                          <span className="px-1.5 py-0.5 rounded bg-cyan-50 text-cyan-700 font-bold text-[10px]" title="1H Permission">1H:{r.attendance["1H"]}</span>
+                        )}
+                        <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px]" title="Paid Leave">PL:{r.attendance.PL || 0}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 font-bold text-[10px]" title="Absent">A:{r.attendance.A || 0}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold text-[10px]" title="Off / Leave">L:{r.attendance.L || 0}</span>
                       </div>
                       {(() => {
                         const tot =
@@ -903,19 +1180,56 @@ export default function WorkforceReportsPage() {
                         );
                       })()}
                     </td>
-                    <td className="px-3 py-2 text-right font-medium">{r.workedDays}</td>
-                    <td className="px-3 py-2 text-right font-semibold text-blue-700">{r.payableDays}</td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="px-3 py-2 text-right font-medium tabular-nums">{r.workedDays}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      <span className="inline-block px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 font-extrabold">
+                        {r.payableDays}d
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">
                       {r.totalOtHours}h{" "}
                       {r.pendingOtHours > 0 && (
-                        <span className="text-amber-600">({r.pendingOtHours}h)</span>
+                        <span className="text-amber-600 font-semibold">({r.pendingOtHours}h)</span>
                       )}
                     </td>
-                    <td className="px-3 py-2 text-slate-600 max-w-[160px] truncate">
-                      {(r.sitesWorked || []).join(", ") || "—"}
+                    <td className="px-3 py-2 max-w-[180px]">
+                      {(r.sitesWorked || []).length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {(r.sitesWorked || []).slice(0, 2).map((s: string) => (
+                            <span
+                              key={s}
+                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100 text-[10.5px] font-medium truncate max-w-[140px]"
+                            >
+                              <MapPin className="w-2.5 h-2.5 shrink-0" />
+                              {s}
+                            </span>
+                          ))}
+                          {(r.sitesWorked || []).length > 2 && (
+                            <span className="text-[10px] text-slate-400 font-semibold">+{(r.sitesWorked || []).length - 2}</span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="px-1.5 py-0.5 rounded bg-slate-50 text-slate-400 text-[10.5px]">No site</span>
+                      )}
                     </td>
-                    <td className="px-3 py-2 text-right">{fmtMoney(r.dailyAdvance, canViewAmounts)}</td>
-                    <td className="px-3 py-2 text-right">{fmtMoney(r.employeeAdvance, canViewAmounts)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {canViewAmounts && (r.dailyAdvance || 0) > 0 ? (
+                        <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 font-semibold">
+                          {fmtMoney(r.dailyAdvance, true)}
+                        </span>
+                      ) : (
+                        fmtMoney(r.dailyAdvance, canViewAmounts)
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {canViewAmounts && (r.employeeAdvance || 0) > 0 ? (
+                        <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 font-semibold">
+                          {fmtMoney(r.employeeAdvance, true)}
+                        </span>
+                      ) : (
+                        fmtMoney(r.employeeAdvance, canViewAmounts)
+                      )}
+                    </td>
                     <td className="px-3 py-2 text-right">{fmtMoney(r.payrollGross, canViewAmounts)}</td>
                     <td className="px-3 py-2 text-right">{fmtMoney(r.payrollDeduction, canViewAmounts)}</td>
                     <td className="px-3 py-2 text-right font-medium">
@@ -944,7 +1258,9 @@ export default function WorkforceReportsPage() {
                           ))}
                         </div>
                       ) : (
-                        <span className="text-slate-400">—</span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border bg-slate-50 text-slate-500 border-slate-200">
+                          NO RUN
+                        </span>
                       )}
                     </td>
                   </tr>
@@ -952,7 +1268,8 @@ export default function WorkforceReportsPage() {
               </tbody>
             </table>
           </div>
-        )}
+          );
+        })()}
       </div>
 
       {dossierEmployee && (

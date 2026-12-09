@@ -110,7 +110,7 @@ async function applyStandardRoofsHierarchyAndBirthdays(companyId: string, compan
         employmentStatus: "ACTIVE",
         active: true,
         isActive: true,
-        reportingManagerId: ceo.id,
+        reportingManagerId: null,
         secondaryManagerId: null,
       },
     });
@@ -125,7 +125,7 @@ async function applyStandardRoofsHierarchyAndBirthdays(companyId: string, compan
         employmentStatus: "ACTIVE",
         active: true,
         isActive: true,
-        reportingManagerId: ceo.id,
+        reportingManagerId: null,
         secondaryManagerId: null,
         reportingManagerCode: null,
       },
@@ -305,7 +305,7 @@ export async function GET() {
         !ceoRow ||
         !raviRow ||
         raviRow.status !== "ACTIVE" ||
-        !raviRow.reportingManagerId ||
+        raviRow.reportingManagerId !== null ||
         (thiyaguRow && !thiyaguRow.reportingManagerId) ||
         (sriManiRow && ceoRow && sriManiRow.reportingManagerId !== ceoRow.id) ||
         (gowriRow && !gowriRow.dob);

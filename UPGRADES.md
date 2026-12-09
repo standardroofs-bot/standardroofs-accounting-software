@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-09 | Org Chart Partner CEO+CTO Bridge, Dynamic SVG Connectors, Readable 85% Scale & Executive Workforce Reports**
+  Redesigned `/people/org-chart` with readable 85% default zoom (`100%`/`Fit`/`Center`/`+`/`-`), dynamic SVG orthogonal/dashed connectors via `getBoundingClientRect()`, side-by-side Co-Executive Partners (`Prabhakaran T` CEO ↔ `Ravi` CTO) bridge, dual reporting (`Sivakumar` + `Gowri`) on Field Workforce & Contractor branches, and glassmorphic executive cards; upgraded `/people/reports` with interactive Quick Alerts & Top Sites strip, Attendance Day Chips (`P`/`H`/`1H`/`PL`/`A`/`L`), Payable Days badge, Sites/Advances pills, `NO RUN` status badge, and `Executive Table` vs `Worker Cards Grid` layout toggle.
+  Files: `src/app/api/labour/org-chart/route.ts`, `src/app/people/org-chart/page.tsx`, `src/app/people/reports/page.tsx`
+
 - **2026-12-09 | Org Chart Auto-Sync (Ravi CTO + Thiyagu), Visual Workforce Reports, Drag-Drop Isolation & Birthday Celebrations**
   Added idempotent auto-sync on `GET /api/labour/org-chart` for `STANDARD_ROOFS` (force-creating/linking `Ravi` `SRE-014` CTO, `Thiyagu` `SRE-001` Supervisor under Sivakumar + Gowri, `Sri Manikandan` `SRE-006` directly under `SR-CEO`, and seeding employee birthdays); upgraded `/people/reports` with visual Attendance Distribution bar, Payable vs. Worked comparison, Advance/Payout meters, and avatar badges; fixed `/people/org-chart` drag-and-drop isolation from canvas panning, sticky action bar, custom role + DOB in `+ Add Person / Role`; added `BirthdayCelebrationBanner` (confetti/sparkle animation + `Preview Birthday Wish`) on `/people`, `/people/org-chart`, and `Header.tsx` bell dropdown.
   Files: `src/lib/workforceOrg.ts`, `src/app/api/labour/org-chart/route.ts`, `src/app/people/org-chart/page.tsx`, `src/app/people/reports/page.tsx`, `src/app/people/page.tsx`, `src/components/workforce/BirthdayCelebrationBanner.tsx`, `src/components/layout/Header.tsx`

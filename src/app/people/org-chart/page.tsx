@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -19,6 +19,7 @@ import {
   Plus,
   X,
   GripVertical,
+  Handshake,
 } from "lucide-react";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
 import BirthdayCelebrationBanner from "@/components/workforce/BirthdayCelebrationBanner";
@@ -50,6 +51,13 @@ interface Analytics {
   todaysBirthdays?: Array<{ id: string; name: string; employeeCode: string; date: string; dateLabel?: string; daysUntil?: number }>;
   upcomingBirthdays: Array<{ id: string; name: string; employeeCode: string; date: string; dateLabel?: string; daysUntil?: number }>;
   upcomingAnniversaries: Array<{ id: string; name: string; employeeCode: string; date: string }>;
+}
+
+interface SvgEdge {
+  id: string;
+  d: string;
+  dashed: boolean;
+  color: string;
 }
 
 const DESIGNATION_OPTIONS = [
@@ -85,13 +93,13 @@ function getTierHeaderGradient(node: OrgNode): string {
     return "from-blue-600 to-indigo-700";
   }
   if (r.includes("manager")) {
-    return "from-teal-600 to-emerald-700";
+    return "from-cyan-600 to-teal-700";
+  }
+  if (r.includes("supervisor")) {
+    return "from-violet-600 to-purple-700";
   }
   if (r.includes("lead") || r.includes("ai engineer") || node.employeeCode === "SRE-006") {
     return "from-emerald-600 to-teal-700";
-  }
-  if (r.includes("supervisor")) {
-    return "from-violet-600 to-indigo-700";
   }
   return "from-slate-600 to-slate-700";
 }
@@ -102,22 +110,22 @@ function getTierBadge(node: OrgNode): { label: string; cls: string } {
   }
   const r = (node.role || "").toLowerCase();
   if (r === "ceo" || r.includes("chief executive") || node.employeeCode === "SR-CEO") {
-    return { label: "CEO", cls: "bg-purple-100 text-purple-800 border-purple-200" };
+    return { label: "CEO", cls: "bg-amber-100 text-amber-900 border-amber-300" };
   }
   if (r === "cto" || r.includes("chief technology") || node.employeeCode === "SRE-014") {
-    return { label: "CTO", cls: "bg-cyan-100 text-cyan-800 border-cyan-200" };
+    return { label: "CTO", cls: "bg-indigo-100 text-indigo-800 border-indigo-200" };
   }
   if (r.includes("senior manager")) {
-    return { label: "Senior Manager", cls: "bg-indigo-100 text-indigo-800 border-indigo-200" };
+    return { label: "Senior Manager", cls: "bg-blue-100 text-blue-800 border-blue-200" };
   }
   if (r.includes("manager")) {
-    return { label: "Manager", cls: "bg-blue-100 text-blue-800 border-blue-200" };
-  }
-  if (r.includes("lead") || r.includes("ai engineer") || node.employeeCode === "SRE-006") {
-    return { label: "Team Lead / AI Eng", cls: "bg-teal-100 text-teal-800 border-teal-200" };
+    return { label: "Manager", cls: "bg-teal-100 text-teal-800 border-teal-200" };
   }
   if (r.includes("supervisor")) {
     return { label: "Supervisor", cls: "bg-violet-100 text-violet-800 border-violet-200" };
+  }
+  if (r.includes("lead") || r.includes("ai engineer") || node.employeeCode === "SRE-006") {
+    return { label: "Team Lead / AI Eng", cls: "bg-emerald-100 text-emerald-800 border-emerald-200" };
   }
   if (node.category === "TAMIL_LABOUR") {
     return { label: "Tamil Labour", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" };
@@ -129,12 +137,18 @@ function getTierBadge(node: OrgNode): { label: string; cls: string } {
 }
 
 function FieldCategoryBranch({
+  branchKey,
+  managerId,
+  gowriId,
   title,
   badgeCls,
   items,
   isExpanded,
   onToggle,
 }: {
+  branchKey: string;
+  managerId: string;
+  gowriId?: string | null;
   title: string;
   badgeCls: string;
   items: Array<{ id: string; code: string; name: string; sub: string }>;
@@ -144,7 +158,12 @@ function FieldCategoryBranch({
   if (items.length === 0) return null;
   return (
     <div className="flex flex-col items-center">
-      <div className="w-60 rounded-xl bg-white border border-dashed border-slate-300 shadow-xs p-3 transition-all hover:shadow-md">
+      <div
+        data-node-id={branchKey}
+        data-parent-id={managerId}
+        data-secondary-id={gowriId && gowriId !== managerId ? gowriId : undefined}
+        className="w-60 rounded-xl bg-white/95 backdrop-blur-sm border border-dashed border-slate-300 shadow-md hover:shadow-xl p-3 transition-all"
+      >
         <div className="flex items-center justify-between gap-2">
           <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeCls}`}>
             {title}
@@ -157,6 +176,9 @@ function FieldCategoryBranch({
             {isExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
             {items.length}
           </button>
+        </div>
+        <div className="mt-1.5 px-2 py-1 rounded-md bg-indigo-50/70 border border-indigo-200/80 text-[10px] font-semibold text-indigo-800 leading-snug">
+          Reports to: Sivakumar (Manager) &amp; Gowri (Senior Manager)
         </div>
         {isExpanded && (
           <div className="mt-2.5 pt-2 border-t border-slate-100 max-h-52 overflow-y-auto space-y-1.5 animate-in fade-in duration-150">
@@ -175,11 +197,170 @@ function FieldCategoryBranch({
   );
 }
 
-function OrgTreeNode({
+function OrgNodeCard({
+  node,
+  allNodes,
+  reportsCount,
+  isCollapsed,
+  toggleCollapse,
+  searchQuery,
+  onAssignManager,
+  savingId,
+  draggedId,
+  setDraggedId,
+  dropTargetId,
+  setDropTargetId,
+  overrideParentId,
+}: {
+  node: OrgNode;
+  allNodes: OrgNode[];
+  reportsCount: number;
+  isCollapsed: boolean;
+  toggleCollapse: (id: string) => void;
+  searchQuery: string;
+  onAssignManager: (employeeId: string, managerId: string | null) => void;
+  savingId: string | null;
+  draggedId: string | null;
+  setDraggedId: (id: string | null) => void;
+  dropTargetId: string | null;
+  setDropTargetId: (id: string | null) => void;
+  overrideParentId?: string | null;
+}) {
+  const q = searchQuery.trim().toLowerCase();
+  const isMatch =
+    q.length > 0 &&
+    (node.name.toLowerCase().includes(q) ||
+      node.employeeCode.toLowerCase().includes(q) ||
+      node.role.toLowerCase().includes(q));
+
+  const tier = getTierBadge(node);
+  const secondaryManager =
+    node.secondaryManagerId &&
+    node.secondaryManagerId !== node.id &&
+    node.secondaryManagerId !== node.reportingManagerId
+      ? allNodes.find((x) => x.id === node.secondaryManagerId) || null
+      : null;
+
+  const isDropActive = dropTargetId === node.id && draggedId !== null && draggedId !== node.id;
+  const effectiveParentId = overrideParentId !== undefined ? overrideParentId : node.reportingManagerId;
+
+  return (
+    <div
+      data-org-card="true"
+      data-node-id={node.id}
+      data-parent-id={effectiveParentId || undefined}
+      data-secondary-id={secondaryManager?.id || undefined}
+      onMouseDown={(e) => e.stopPropagation()}
+      draggable
+      onDragStart={(e) => {
+        setDraggedId(node.id);
+        e.dataTransfer.setData("text/plain", node.id);
+        e.dataTransfer.effectAllowed = "move";
+      }}
+      onDragEnd={() => {
+        setDraggedId(null);
+        setDropTargetId(null);
+      }}
+      onDragOver={(e) => {
+        if (!draggedId || draggedId === node.id) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        if (dropTargetId !== node.id) setDropTargetId(node.id);
+      }}
+      onDragLeave={() => {
+        if (dropTargetId === node.id) setDropTargetId(null);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        const sourceId = draggedId || e.dataTransfer.getData("text/plain");
+        setDropTargetId(null);
+        setDraggedId(null);
+        if (sourceId && sourceId !== node.id) {
+          onAssignManager(sourceId, node.id);
+        }
+      }}
+      className={`relative z-10 w-60 rounded-xl bg-white/95 backdrop-blur-sm border shadow-md hover:shadow-xl pt-4 pb-3 px-3 overflow-hidden transition-all duration-200 hover:-translate-y-0.5 cursor-grab active:cursor-grabbing ${
+        isDropActive
+          ? "border-emerald-500 ring-2 ring-emerald-400 bg-emerald-50/50 scale-[1.02]"
+          : isMatch
+          ? "border-blue-500 ring-2 ring-blue-300"
+          : draggedId === node.id
+          ? "opacity-55 border-dashed border-indigo-400"
+          : "border-slate-200/90"
+      }`}
+    >
+      <div className={`absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r ${getTierHeaderGradient(node)}`} />
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <GripVertical className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+          <div className="w-8 h-8 shrink-0 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center">
+            {node.name.slice(0, 2).toUpperCase()}
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-slate-900 truncate" title={node.name}>
+              {node.name}
+            </div>
+            <div className="text-[11px] font-mono text-slate-500">{node.employeeCode}</div>
+          </div>
+        </div>
+        {reportsCount > 0 && (
+          <button
+            type="button"
+            onClick={() => toggleCollapse(node.id)}
+            className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium cursor-pointer"
+            title={isCollapsed ? "Expand reports" : "Collapse reports"}
+          >
+            {isCollapsed ? <ChevronRight className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            {reportsCount}
+          </button>
+        )}
+      </div>
+
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${tier.cls}`}>
+          {tier.label}
+        </span>
+        <span className="text-[11px] text-slate-600 truncate" title={node.role}>
+          {node.role}
+        </span>
+      </div>
+
+      {secondaryManager && (
+        <div className="mt-1.5 px-2 py-0.5 rounded-md border border-dashed border-indigo-300 bg-indigo-50/80 text-[10px] font-semibold text-indigo-700 truncate">
+          {node.employeeCode === "SRE-005"
+            ? `Executive: CEO + CTO (${secondaryManager.name})`
+            : `Also reports to: ${secondaryManager.name} (${secondaryManager.employeeCode})`}
+        </div>
+      )}
+
+      <div className="mt-2 pt-2 border-t border-slate-100">
+        <select
+          aria-label={`Reporting manager for ${node.name}`}
+          value={node.reportingManagerId || ""}
+          disabled={savingId === node.id}
+          onChange={(e) => onAssignManager(node.id, e.target.value || null)}
+          className="w-full text-[11px] bg-slate-50 border border-slate-200 rounded-md px-2 py-1 text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
+        >
+          <option value="">Top-level (Co-Executive / No Manager)</option>
+          {allNodes
+            .filter((m) => m.id !== node.id)
+            .map((m) => (
+              <option key={m.id} value={m.id}>
+                Reports to: {m.name} ({m.employeeCode})
+              </option>
+            ))}
+        </select>
+      </div>
+    </div>
+  );
+}
+
+function OrgSubtree({
   node,
   childrenMap,
   allNodes,
   contractors,
+  gowriId,
   collapsed,
   toggleCollapse,
   searchQuery,
@@ -194,6 +375,7 @@ function OrgTreeNode({
   childrenMap: Map<string, OrgNode[]>;
   allNodes: OrgNode[];
   contractors: ContractorItem[];
+  gowriId?: string | null;
   collapsed: Set<string>;
   toggleCollapse: (id: string) => void;
   searchQuery: string;
@@ -211,201 +393,82 @@ function OrgTreeNode({
   const isFieldManager = node.employeeCode === "SRE-005" || node.employeeCode === "SRE-009";
   const contractorItems = node.employeeCode === "SRE-005" ? contractors : [];
   const hasFieldGroups = tamilReports.length > 0 || hindiReports.length > 0 || contractorItems.length > 0;
-  const branchTotal =
-    officeReports.length +
-    (tamilReports.length > 0 ? 1 : 0) +
-    (hindiReports.length > 0 ? 1 : 0) +
-    (contractorItems.length > 0 ? 1 : 0);
-
   const isCollapsed = collapsed.has(node.id);
-  const q = searchQuery.trim().toLowerCase();
-  const isMatch =
-    q.length > 0 &&
-    (node.name.toLowerCase().includes(q) ||
-      node.employeeCode.toLowerCase().includes(q) ||
-      node.role.toLowerCase().includes(q));
-
-  const tier = getTierBadge(node);
-  const secondaryManager =
-    node.secondaryManagerId &&
-    node.secondaryManagerId !== node.id &&
-    node.secondaryManagerId !== node.reportingManagerId
-      ? allNodes.find((x) => x.id === node.secondaryManagerId) || null
-      : null;
-
-  const isDropActive = dropTargetId === node.id && draggedId !== null && draggedId !== node.id;
 
   return (
     <div className="flex flex-col items-center">
-      <div
-        data-org-card="true"
-        onMouseDown={(e) => e.stopPropagation()}
-        draggable
-        onDragStart={(e) => {
-          setDraggedId(node.id);
-          e.dataTransfer.setData("text/plain", node.id);
-          e.dataTransfer.effectAllowed = "move";
-        }}
-        onDragEnd={() => {
-          setDraggedId(null);
-          setDropTargetId(null);
-        }}
-        onDragOver={(e) => {
-          if (!draggedId || draggedId === node.id) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
-          if (dropTargetId !== node.id) setDropTargetId(node.id);
-        }}
-        onDragLeave={() => {
-          if (dropTargetId === node.id) setDropTargetId(null);
-        }}
-        onDrop={(e) => {
-          e.preventDefault();
-          const sourceId = draggedId || e.dataTransfer.getData("text/plain");
-          setDropTargetId(null);
-          setDraggedId(null);
-          if (sourceId && sourceId !== node.id) {
-            onAssignManager(sourceId, node.id);
-          }
-        }}
-        className={`relative w-60 rounded-xl bg-white border shadow-sm pt-4 pb-3 px-3 overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-grab active:cursor-grabbing ${
-          isDropActive
-            ? "border-emerald-500 ring-2 ring-emerald-400 bg-emerald-50/50 scale-[1.02]"
-            : isMatch
-            ? "border-blue-500 ring-2 ring-blue-200"
-            : draggedId === node.id
-            ? "opacity-55 border-dashed border-indigo-400"
-            : "border-slate-200"
-        }`}
-      >
-        <div className={`absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r ${getTierHeaderGradient(node)}`} />
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <GripVertical className="w-3.5 h-3.5 text-slate-300 shrink-0" />
-            <div className="w-8 h-8 shrink-0 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center">
-              {node.name.slice(0, 2).toUpperCase()}
-            </div>
-            <div className="min-w-0">
-              <div className="text-sm font-semibold text-slate-900 truncate" title={node.name}>
-                {node.name}
-              </div>
-              <div className="text-[11px] font-mono text-slate-500">{node.employeeCode}</div>
-            </div>
-          </div>
-          {allReports.length > 0 && (
-            <button
-              type="button"
-              onClick={() => toggleCollapse(node.id)}
-              className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium cursor-pointer"
-              title={isCollapsed ? "Expand reports" : "Collapse reports"}
-            >
-              {isCollapsed ? <ChevronRight className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-              {allReports.length}
-            </button>
+      <OrgNodeCard
+        node={node}
+        allNodes={allNodes}
+        reportsCount={allReports.length}
+        isCollapsed={isCollapsed}
+        toggleCollapse={toggleCollapse}
+        searchQuery={searchQuery}
+        onAssignManager={onAssignManager}
+        savingId={savingId}
+        draggedId={draggedId}
+        setDraggedId={setDraggedId}
+        dropTargetId={dropTargetId}
+        setDropTargetId={setDropTargetId}
+      />
+
+      {(officeReports.length > 0 || (isFieldManager && hasFieldGroups)) && !isCollapsed && (
+        <div className="flex items-start gap-6 pt-10 animate-in fade-in duration-150">
+          {officeReports.map((child) => (
+            <OrgSubtree
+              key={child.id}
+              node={child}
+              childrenMap={childrenMap}
+              allNodes={allNodes}
+              contractors={contractors}
+              gowriId={gowriId}
+              collapsed={collapsed}
+              toggleCollapse={toggleCollapse}
+              searchQuery={searchQuery}
+              onAssignManager={onAssignManager}
+              savingId={savingId}
+              draggedId={draggedId}
+              setDraggedId={setDraggedId}
+              dropTargetId={dropTargetId}
+              setDropTargetId={setDropTargetId}
+            />
+          ))}
+          {tamilReports.length > 0 && (
+            <FieldCategoryBranch
+              branchKey={`branch-tamil-${node.id}`}
+              managerId={node.id}
+              gowriId={gowriId}
+              title="Tamil Labour"
+              badgeCls="bg-emerald-50 text-emerald-700 border-emerald-200"
+              items={tamilReports.map((w) => ({ id: w.id, code: w.employeeCode, name: w.name, sub: w.role }))}
+              isExpanded={collapsed.has(`branch-tamil-${node.id}`)}
+              onToggle={() => toggleCollapse(`branch-tamil-${node.id}`)}
+            />
           )}
-        </div>
-
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${tier.cls}`}>
-            {tier.label}
-          </span>
-          <span className="text-[11px] text-slate-600 truncate" title={node.role}>
-            {node.role}
-          </span>
-        </div>
-
-        {secondaryManager && (
-          <div className="mt-1.5 px-2 py-0.5 rounded-md border border-dashed border-indigo-300 bg-indigo-50/70 text-[10px] font-semibold text-indigo-700 truncate">
-            {node.employeeCode === "SRE-005"
-              ? `Executive: CEO + CTO (${secondaryManager.name})`
-              : `Also reports to: ${secondaryManager.name} (${secondaryManager.employeeCode})`}
-          </div>
-        )}
-
-        <div className="mt-2 pt-2 border-t border-slate-100">
-          <select
-            aria-label={`Reporting manager for ${node.name}`}
-            value={node.reportingManagerId || ""}
-            disabled={savingId === node.id}
-            onChange={(e) => onAssignManager(node.id, e.target.value || null)}
-            className="w-full text-[11px] bg-slate-50 border border-slate-200 rounded-md px-2 py-1 text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          >
-            <option value="">Top-level (No Manager)</option>
-            {allNodes
-              .filter((m) => m.id !== node.id)
-              .map((m) => (
-                <option key={m.id} value={m.id}>
-                  Reports to: {m.name} ({m.employeeCode})
-                </option>
-              ))}
-          </select>
-        </div>
-      </div>
-
-      {(branchTotal > 0 || (isFieldManager && hasFieldGroups)) && !isCollapsed && (
-        <div className="flex flex-col items-center animate-in fade-in duration-150">
-          <div className="w-px h-5 bg-slate-300" />
-          <div className="relative flex items-start gap-5 pt-4">
-            {branchTotal > 1 && (
-              <div className="absolute top-0 left-1/4 right-1/4 h-px bg-slate-300" />
-            )}
-            {officeReports.map((child) => (
-              <div key={child.id} className="relative flex flex-col items-center">
-                <div className="w-px h-4 bg-slate-300 -mt-4" />
-                <OrgTreeNode
-                  node={child}
-                  childrenMap={childrenMap}
-                  allNodes={allNodes}
-                  contractors={contractors}
-                  collapsed={collapsed}
-                  toggleCollapse={toggleCollapse}
-                  searchQuery={searchQuery}
-                  onAssignManager={onAssignManager}
-                  savingId={savingId}
-                  draggedId={draggedId}
-                  setDraggedId={setDraggedId}
-                  dropTargetId={dropTargetId}
-                  setDropTargetId={setDropTargetId}
-                />
-              </div>
-            ))}
-            {tamilReports.length > 0 && (
-              <div className="relative flex flex-col items-center">
-                <div className="w-px h-4 bg-slate-300 -mt-4" />
-                <FieldCategoryBranch
-                  title="Tamil Labour"
-                  badgeCls="bg-emerald-50 text-emerald-700 border-emerald-200"
-                  items={tamilReports.map((w) => ({ id: w.id, code: w.employeeCode, name: w.name, sub: w.role }))}
-                  isExpanded={collapsed.has(`branch-tamil-${node.id}`)}
-                  onToggle={() => toggleCollapse(`branch-tamil-${node.id}`)}
-                />
-              </div>
-            )}
-            {hindiReports.length > 0 && (
-              <div className="relative flex flex-col items-center">
-                <div className="w-px h-4 bg-slate-300 -mt-4" />
-                <FieldCategoryBranch
-                  title="Hindi Crew"
-                  badgeCls="bg-amber-50 text-amber-700 border-amber-200"
-                  items={hindiReports.map((w) => ({ id: w.id, code: w.employeeCode, name: w.name, sub: w.role }))}
-                  isExpanded={collapsed.has(`branch-hindi-${node.id}`)}
-                  onToggle={() => toggleCollapse(`branch-hindi-${node.id}`)}
-                />
-              </div>
-            )}
-            {contractorItems.length > 0 && (
-              <div className="relative flex flex-col items-center">
-                <div className="w-px h-4 bg-slate-300 -mt-4" />
-                <FieldCategoryBranch
-                  title="Contractors"
-                  badgeCls="bg-violet-50 text-violet-700 border-violet-200"
-                  items={contractorItems.map((c) => ({ id: c.id, code: c.code || "CON", name: c.name, sub: c.specialty }))}
-                  isExpanded={collapsed.has(`branch-con-${node.id}`)}
-                  onToggle={() => toggleCollapse(`branch-con-${node.id}`)}
-                />
-              </div>
-            )}
-          </div>
+          {hindiReports.length > 0 && (
+            <FieldCategoryBranch
+              branchKey={`branch-hindi-${node.id}`}
+              managerId={node.id}
+              gowriId={gowriId}
+              title="Hindi Crew"
+              badgeCls="bg-amber-50 text-amber-700 border-amber-200"
+              items={hindiReports.map((w) => ({ id: w.id, code: w.employeeCode, name: w.name, sub: w.role }))}
+              isExpanded={collapsed.has(`branch-hindi-${node.id}`)}
+              onToggle={() => toggleCollapse(`branch-hindi-${node.id}`)}
+            />
+          )}
+          {contractorItems.length > 0 && (
+            <FieldCategoryBranch
+              branchKey={`branch-con-${node.id}`}
+              managerId={node.id}
+              gowriId={gowriId}
+              title="Contractors"
+              badgeCls="bg-violet-50 text-violet-700 border-violet-200"
+              items={contractorItems.map((c) => ({ id: c.id, code: c.code || "CON", name: c.name, sub: c.specialty }))}
+              isExpanded={collapsed.has(`branch-con-${node.id}`)}
+              onToggle={() => toggleCollapse(`branch-con-${node.id}`)}
+            />
+          )}
         </div>
       )}
     </div>
@@ -421,24 +484,19 @@ export default function OrgChartPage() {
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [companyUnit, setCompanyUnit] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(0.85);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+  const [toast, setToast] = useState("");
+  const [panState, setPanState] = useState<{ active: boolean; startX: number; startY: number; scrollL: number; scrollT: number } | null>(null);
+  const [svgEdges, setSvgEdges] = useState<SvgEdge[]>([]);
+  const [svgSize, setSvgSize] = useState<{ w: number; h: number }>({ w: 1200, h: 600 });
 
   const [addOpen, setAddOpen] = useState(false);
   const [addingPerson, setAddingPerson] = useState(false);
-  const [branchOpen, setBranchOpen] = useState(false);
-  const [addingBranch, setAddingBranch] = useState(false);
-  const [branchForm, setBranchForm] = useState({
-    name: "",
-    branchType: "Department Branch",
-    reportingManagerId: "",
-  });
-  const [toast, setToast] = useState("");
-  const [panState, setPanState] = useState<{ active: boolean; startX: number; startY: number; scrollL: number; scrollT: number } | null>(null);
   const [addForm, setAddForm] = useState({
     name: "",
     designation: "Office Staff",
@@ -447,6 +505,14 @@ export default function OrgChartPage() {
     reportingManagerId: "",
     secondaryManagerId: "",
     dob: "",
+  });
+
+  const [branchOpen, setBranchOpen] = useState(false);
+  const [addingBranch, setAddingBranch] = useState(false);
+  const [branchForm, setBranchForm] = useState({
+    name: "",
+    branchType: "Department Branch",
+    reportingManagerId: "",
   });
 
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -471,39 +537,155 @@ export default function OrgChartPage() {
     loadData();
   }, []);
 
-  const centerCanvas = () => {
+  const centerCanvas = useCallback((targetZoom = zoom) => {
     const outer = canvasRef.current;
     const inner = treeInnerRef.current;
     if (!outer || !inner) return;
-    const scaledW = inner.scrollWidth * zoom;
+    const scaledW = inner.scrollWidth * targetZoom;
     outer.scrollTo({ left: Math.max(0, (scaledW - outer.clientWidth) / 2), behavior: "smooth" });
-  };
+  }, [zoom]);
 
   const fitToScreen = () => {
     const outer = canvasRef.current;
     const inner = treeInnerRef.current;
     if (!outer || !inner) {
-      setZoom(1);
+      setZoom(0.85);
       return;
     }
     const availableW = Math.max(300, outer.clientWidth - 48);
     const naturalW = inner.scrollWidth || availableW;
-    const nextZoom = Math.min(1, Math.max(0.5, Number((availableW / naturalW).toFixed(2))));
+    const nextZoom = Math.min(1, Math.max(0.55, Number((availableW / naturalW).toFixed(2))));
     setZoom(nextZoom);
-    setTimeout(() => {
-      const scaledW = inner.scrollWidth * nextZoom;
-      outer.scrollTo({ left: Math.max(0, (scaledW - outer.clientWidth) / 2), behavior: "smooth" });
-    }, 60);
+    setTimeout(() => centerCanvas(nextZoom), 60);
   };
 
   useEffect(() => {
     if (!loading && nodes.length > 0) {
       const t = setTimeout(() => {
-        fitToScreen();
-      }, 150);
+        setZoom(0.85);
+        centerCanvas(0.85);
+      }, 120);
       return () => clearTimeout(t);
     }
   }, [loading, nodes.length]);
+
+  const { ceoNode, ctoNode, executiveChildren, otherRoots, childrenMap, unassigned, gowriNode } = useMemo(() => {
+    const nodeIds = new Set(nodes.map((n) => n.id));
+    const cMap = new Map<string, OrgNode[]>();
+    const topLevel: OrgNode[] = [];
+
+    for (const n of nodes) {
+      if (!n.reportingManagerId || !nodeIds.has(n.reportingManagerId)) {
+        topLevel.push(n);
+      } else {
+        const list = cMap.get(n.reportingManagerId) || [];
+        list.push(n);
+        cMap.set(n.reportingManagerId, list);
+      }
+    }
+
+    const foundCeo =
+      topLevel.find((n) => n.employeeCode === "SR-CEO" || /^ceo$/i.test(n.role)) || null;
+    const foundCto =
+      topLevel.find((n) => n.id !== foundCeo?.id && (n.employeeCode === "SRE-014" || /^cto$/i.test(n.role))) ||
+      nodes.find((n) => n.id !== foundCeo?.id && (n.employeeCode === "SRE-014" || /^cto$/i.test(n.role))) ||
+      null;
+    const foundGowri = nodes.find((n) => n.employeeCode === "SRE-009") || null;
+
+    const treeRoots: OrgNode[] = [];
+    const unassignedWorkers: OrgNode[] = [];
+    for (const r of topLevel) {
+      if (r.id === foundCeo?.id || r.id === foundCto?.id) continue;
+      const hasReports = (cMap.get(r.id) || []).length > 0;
+      const isLeadership = /ceo|cto|managing director|director|manager|head/i.test(r.role);
+      if (hasReports || isLeadership) {
+        treeRoots.push(r);
+      } else {
+        unassignedWorkers.push(r);
+      }
+    }
+
+    const execKids = [
+      ...(foundCeo ? cMap.get(foundCeo.id) || [] : []),
+      ...(foundCto ? cMap.get(foundCto.id) || [] : []),
+    ].filter((k) => k.id !== foundCeo?.id && k.id !== foundCto?.id);
+
+    return {
+      ceoNode: foundCeo,
+      ctoNode: foundCto,
+      executiveChildren: execKids,
+      otherRoots: treeRoots,
+      childrenMap: cMap,
+      unassigned: unassignedWorkers,
+      gowriNode: foundGowri,
+    };
+  }, [nodes]);
+
+  const recomputeConnectors = useCallback(() => {
+    const container = treeInnerRef.current;
+    if (!container) return;
+    const cRect = container.getBoundingClientRect();
+    const scale = zoom || 1;
+    const cards = Array.from(container.querySelectorAll<HTMLElement>("[data-node-id]"));
+    const boxMap = new Map<string, { cx: number; top: number; bottom: number; left: number; right: number; cy: number }>();
+
+    for (const el of cards) {
+      const id = el.dataset.nodeId;
+      if (!id) continue;
+      const r = el.getBoundingClientRect();
+      const left = (r.left - cRect.left) / scale;
+      const right = (r.right - cRect.left) / scale;
+      const top = (r.top - cRect.top) / scale;
+      const bottom = (r.bottom - cRect.top) / scale;
+      boxMap.set(id, { cx: (left + right) / 2, cy: (top + bottom) / 2, top, bottom, left, right });
+    }
+
+    const edges: SvgEdge[] = [];
+    for (const el of cards) {
+      const id = el.dataset.nodeId;
+      if (!id) continue;
+      const childBox = boxMap.get(id);
+      if (!childBox) continue;
+
+      const parentId = el.dataset.parentId;
+      if (parentId && boxMap.has(parentId)) {
+        const pBox = boxMap.get(parentId)!;
+        const midY = pBox.bottom + (childBox.top - pBox.bottom) / 2;
+        edges.push({
+          id: `pri-${parentId}-${id}`,
+          d: `M ${pBox.cx.toFixed(1)} ${pBox.bottom.toFixed(1)} L ${pBox.cx.toFixed(1)} ${midY.toFixed(1)} L ${childBox.cx.toFixed(1)} ${midY.toFixed(1)} L ${childBox.cx.toFixed(1)} ${childBox.top.toFixed(1)}`,
+          dashed: false,
+          color: "#64748b",
+        });
+      }
+
+      const secId = el.dataset.secondaryId;
+      if (secId && secId !== parentId && boxMap.has(secId)) {
+        const sBox = boxMap.get(secId)!;
+        const offset = 18;
+        const midY = sBox.bottom + Math.max(18, (childBox.top - sBox.bottom) * 0.38);
+        edges.push({
+          id: `sec-${secId}-${id}`,
+          d: `M ${sBox.cx.toFixed(1)} ${sBox.bottom.toFixed(1)} L ${sBox.cx.toFixed(1)} ${midY.toFixed(1)} L ${(childBox.cx + offset).toFixed(1)} ${midY.toFixed(1)} L ${(childBox.cx + offset).toFixed(1)} ${childBox.top.toFixed(1)}`,
+          dashed: true,
+          color: "#6366f1",
+        });
+      }
+    }
+
+    setSvgSize({ w: container.scrollWidth || 1200, h: container.scrollHeight || 600 });
+    setSvgEdges(edges);
+  }, [zoom]);
+
+  useLayoutEffect(() => {
+    if (loading) return;
+    const raf = requestAnimationFrame(() => recomputeConnectors());
+    window.addEventListener("resize", recomputeConnectors);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", recomputeConnectors);
+    };
+  }, [loading, nodes, collapsed, zoom, recomputeConnectors]);
 
   const handleApplyStandardRoofsHierarchy = async () => {
     setApplyingPreset(true);
@@ -630,35 +812,6 @@ export default function OrgChartPage() {
     });
   };
 
-  const { roots, childrenMap, unassigned } = useMemo(() => {
-    const nodeIds = new Set(nodes.map((n) => n.id));
-    const cMap = new Map<string, OrgNode[]>();
-    const topLevel: OrgNode[] = [];
-
-    for (const n of nodes) {
-      if (!n.reportingManagerId || !nodeIds.has(n.reportingManagerId)) {
-        topLevel.push(n);
-      } else {
-        const list = cMap.get(n.reportingManagerId) || [];
-        list.push(n);
-        cMap.set(n.reportingManagerId, list);
-      }
-    }
-
-    const treeRoots: OrgNode[] = [];
-    const unassignedWorkers: OrgNode[] = [];
-    for (const r of topLevel) {
-      const hasReports = (cMap.get(r.id) || []).length > 0;
-      const isLeadership = /ceo|cto|managing director|director|manager|head/i.test(r.role);
-      if (hasReports || isLeadership) {
-        treeRoots.push(r);
-      } else {
-        unassignedWorkers.push(r);
-      }
-    }
-    return { roots: treeRoots, childrenMap: cMap, unassigned: unassignedWorkers };
-  }, [nodes]);
-
   const filteredUnassigned = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return unassigned;
@@ -681,6 +834,7 @@ export default function OrgChartPage() {
           {toast}
         </div>
       )}
+
       <div className="sticky top-14 z-20 flex flex-wrap items-center justify-between gap-3 bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl p-4 shadow-sm">
         <div className="flex items-center gap-3">
           <Link
@@ -696,7 +850,7 @@ export default function OrgChartPage() {
               Organization Chart &amp; HR Analytics
             </h1>
             <p className="text-xs text-slate-500">
-              Drag &amp; drop cards onto a manager to reassign • CEO &amp; CTO → Senior Manager → Manager → Team{" "}
+              Drag &amp; drop cards onto a leader to reassign • Co-Executive Partners (CEO ↔ CTO) → Managers → Teams{" "}
               {companyUnit ? `• ${companyUnit}` : ""}
             </p>
           </div>
@@ -733,6 +887,17 @@ export default function OrgChartPage() {
             </button>
             <button
               type="button"
+              onClick={() => {
+                setZoom(1);
+                setTimeout(() => centerCanvas(1), 60);
+              }}
+              className="px-2 py-1.5 hover:bg-slate-100 text-slate-700 border-l border-slate-200 text-xs font-semibold cursor-pointer"
+              title="100% Zoom"
+            >
+              100%
+            </button>
+            <button
+              type="button"
               onClick={fitToScreen}
               className="px-2 py-1.5 hover:bg-slate-100 text-slate-700 border-l border-slate-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
               title="Fit tree to screen"
@@ -742,7 +907,7 @@ export default function OrgChartPage() {
             </button>
             <button
               type="button"
-              onClick={centerCanvas}
+              onClick={() => centerCanvas(zoom)}
               className="px-2 py-1.5 hover:bg-slate-100 text-slate-700 border-l border-slate-200 text-xs font-semibold cursor-pointer"
               title="Center tree"
             >
@@ -902,7 +1067,7 @@ export default function OrgChartPage() {
         </div>
       )}
 
-      {/* Top-Down Interactive Tree Canvas */}
+      {/* Top-Down Interactive Tree Canvas with Dynamic SVG Connectors */}
       <div
         ref={canvasRef}
         onMouseDown={(e) => {
@@ -918,11 +1083,13 @@ export default function OrgChartPage() {
         }}
         onMouseUp={() => setPanState(null)}
         onMouseLeave={() => setPanState(null)}
-        className={`bg-white border border-slate-200 rounded-xl p-6 shadow-sm overflow-auto min-h-[480px] ${panState?.active ? "cursor-grabbing select-none" : ""}`}
+        className={`bg-gradient-to-b from-slate-50 to-white border border-slate-200 rounded-2xl p-6 shadow-sm overflow-auto min-h-[540px] ${
+          panState?.active ? "cursor-grabbing select-none" : ""
+        }`}
       >
         {loading ? (
           <div className="p-8 text-center text-sm text-slate-500">Loading organization chart...</div>
-        ) : roots.length === 0 ? (
+        ) : !ceoNode && !ctoNode && otherRoots.length === 0 ? (
           <div className="p-8 text-center text-sm text-slate-500">
             No top-level hierarchy found yet. Click <strong>Add Person / Role</strong> or open &ldquo;Unassigned&rdquo; above.
           </div>
@@ -930,27 +1097,129 @@ export default function OrgChartPage() {
           <div className="min-w-full flex justify-center">
             <div
               ref={treeInnerRef}
-              className="inline-flex items-start gap-8 origin-top transition-transform duration-200"
+              className="relative inline-flex flex-col items-center gap-12 origin-top transition-transform duration-200 pb-8"
               style={{ transform: `scale(${zoom})` }}
             >
-            {roots.map((root) => (
-              <OrgTreeNode
-                key={root.id}
-                node={root}
-                childrenMap={childrenMap}
-                allNodes={nodes}
-                contractors={contractors}
-                collapsed={collapsed}
-                toggleCollapse={toggleCollapse}
-                searchQuery={searchQuery}
-                onAssignManager={handleAssignManager}
-                savingId={savingId}
-                draggedId={draggedId}
-                setDraggedId={setDraggedId}
-                dropTargetId={dropTargetId}
-                setDropTargetId={setDropTargetId}
-              />
-            ))}
+              {/* Dynamic SVG Orthogonal Connector Layer */}
+              <svg
+                width={svgSize.w}
+                height={svgSize.h}
+                className="pointer-events-none absolute inset-0 z-0 overflow-visible"
+              >
+                {svgEdges.map((edge) => (
+                  <path
+                    key={edge.id}
+                    d={edge.d}
+                    fill="none"
+                    stroke={edge.color}
+                    strokeWidth={edge.dashed ? 1.8 : 2}
+                    strokeDasharray={edge.dashed ? "6 4" : undefined}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    opacity={edge.dashed ? 0.85 : 0.7}
+                  />
+                ))}
+              </svg>
+
+              {/* Co-Executive Partners Top Tier: CEO <-> CTO */}
+              {(ceoNode || ctoNode) && (
+                <div className="relative z-10 flex flex-col items-center gap-10">
+                  <div className="flex items-center justify-center gap-6">
+                    {ceoNode && (
+                      <OrgNodeCard
+                        node={ceoNode}
+                        allNodes={nodes}
+                        reportsCount={(childrenMap.get(ceoNode.id) || []).length}
+                        isCollapsed={collapsed.has(ceoNode.id)}
+                        toggleCollapse={toggleCollapse}
+                        searchQuery={searchQuery}
+                        onAssignManager={handleAssignManager}
+                        savingId={savingId}
+                        draggedId={draggedId}
+                        setDraggedId={setDraggedId}
+                        dropTargetId={dropTargetId}
+                        setDropTargetId={setDropTargetId}
+                        overrideParentId={null}
+                      />
+                    )}
+                    {ceoNode && ctoNode && (
+                      <div className="flex flex-col items-center gap-1 shrink-0">
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500 to-indigo-600 text-white text-[10.5px] font-extrabold shadow-sm">
+                          <Handshake className="w-3.5 h-3.5" />
+                          <span>Executive Partners (CEO ↔ CTO)</span>
+                        </div>
+                        <div className="w-28 h-0.5 bg-gradient-to-r from-amber-500 to-indigo-600 rounded-full" />
+                      </div>
+                    )}
+                    {ctoNode && (
+                      <OrgNodeCard
+                        node={ctoNode}
+                        allNodes={nodes}
+                        reportsCount={(childrenMap.get(ctoNode.id) || []).length}
+                        isCollapsed={collapsed.has(ctoNode.id)}
+                        toggleCollapse={toggleCollapse}
+                        searchQuery={searchQuery}
+                        onAssignManager={handleAssignManager}
+                        savingId={savingId}
+                        draggedId={draggedId}
+                        setDraggedId={setDraggedId}
+                        dropTargetId={dropTargetId}
+                        setDropTargetId={setDropTargetId}
+                        overrideParentId={null}
+                      />
+                    )}
+                  </div>
+
+                  {executiveChildren.length > 0 && (
+                    <div className="flex items-start gap-8">
+                      {executiveChildren.map((child) => (
+                        <OrgSubtree
+                          key={child.id}
+                          node={child}
+                          childrenMap={childrenMap}
+                          allNodes={nodes}
+                          contractors={contractors}
+                          gowriId={gowriNode?.id}
+                          collapsed={collapsed}
+                          toggleCollapse={toggleCollapse}
+                          searchQuery={searchQuery}
+                          onAssignManager={handleAssignManager}
+                          savingId={savingId}
+                          draggedId={draggedId}
+                          setDraggedId={setDraggedId}
+                          dropTargetId={dropTargetId}
+                          setDropTargetId={setDropTargetId}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Any Other Top-Level Branches */}
+              {otherRoots.length > 0 && (
+                <div className="relative z-10 flex items-start gap-8">
+                  {otherRoots.map((root) => (
+                    <OrgSubtree
+                      key={root.id}
+                      node={root}
+                      childrenMap={childrenMap}
+                      allNodes={nodes}
+                      contractors={contractors}
+                      gowriId={gowriNode?.id}
+                      collapsed={collapsed}
+                      toggleCollapse={toggleCollapse}
+                      searchQuery={searchQuery}
+                      onAssignManager={handleAssignManager}
+                      savingId={savingId}
+                      draggedId={draggedId}
+                      setDraggedId={setDraggedId}
+                      dropTargetId={dropTargetId}
+                      setDropTargetId={setDropTargetId}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1014,16 +1283,6 @@ export default function OrgChartPage() {
                   ))}
                 </select>
               </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Date of Birth (Optional)</label>
-                <input
-                  type="date"
-                  value={addForm.dob}
-                  onChange={(e) => setAddForm({ ...addForm, dob: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50"
-                />
-              </div>
-
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -1123,7 +1382,7 @@ export default function OrgChartPage() {
                   onChange={(e) => setAddForm({ ...addForm, reportingManagerId: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white"
                 >
-                  <option value="">Top-level (No Manager)</option>
+                  <option value="">Top-level (Co-Executive / No Manager)</option>
                   {nodes.map((n) => (
                     <option key={n.id} value={n.id}>
                       {n.name} ({n.employeeCode} • {n.role})
@@ -1148,6 +1407,16 @@ export default function OrgChartPage() {
                       </option>
                     ))}
                 </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Date of Birth (Optional)</label>
+                <input
+                  type="date"
+                  value={addForm.dob}
+                  onChange={(e) => setAddForm({ ...addForm, dob: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50"
+                />
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
