@@ -50,7 +50,7 @@ function Test-ServerHealthy {
 
 function Start-NextServer {
   Write-Host "[Watchdog] $(Get-Date -Format 'HH:mm:ss') Starting Next.js Production Server..." -ForegroundColor Yellow
-  Start-Process -FilePath "node.exe" -ArgumentList ".next\standalone\server.js" -WorkingDirectory $ProjectRoot -RedirectStandardOutput $ServerOutLog -RedirectStandardError $ServerErrLog -WindowStyle Hidden
+  Start-Process -FilePath "node.exe" -ArgumentList "--env-file-if-exists=.env","--env-file-if-exists=.env.local",".next\standalone\server.js" -WorkingDirectory $ProjectRoot -RedirectStandardOutput $ServerOutLog -RedirectStandardError $ServerErrLog -WindowStyle Hidden
   Start-Sleep -Seconds 2
 }
 
