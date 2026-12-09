@@ -212,8 +212,9 @@ export async function GET(req: NextRequest) {
     res.cookies.delete("sr_oauth_nonce");
     res.cookies.delete("sr_oauth_verifier");
     return res;
-  } catch (err) {
+  } catch (err: any) {
     console.error("[GET /api/auth/google/callback] Error:", err);
-    return loginRedirect("Google Sign-In verification failed.");
+    const detail = err?.message ? String(err.message).replace(/\s+/g, " ").slice(0, 160) : "Unknown error";
+    return loginRedirect(`Google Sign-In verification failed: ${detail}`);
   }
 }
