@@ -45,6 +45,7 @@ export async function GET() {
         companyId: tenant.companyId,
         companyUnit: tenant.companyUnit,
         employmentStatus: { not: "RELIEVED" },
+        status: { in: ["ACTIVE", "ORG_BRANCH"] },
       },
       orderBy: [{ employeeCode: "asc" }, { name: "asc" }],
       select: {
@@ -271,14 +272,16 @@ export async function POST() {
       }
     }
 
-    // Sri Manikandan reports to Sivakumar (Manager) and Gowri (Senior Manager)
-    if (sriMani && sivakumar) {
+    // Sri Manikandan (AI Engineer / Team Lead) reports directly to CEO Prabhakaran T (SR-CEO)
+    if (sriMani) {
       updates.push(
         prisma.employeeOrLabour.update({
           where: { id: sriMani.id },
           data: {
-            reportingManagerId: sivakumar.id,
-            secondaryManagerId: gowri?.id || null,
+            reportingManagerId: ceo.id,
+            secondaryManagerId: null,
+            designation: "AI Engineer / Team Lead",
+            role: "AI Engineer / Team Lead",
           },
         })
       );
@@ -402,5 +405,71 @@ export async function PATCH(req: NextRequest) {
       { success: false, error: err?.message || "Failed to update reporting manager" },
       { status: 500 }
     );
+  }
+}
+
+
+export async function PUT(req: NextRequest) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
+  try {
+    const session = await getCurrentUserSession();
+    if (!session) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
+    if (!hasModulePermission(session, "labour", "edit")) {
+      return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+    }
+    const tenant = await getActiveTenantContext();
+    if (!tenant.companyId) {
+      return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+    }
+
+    const body = await req.json();
+    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    const branchType = typeof body?.branchType === "string" ? body.branchType.trim() : "Department Branch";
+    const reportingManagerId =
+      typeof body?.reportingManagerId === "string" && body.reportingManagerId.trim()
+        ? body.reportingManagerId.trim()
+        : null;
+
+    if (!name) {
+      return NextResponse.json({ success: false, error: "Branch name is required." }, { status: 400 });
+    }
+
+    const existingBranches = await prisma.employeeOrLabour.findMany({
+      where: { employeeCode: { startsWith: "BRN-" } },
+      select: { employeeCode: true },
+    });
+    let maxNum = 0;
+    for (const r of existingBranches) {
+      const m = /^BRN-(d+)$/i.exec(r.employeeCode || "");
+      if (m) maxNum = Math.max(maxNum, Number(m[1]));
+    }
+    const branchCode = `BRN-${String(maxNum + 1).padStart(3, "0")}`;
+
+    const branch = await prisma.employeeOrLabour.create({
+      data: {
+        employeeCode: branchCode,
+        empCode: branchCode,
+        name,
+        designation: branchType || "Department Branch",
+        role: branchType || "Department Branch",
+        category: "ORG_BRANCH",
+        status: "ORG_BRANCH",
+        employmentStatus: "ACTIVE",
+        active: true,
+        isActive: true,
+        companyId: tenant.companyId,
+        companyUnit: tenant.companyUnit,
+        reportingManagerId,
+      },
+      select: { id: true, employeeCode: true, name: true, role: true, category: true, reportingManagerId: true },
+    });
+
+    return NextResponse.json({ success: true, branch });
+  } catch (err: any) {
+    console.error("[PUT /api/labour/org-chart] Error:", err);
+    return NextResponse.json({ success: false, error: err?.message || "Failed to create branch" }, { status: 500 });
   }
 }

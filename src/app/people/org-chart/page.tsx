@@ -67,7 +67,33 @@ const DESIGNATION_OPTIONS = [
   "Site Helper",
 ];
 
+function getTierHeaderGradient(node: OrgNode): string {
+  if (node.category === "ORG_BRANCH") {
+    return "from-slate-700 via-slate-800 to-slate-900";
+  }
+  const r = (node.role || "").toLowerCase();
+  if (r === "ceo" || r.includes("chief executive") || node.employeeCode === "SR-CEO") {
+    return "from-amber-500 via-amber-600 to-slate-900";
+  }
+  if (r === "cto" || r.includes("chief technology") || node.employeeCode === "SRE-014") {
+    return "from-indigo-600 via-indigo-700 to-blue-800";
+  }
+  if (r.includes("senior manager")) {
+    return "from-blue-600 to-indigo-700";
+  }
+  if (r.includes("manager")) {
+    return "from-teal-600 to-emerald-700";
+  }
+  if (r.includes("lead") || r.includes("ai engineer") || node.employeeCode === "SRE-006") {
+    return "from-emerald-600 to-teal-700";
+  }
+  return "from-slate-600 to-slate-700";
+}
+
 function getTierBadge(node: OrgNode): { label: string; cls: string } {
+  if (node.category === "ORG_BRANCH") {
+    return { label: "Branch", cls: "bg-slate-800 text-white border-slate-700" };
+  }
   const r = (node.role || "").toLowerCase();
   if (r === "ceo" || r.includes("chief executive") || node.employeeCode === "SR-CEO") {
     return { label: "CEO", cls: "bg-purple-100 text-purple-800 border-purple-200" };
@@ -170,7 +196,7 @@ function OrgTreeNode({
   setDropTargetId: (id: string | null) => void;
 }) {
   const allReports = childrenMap.get(node.id) || [];
-  const officeReports = allReports.filter((r) => r.category === "OFFICE_STAFF");
+  const officeReports = allReports.filter((r) => r.category === "OFFICE_STAFF" || r.category === "ORG_BRANCH");
   const tamilReports = allReports.filter((r) => r.category === "TAMIL_LABOUR");
   const hindiReports = allReports.filter((r) => r.category === "HINDI_LABOUR");
   const isFieldManager = node.employeeCode === "SRE-005" || node.employeeCode === "SRE-009";
@@ -231,7 +257,7 @@ function OrgTreeNode({
             onAssignManager(sourceId, node.id);
           }
         }}
-        className={`relative w-64 rounded-xl bg-white border shadow-sm p-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-grab active:cursor-grabbing ${
+        className={`relative w-60 rounded-xl bg-white border shadow-sm pt-4 pb-3 px-3 overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-grab active:cursor-grabbing ${
           isDropActive
             ? "border-indigo-500 ring-2 ring-indigo-400 bg-indigo-50/40 scale-[1.02]"
             : isMatch
@@ -241,6 +267,7 @@ function OrgTreeNode({
             : "border-slate-200"
         }`}
       >
+        <div className={`absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r ${getTierHeaderGradient(node)}`} />
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <GripVertical className="w-3.5 h-3.5 text-slate-300 shrink-0" />
@@ -390,6 +417,13 @@ export default function OrgChartPage() {
 
   const [addOpen, setAddOpen] = useState(false);
   const [addingPerson, setAddingPerson] = useState(false);
+  const [branchOpen, setBranchOpen] = useState(false);
+  const [addingBranch, setAddingBranch] = useState(false);
+  const [branchForm, setBranchForm] = useState({
+    name: "",
+    branchType: "Department Branch",
+    reportingManagerId: "",
+  });
   const [addForm, setAddForm] = useState({
     name: "",
     designation: "Office Staff",
@@ -420,6 +454,14 @@ export default function OrgChartPage() {
     loadData();
   }, []);
 
+  const centerCanvas = () => {
+    const outer = canvasRef.current;
+    const inner = treeInnerRef.current;
+    if (!outer || !inner) return;
+    const scaledW = inner.scrollWidth * zoom;
+    outer.scrollTo({ left: Math.max(0, (scaledW - outer.clientWidth) / 2), behavior: "smooth" });
+  };
+
   const fitToScreen = () => {
     const outer = canvasRef.current;
     const inner = treeInnerRef.current;
@@ -429,20 +471,19 @@ export default function OrgChartPage() {
     }
     const availableW = Math.max(300, outer.clientWidth - 48);
     const naturalW = inner.scrollWidth || availableW;
-    const nextZoom = Math.min(1, Math.max(0.45, Number((availableW / naturalW).toFixed(2))));
+    const nextZoom = Math.min(1, Math.max(0.5, Number((availableW / naturalW).toFixed(2))));
     setZoom(nextZoom);
-    outer.scrollTo({ left: Math.max(0, (inner.scrollWidth * nextZoom - outer.clientWidth) / 2), behavior: "smooth" });
+    setTimeout(() => {
+      const scaledW = inner.scrollWidth * nextZoom;
+      outer.scrollTo({ left: Math.max(0, (scaledW - outer.clientWidth) / 2), behavior: "smooth" });
+    }, 60);
   };
 
   useEffect(() => {
     if (!loading && nodes.length > 0) {
       const t = setTimeout(() => {
-        const outer = canvasRef.current;
-        const inner = treeInnerRef.current;
-        if (outer && inner && inner.scrollWidth > outer.clientWidth) {
-          outer.scrollLeft = (inner.scrollWidth - outer.clientWidth) / 2;
-        }
-      }, 120);
+        fitToScreen();
+      }, 150);
       return () => clearTimeout(t);
     }
   }, [loading, nodes.length]);
@@ -482,6 +523,33 @@ export default function OrgChartPage() {
       setError(e?.message || "Failed to update reporting manager");
     } finally {
       setSavingId(null);
+    }
+  };
+
+  const handleAddBranch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!branchForm.name.trim()) return;
+    setAddingBranch(true);
+    setError("");
+    try {
+      const res = await fetch("/api/labour/org-chart", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: branchForm.name.trim(),
+          branchType: branchForm.branchType,
+          reportingManagerId: branchForm.reportingManagerId || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Failed to add branch");
+      setBranchOpen(false);
+      setBranchForm({ name: "", branchType: "Department Branch", reportingManagerId: "" });
+      loadData();
+    } catch (err: any) {
+      setError(err?.message || "Failed to add branch");
+    } finally {
+      setAddingBranch(false);
     }
   };
 
@@ -609,7 +677,7 @@ export default function OrgChartPage() {
           <div className="inline-flex items-center border border-slate-200 rounded-lg bg-white overflow-hidden">
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.max(0.45, Number((z - 0.1).toFixed(2))))}
+              onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.1).toFixed(2))))}
               className="p-1.5 hover:bg-slate-100 text-slate-700 cursor-pointer"
               title="Zoom out"
             >
@@ -633,7 +701,23 @@ export default function OrgChartPage() {
               <Maximize2 className="w-3.5 h-3.5" />
               <span>Fit</span>
             </button>
+            <button
+              type="button"
+              onClick={centerCanvas}
+              className="px-2 py-1.5 hover:bg-slate-100 text-slate-700 border-l border-slate-200 text-xs font-semibold cursor-pointer"
+              title="Center tree"
+            >
+              Center
+            </button>
           </div>
+          <button
+            type="button"
+            onClick={() => setBranchOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold shadow-xs cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Branch</span>
+          </button>
           <button
             type="button"
             onClick={() => setAddOpen(true)}
@@ -777,7 +861,7 @@ export default function OrgChartPage() {
       {/* Top-Down Interactive Tree Canvas */}
       <div
         ref={canvasRef}
-        className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm overflow-auto min-h-[460px] flex justify-center"
+        className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm overflow-auto min-h-[480px]"
       >
         {loading ? (
           <div className="p-8 text-center text-sm text-slate-500">Loading organization chart...</div>
@@ -786,11 +870,12 @@ export default function OrgChartPage() {
             No top-level hierarchy found yet. Click <strong>Add Person / Role</strong> or open &ldquo;Unassigned&rdquo; above.
           </div>
         ) : (
-          <div
-            ref={treeInnerRef}
-            className="inline-flex items-start gap-10 origin-top transition-transform duration-200 mx-auto"
-            style={{ transform: `scale(${zoom})` }}
-          >
+          <div className="min-w-full flex justify-center">
+            <div
+              ref={treeInnerRef}
+              className="inline-flex items-start gap-8 origin-top transition-transform duration-200"
+              style={{ transform: `scale(${zoom})` }}
+            >
             {roots.map((root) => (
               <OrgTreeNode
                 key={root.id}
@@ -809,9 +894,89 @@ export default function OrgChartPage() {
                 setDropTargetId={setDropTargetId}
               />
             ))}
+            </div>
           </div>
         )}
       </div>
+
+      {/* Add Branch Modal */}
+      {branchOpen && (
+        <ViewportPortal onBackdropClick={() => setBranchOpen(false)}>
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900">Add Department / Crew Branch</h3>
+                <p className="text-[11px] text-slate-500">Attach a custom branch (e.g. Engineering, Site Operations) under any leader.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBranchOpen(false)}
+                className="w-7 h-7 rounded-full border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleAddBranch} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Branch Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={branchForm.name}
+                  onChange={(e) => setBranchForm({ ...branchForm, name: e.target.value })}
+                  placeholder="e.g. Engineering, Site Operations, Tamil Crew"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Branch Type</label>
+                <select
+                  value={branchForm.branchType}
+                  onChange={(e) => setBranchForm({ ...branchForm, branchType: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white font-semibold"
+                >
+                  <option value="Department Branch">Department Branch</option>
+                  <option value="Engineering">Engineering</option>
+                  <option value="Site Operations">Site Operations</option>
+                  <option value="Field Crew">Field Crew</option>
+                  <option value="Contractor Group">Contractor Group</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Parent Leader</label>
+                <select
+                  value={branchForm.reportingManagerId}
+                  onChange={(e) => setBranchForm({ ...branchForm, reportingManagerId: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white"
+                >
+                  <option value="">Top-level (No Parent)</option>
+                  {nodes.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.name} ({n.employeeCode} • {n.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setBranchOpen(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={addingBranch}
+                  className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold disabled:opacity-50 cursor-pointer"
+                >
+                  {addingBranch ? "Adding..." : "Create Branch"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </ViewportPortal>
+      )}
 
       {/* Add Person / Role Modal */}
       {addOpen && (

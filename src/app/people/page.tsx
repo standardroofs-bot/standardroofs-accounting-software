@@ -399,6 +399,7 @@ export default function LabourWorkforceMasterPage() {
     experienceJson: "",
     priorExperienceText: "",
     reportingManagerId: "",
+    secondaryManagerId: "",
     employmentStatus: "ACTIVE",
   });
 
@@ -462,13 +463,21 @@ export default function LabourWorkforceMasterPage() {
     fetchWorkers();
   }, [activeSegment, statusFilter, searchQuery]);
 
-  const handleInlineAssignManager = async (employeeId: string, reportingManagerId: string | null) => {
+  const handleInlineAssignManager = async (
+    employeeId: string,
+    reportingManagerId: string | null,
+    isSecondary = false
+  ) => {
+    if (!employeeId) return;
     setAssigningMgrId(employeeId);
     try {
+      const payload = isSecondary
+        ? { employeeId, secondaryManagerId: reportingManagerId }
+        : { employeeId, reportingManagerId };
       const res = await fetch("/api/labour/org-chart", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ employeeId, reportingManagerId }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -567,6 +576,7 @@ export default function LabourWorkforceMasterPage() {
       experienceJson: "",
       priorExperienceText: "",
       reportingManagerId: "",
+      secondaryManagerId: "",
       employmentStatus: "ACTIVE",
     });
     setSelectedWorkerForAction(null);
@@ -623,6 +633,7 @@ export default function LabourWorkforceMasterPage() {
       experienceJson: w.experienceJson || "",
       priorExperienceText: parseExperienceSummary(w.experienceJson),
       reportingManagerId: w.reportingManagerId || "",
+      secondaryManagerId: w.secondaryManagerId || "",
       employmentStatus: w.employmentStatus || "ACTIVE",
     });
     setModalKycTab("profile");
@@ -1425,35 +1436,41 @@ export default function LabourWorkforceMasterPage() {
 
                             {/* 1b. REPORTING MANAGER */}
                             <td className="py-3.5 px-3 align-middle" onClick={(e) => e.stopPropagation()}>
-                              {isContractor ? (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                                  Sivakumar / Gowri
-                                </span>
-                              ) : (
-                                <div className="space-y-1 max-w-[170px]">
-                                  <select
-                                    aria-label={`Reporting manager for ${displayName}`}
-                                    value={w.reportingManagerId || ""}
-                                    disabled={assigningMgrId === w.id}
-                                    onChange={(e) => handleInlineAssignManager(w.id, e.target.value || null)}
-                                    className="w-full text-[11px] font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                                  >
-                                    <option value="">Top-level / Unassigned</option>
-                                    {(orgManagers.length > 0 ? orgManagers : workers)
-                                      .filter((m) => m.id !== w.id)
-                                      .map((m) => (
-                                        <option key={m.id} value={m.id}>
-                                          {m.name} ({m.employeeCode})
-                                        </option>
-                                      ))}
-                                  </select>
-                                  {w.secondaryManager && (
-                                    <div className="text-[10px] font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded px-1.5 py-0.5 truncate">
-                                      + {w.secondaryManager.name} ({w.secondaryManager.employeeCode})
+                              {(() => {
+                                const targetEmpId = isContractor ? w.linkedEmployeeId : w.id;
+                                return (
+                                  <div className="space-y-1 max-w-[195px]">
+                                    <div className="text-[10px] font-semibold text-slate-500 truncate">
+                                      {w.reportingManager
+                                        ? `Reporting to: ${w.reportingManager.name} (${w.reportingManager.employeeCode})`
+                                        : "Reporting to: Top-level"}
                                     </div>
-                                  )}
-                                </div>
-                              )}
+                                    {targetEmpId && (
+                                      <select
+                                        aria-label={`Reporting manager for ${displayName}`}
+                                        value={w.reportingManagerId || ""}
+                                        disabled={assigningMgrId === targetEmpId}
+                                        onChange={(e) => handleInlineAssignManager(targetEmpId, e.target.value || null)}
+                                        className="w-full text-[11px] font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                      >
+                                        <option value="">Top-level (No Manager)</option>
+                                        {(orgManagers.length > 0 ? orgManagers : workers)
+                                          .filter((m) => m.id !== targetEmpId)
+                                          .map((m) => (
+                                            <option key={m.id} value={m.id}>
+                                              {m.name} ({m.employeeCode})
+                                            </option>
+                                          ))}
+                                      </select>
+                                    )}
+                                    {w.secondaryManager && (
+                                      <div className="text-[10px] font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded px-1.5 py-0.5 truncate">
+                                        Also reports to: {w.secondaryManager.name} ({w.secondaryManager.employeeCode})
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                             </td>
 
                             {/* 2. CONTACT */}
@@ -1669,23 +1686,62 @@ export default function LabourWorkforceMasterPage() {
 
                     {/* Card Body */}
                     <div className="p-5 space-y-5">
-                      {!isContractor && (
-                        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
-                          <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
-                            Reporting Structure
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                            <span className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200">
-                              Primary: {sw.reportingManager ? `${sw.reportingManager.name} (${sw.reportingManager.employeeCode})` : "Top-level / Unassigned"}
-                            </span>
-                            {sw.secondaryManager && (
-                              <span className="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 font-semibold text-indigo-700">
-                                Secondary: {sw.secondaryManager.name} ({sw.secondaryManager.employeeCode})
-                              </span>
+                      {(() => {
+                        const targetEmpId = isContractor ? sw.linkedEmployeeId : sw.id;
+                        return (
+                          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                            <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                              Reporting Structure
+                            </div>
+                            <div className="space-y-1 text-xs">
+                              <div className="px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200">
+                                {sw.reportingManager
+                                  ? `Reporting to: ${sw.reportingManager.name} (${sw.reportingManager.employeeCode})`
+                                  : "Reporting to: Top-level (No Manager)"}
+                              </div>
+                              {sw.secondaryManager && (
+                                <div className="px-2.5 py-1 rounded-md bg-indigo-50 border border-indigo-200 font-semibold text-indigo-700">
+                                  Also reports to: {sw.secondaryManager.name} ({sw.secondaryManager.employeeCode})
+                                </div>
+                              )}
+                            </div>
+                            {targetEmpId && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                                <select
+                                  value={sw.reportingManagerId || ""}
+                                  disabled={assigningMgrId === targetEmpId}
+                                  onChange={(e) => handleInlineAssignManager(targetEmpId, e.target.value || null, false)}
+                                  className="text-[11px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 font-semibold"
+                                >
+                                  <option value="">Primary: Top-level</option>
+                                  {(orgManagers.length > 0 ? orgManagers : workers)
+                                    .filter((m) => m.id !== targetEmpId)
+                                    .map((m) => (
+                                      <option key={m.id} value={m.id}>
+                                        Primary: {m.name} ({m.employeeCode})
+                                      </option>
+                                    ))}
+                                </select>
+                                <select
+                                  value={sw.secondaryManagerId || ""}
+                                  disabled={assigningMgrId === targetEmpId}
+                                  onChange={(e) => handleInlineAssignManager(targetEmpId, e.target.value || null, true)}
+                                  className="text-[11px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 font-semibold"
+                                >
+                                  <option value="">Secondary: None</option>
+                                  {(orgManagers.length > 0 ? orgManagers : workers)
+                                    .filter((m) => m.id !== targetEmpId && m.id !== sw.reportingManagerId)
+                                    .map((m) => (
+                                      <option key={m.id} value={m.id}>
+                                        Also: {m.name} ({m.employeeCode})
+                                      </option>
+                                    ))}
+                                </select>
+                              </div>
                             )}
                           </div>
-                        </div>
-                      )}
+                        );
+                      })()}
 
                       {/* 3-Item KYC & Bank Status Checklist */}
                       <div>
@@ -1998,6 +2054,16 @@ export default function LabourWorkforceMasterPage() {
                                   )}
                                 </span>
                               </div>
+                              <div className="mt-1 text-[10.5px] font-semibold text-indigo-700 truncate max-w-[200px]">
+                                {w.reportingManager
+                                  ? `Reporting to: ${w.reportingManager.name} (${w.reportingManager.employeeCode})`
+                                  : "Reporting to: Top-level"}
+                              </div>
+                              {w.secondaryManager && (
+                                <div className="text-[10px] text-slate-500 truncate max-w-[200px]">
+                                  Also reports to: {w.secondaryManager.name}
+                                </div>
+                              )}
                             </div>
                           </div>
 
@@ -2456,6 +2522,26 @@ export default function LabourWorkforceMasterPage() {
                             .map((m) => (
                               <option key={m.id} value={m.id}>
                                 {m.name} ({m.employeeCode || m.code})
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Secondary Reporting Manager
+                        </label>
+                        <select
+                          value={formData.secondaryManagerId}
+                          onChange={(e) => setFormData({ ...formData, secondaryManagerId: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:border-blue-500"
+                        >
+                          <option value="">None</option>
+                          {(orgManagers.length > 0 ? orgManagers : workers)
+                            .filter((m) => m.id !== formData.id && m.id !== formData.reportingManagerId)
+                            .map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.name} ({m.employeeCode})
                               </option>
                             ))}
                         </select>

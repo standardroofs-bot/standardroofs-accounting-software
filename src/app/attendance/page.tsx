@@ -396,7 +396,7 @@ export default function AttendancePage() {
       .catch(() => {});
   }, []);
 
-  const isWageVisible = canRevealWages && showWages;
+  const isWageVisible = false;
 
   // Contractor Form state
   const [contractorForm, setContractorForm] = useState({
@@ -2026,21 +2026,6 @@ export default function AttendancePage() {
               />
             </div>
 
-            {canRevealWages && (
-              <button
-                type="button"
-                onClick={() => setShowWages((v) => !v)}
-                className={`flex items-center gap-1 px-3 h-[34px] font-bold rounded-xl border transition cursor-pointer ${
-                  showWages
-                    ? "bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100"
-                    : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
-                }`}
-                title="Only Super Admin & MD can reveal wages"
-              >
-                {showWages ? <EyeOff size={13} /> : <Eye size={13} />}
-                <span>{showWages ? "Hide Wages" : "Show Wages"}</span>
-              </button>
-            )}
             <button
               type="button"
               onClick={handleExportMusterExcel}

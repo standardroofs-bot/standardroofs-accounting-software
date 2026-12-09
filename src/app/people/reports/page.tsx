@@ -14,6 +14,9 @@ import {
   Briefcase,
   ShieldCheck,
   Calendar,
+  Clock,
+  Wallet,
+  Banknote,
 } from "lucide-react";
 import { exportToExcel, exportToPDF } from "@/lib/exportUtils";
 import EmployeeMultiYearDossierModal from "@/components/attendance/EmployeeMultiYearDossierModal";
@@ -238,42 +241,44 @@ export default function WorkforceReportsPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 space-y-5">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-        <div className="flex items-center gap-3">
+      {/* Executive Hero Command Header */}
+      <div className="bg-gradient-to-br from-[#0F172A] via-[#1E1B4B] to-[#0F172A] text-white rounded-2xl p-5 sm:p-6 shadow-xl border border-indigo-500/20 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
           <Link
             href="/people"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 text-sm font-medium"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold shrink-0 transition"
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to People
+            People
           </Link>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">Workforce Reports</h1>
-            <p className="text-xs text-slate-500">
-              Consolidated attendance, OT, advances, payroll &amp; KYC {companyUnit ? `• ${companyUnit}` : ""}
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+              Workforce Intelligence &amp; Compliance Reports
+            </h1>
+            <p className="text-xs text-indigo-200/85 mt-0.5">
+              Consolidated attendance, OT, advances, payroll &amp; KYC drill-down {companyUnit ? `• ${companyUnit}` : ""}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             onClick={handleExcelExport}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer transition"
           >
             <FileSpreadsheet className="w-4 h-4" />
-            Excel
+            Export Excel
           </button>
           <button
             onClick={handlePdfExport}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs cursor-pointer transition"
           >
             <Download className="w-4 h-4" />
-            PDF
+            Export PDF
           </button>
           <button
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold cursor-pointer transition"
           >
             <Printer className="w-4 h-4" />
             Print
@@ -283,39 +288,104 @@ export default function WorkforceReportsPage() {
 
       {/* Executive Summary KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Workforce</div>
-          <div className="text-2xl font-black text-slate-900 mt-1 tabular-nums">{summary.totalWorkforce}</div>
-          <div className="text-[11px] text-slate-400 mt-0.5">{TABS.find((t) => t.key === tab)?.label}</div>
+        <div className="bg-white border border-slate-200 border-t-4 border-t-indigo-600 rounded-xl p-4 shadow-2xs flex flex-col justify-between">
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <span>Total Workforce</span>
+            <Users className="w-4 h-4 text-indigo-600" />
+          </div>
+          <div className="text-2xl font-black text-slate-900 mt-1.5 tabular-nums">{summary.totalWorkforce}</div>
+          <div className="mt-2 space-y-1">
+            <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+              <div className="h-full bg-indigo-600 w-full rounded-full" />
+            </div>
+            <div className="text-[11px] text-slate-400">{TABS.find((t) => t.key === tab)?.label}</div>
+          </div>
         </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Payable Days</div>
-          <div className="text-2xl font-black text-indigo-700 mt-1 tabular-nums">{summary.payableDays}</div>
-          <div className="text-[11px] text-slate-400 mt-0.5">Worked + Paid Off</div>
+
+        <div className="bg-white border border-slate-200 border-t-4 border-t-blue-600 rounded-xl p-4 shadow-2xs flex flex-col justify-between">
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <span>Payable Days</span>
+            <Calendar className="w-4 h-4 text-blue-600" />
+          </div>
+          <div className="text-2xl font-black text-blue-700 mt-1.5 tabular-nums">{summary.payableDays}</div>
+          <div className="mt-2 space-y-1">
+            <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+              <div className="h-full bg-blue-600 rounded-full" style={{ width: summary.payableDays > 0 ? "85%" : "0%" }} />
+            </div>
+            <div className="text-[11px] text-slate-400">Worked + Paid Off</div>
+          </div>
         </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total OT &amp; Pending</div>
-          <div className="text-2xl font-black text-slate-900 mt-1 tabular-nums">
+
+        <div className="bg-white border border-slate-200 border-t-4 border-t-amber-500 rounded-xl p-4 shadow-2xs flex flex-col justify-between">
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <span>Total &amp; Pending OT</span>
+            <Clock className="w-4 h-4 text-amber-500" />
+          </div>
+          <div className="text-2xl font-black text-slate-900 mt-1.5 tabular-nums">
             {summary.totalOtHours}h{" "}
             <span className="text-xs font-bold text-amber-600">({summary.pendingOtHours}h pend)</span>
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">Overtime hours</div>
+          <div className="mt-2 space-y-1">
+            <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+              <div
+                className="h-full bg-amber-500 rounded-full"
+                style={{
+                  width: summary.totalOtHours > 0 ? `${Math.min(100, Math.round((summary.pendingOtHours / summary.totalOtHours) * 100))}%` : "0%",
+                }}
+              />
+            </div>
+            <div className="text-[11px] text-slate-400">Overtime hours</div>
+          </div>
         </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Advances Issued / Adj.</div>
-          <div className="text-lg font-black text-slate-900 mt-1 tabular-nums">
+
+        <div className="bg-white border border-slate-200 border-t-4 border-t-rose-500 rounded-xl p-4 shadow-2xs flex flex-col justify-between">
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <span>Advances Issued / Adj.</span>
+            <Wallet className="w-4 h-4 text-rose-500" />
+          </div>
+          <div className="text-lg font-black text-slate-900 mt-1.5 tabular-nums">
             {fmtMoney(summary.advancesIssued, canViewAmounts)}{" "}
             <span className="text-xs font-semibold text-slate-500">/ {fmtMoney(summary.advancesAdjusted, canViewAmounts)}</span>
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">Daily + Employee Advances</div>
+          <div className="mt-2 space-y-1">
+            <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+              <div
+                className="h-full bg-rose-500 rounded-full"
+                style={{
+                  width:
+                    summary.advancesIssued && summary.advancesIssued > 0
+                      ? `${Math.min(100, Math.round(((summary.advancesAdjusted || 0) / summary.advancesIssued) * 100))}%`
+                      : "0%",
+                }}
+              />
+            </div>
+            <div className="text-[11px] text-slate-400">Daily + Employee Advances</div>
+          </div>
         </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Payroll Net / Paid</div>
-          <div className="text-lg font-black text-emerald-700 mt-1 tabular-nums">
+
+        <div className="bg-white border border-slate-200 border-t-4 border-t-emerald-600 rounded-xl p-4 shadow-2xs flex flex-col justify-between">
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <span>Payroll Net / Paid</span>
+            <Banknote className="w-4 h-4 text-emerald-600" />
+          </div>
+          <div className="text-lg font-black text-emerald-700 mt-1.5 tabular-nums">
             {fmtMoney(summary.payrollNet, canViewAmounts)}{" "}
             <span className="text-xs font-semibold text-slate-500">/ {fmtMoney(summary.payrollPaid, canViewAmounts)}</span>
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">Approved &amp; Settled</div>
+          <div className="mt-2 space-y-1">
+            <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+              <div
+                className="h-full bg-emerald-600 rounded-full"
+                style={{
+                  width:
+                    summary.payrollNet && summary.payrollNet > 0
+                      ? `${Math.min(100, Math.round(((summary.payrollPaid || 0) / summary.payrollNet) * 100))}%`
+                      : "0%",
+                }}
+              />
+            </div>
+            <div className="text-[11px] text-slate-400">Approved &amp; Settled</div>
+          </div>
         </div>
       </div>
 
@@ -689,9 +759,30 @@ export default function WorkforceReportsPage() {
                         {r.kycStatus}
                       </span>
                     </td>
-                    <td className="px-3 py-2 text-center font-mono">
-                      {r.attendance.P}/{r.attendance.H}/{r.attendance["1H"]}/{r.attendance.PL}/{r.attendance.A}/
-                      {r.attendance.L}
+                    <td className="px-3 py-2 min-w-[140px]">
+                      <div className="text-center font-mono text-[11px]">
+                        {r.attendance.P}/{r.attendance.H}/{r.attendance["1H"]}/{r.attendance.PL}/{r.attendance.A}/{r.attendance.L}
+                      </div>
+                      {(() => {
+                        const tot =
+                          (r.attendance.P || 0) +
+                          (r.attendance.H || 0) +
+                          (r.attendance["1H"] || 0) +
+                          (r.attendance.PL || 0) +
+                          (r.attendance.A || 0) +
+                          (r.attendance.L || 0);
+                        if (tot <= 0) return null;
+                        const pct = (v: number) => `${Math.round((v / tot) * 100)}%`;
+                        return (
+                          <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden flex mt-1">
+                            <div className="bg-emerald-500 h-full" style={{ width: pct(r.attendance.P || 0) }} title="Present" />
+                            <div className="bg-amber-400 h-full" style={{ width: pct(r.attendance.H || 0) }} title="Half Day" />
+                            <div className="bg-indigo-500 h-full" style={{ width: pct(r.attendance.PL || 0) }} title="Paid Leave" />
+                            <div className="bg-rose-500 h-full" style={{ width: pct(r.attendance.A || 0) }} title="Absent" />
+                            <div className="bg-slate-300 h-full" style={{ width: pct(r.attendance.L || 0) }} title="Leave / Off" />
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="px-3 py-2 text-right font-medium">{r.workedDays}</td>
                     <td className="px-3 py-2 text-right font-semibold text-blue-700">{r.payableDays}</td>
@@ -716,7 +807,26 @@ export default function WorkforceReportsPage() {
                       )}
                     </td>
                     <td className="px-3 py-2">
-                      {(r.runStatuses || []).length > 0 ? (r.runStatuses || []).join(", ") : "—"}
+                      {(r.runStatuses || []).length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {(r.runStatuses || []).map((st: string) => (
+                            <span
+                              key={st}
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                st === "PAID"
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : st === "APPROVED"
+                                  ? "bg-blue-50 text-blue-700 border-blue-200"
+                                  : "bg-amber-50 text-amber-700 border-amber-200"
+                              }`}
+                            >
+                              {st}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
                     </td>
                   </tr>
                 ))}

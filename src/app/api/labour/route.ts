@@ -309,7 +309,25 @@ export async function GET(request: Request) {
       const currentMonthIST = getTodayISTDateString().slice(0, 7);
       const monthInfo = await computeMonthWorkingDaysInfo(currentMonthIST, "FULL", tenant.companyId);
       const monthStart = new Date(`${currentMonthIST}-01T00:00:00.000Z`);
+      const contractorCodes = contractors.map((c) => c.code).filter((x): x is string => Boolean(x));
+      const linkedEmpRows =
+        contractorCodes.length > 0
+          ? await prisma.employeeOrLabour.findMany({
+              where: { companyId: tenant.companyId, employeeCode: { in: contractorCodes } },
+              select: {
+                id: true,
+                employeeCode: true,
+                reportingManagerId: true,
+                secondaryManagerId: true,
+                reportingManager: { select: { id: true, name: true, employeeCode: true, designation: true } },
+                secondaryManager: { select: { id: true, name: true, employeeCode: true, designation: true } },
+              },
+            })
+          : [];
+      const linkedByCode = new Map(linkedEmpRows.map((e) => [e.employeeCode, e]));
+
       const enrichedContractors = contractors.map((c) => {
+        const linked = c.code ? linkedByCode.get(c.code) : undefined;
         const activeLogDates = new Set(
           (c.dailyLogs || [])
             .filter((l) => l.date >= monthStart && (l.headcount || 0) > 0)
@@ -353,8 +371,13 @@ export async function GET(request: Request) {
       });
     }
 
-    const where: any = { companyId: tenant.companyId, companyUnit: tenant.companyUnit };
+    const where: any = {
+      companyId: tenant.companyId,
+      companyUnit: tenant.companyUnit,
+      category: { not: "ORG_BRANCH" },
+    };
     if (status !== "ALL") where.status = status;
+    else where.status = { not: "ORG_BRANCH" };
     if (category) where.category = category;
 
     if (search) {
