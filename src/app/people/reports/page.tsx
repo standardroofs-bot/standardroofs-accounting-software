@@ -19,6 +19,9 @@ import { exportToExcel, exportToPDF } from "@/lib/exportUtils";
 import EmployeeMultiYearDossierModal from "@/components/attendance/EmployeeMultiYearDossierModal";
 
 type ReportTab = "OFFICE_STAFF" | "TAMIL_LABOUR" | "HINDI_LABOUR" | "CONTRACTOR";
+type ViewMode = "worker" | "month" | "year";
+
+const MONTH_LABELS = ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar"];
 
 const TABS: { key: ReportTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { key: "OFFICE_STAFF", label: "Employee", icon: Users },
@@ -47,6 +50,8 @@ function fmtMoneyExport(val: number | null | undefined, canView: boolean): strin
 
 export default function WorkforceReportsPage() {
   const [tab, setTab] = useState<ReportTab>("OFFICE_STAFF");
+  const [viewMode, setViewMode] = useState<ViewMode>("worker");
+  const [fy, setFy] = useState<string>("2026-27");
   const [preset, setPreset] = useState<string>("this_month");
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
@@ -63,6 +68,27 @@ export default function WorkforceReportsPage() {
     matchedMonths: string[];
   }>({ startDate: "", endDate: "", matchedMonths: [] });
   const [companyUnit, setCompanyUnit] = useState<string>("");
+  const [fyMonths, setFyMonths] = useState<string[]>([]);
+  const [availableYears, setAvailableYears] = useState<string[]>([]);
+  const [summary, setSummary] = useState<{
+    totalWorkforce: number;
+    payableDays: number;
+    totalOtHours: number;
+    pendingOtHours: number;
+    advancesIssued: number | null;
+    advancesAdjusted: number | null;
+    payrollNet: number | null;
+    payrollPaid: number | null;
+  }>({
+    totalWorkforce: 0,
+    payableDays: 0,
+    totalOtHours: 0,
+    pendingOtHours: 0,
+    advancesIssued: null,
+    advancesAdjusted: null,
+    payrollNet: null,
+    payrollPaid: null,
+  });
 
   const [dossierEmployee, setDossierEmployee] = useState<{
     id: string;
@@ -77,6 +103,8 @@ export default function WorkforceReportsPage() {
     try {
       const params = new URLSearchParams({
         tab,
+        viewMode,
+        fy,
         preset,
         status,
       });
@@ -95,13 +123,16 @@ export default function WorkforceReportsPage() {
       setCanViewAmounts(Boolean(data.canViewAmounts));
       setPeriodInfo(data.period || { startDate: "", endDate: "", matchedMonths: [] });
       setCompanyUnit(data.companyUnit || "");
+      setFyMonths(data.fyMonths || []);
+      setAvailableYears(data.availableYears || []);
+      if (data.summary) setSummary(data.summary);
     } catch (e: any) {
       setError(e?.message || "Failed to load report");
       setRows([]);
     } finally {
       setLoading(false);
     }
-  }, [tab, preset, startDate, endDate, status, search]);
+  }, [tab, viewMode, fy, preset, startDate, endDate, status, search]);
 
   useEffect(() => {
     if (preset === "custom" && (!startDate || !endDate)) return;
@@ -109,6 +140,40 @@ export default function WorkforceReportsPage() {
   }, [fetchReport, preset, startDate, endDate]);
 
   const buildExportRows = () => {
+    if (viewMode === "month") {
+      return rows.map((r) => {
+        const base: Record<string, any> = {
+          Code: r.code,
+          Name: r.name,
+          Role: r.roleOrSpecialty,
+        };
+        fyMonths.forEach((ym, idx) => {
+          const b = r.months?.[ym];
+          const lbl = MONTH_LABELS[idx] || ym;
+          base[`${lbl} Days`] = b?.payableDays ?? 0;
+          base[`${lbl} Net`] = fmtMoneyExport(b?.netPay, canViewAmounts);
+        });
+        base["Total Payable Days"] = r.payableDays ?? r.daysLogged ?? 0;
+        base["Total Net"] = fmtMoneyExport(r.payrollNet ?? r.milestoneTotal, canViewAmounts);
+        return base;
+      });
+    }
+    if (viewMode === "year") {
+      return rows.map((r) => {
+        const base: Record<string, any> = {
+          Code: r.code,
+          Name: r.name,
+          Role: r.roleOrSpecialty,
+        };
+        availableYears.forEach((yr) => {
+          const b = r.yearly?.[yr];
+          base[`${yr} Days`] = b?.payableDays ?? 0;
+          base[`${yr} OT(h)`] = b?.otHours ?? 0;
+          base[`${yr} Net`] = fmtMoneyExport(b?.netPay, canViewAmounts);
+        });
+        return base;
+      });
+    }
     if (tab === "CONTRACTOR") {
       return rows.map((r) => ({
         Code: r.code,
@@ -216,7 +281,46 @@ export default function WorkforceReportsPage() {
         </div>
       </div>
 
-      {/* Tabs */}
+      {/* Executive Summary KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Workforce</div>
+          <div className="text-2xl font-black text-slate-900 mt-1 tabular-nums">{summary.totalWorkforce}</div>
+          <div className="text-[11px] text-slate-400 mt-0.5">{TABS.find((t) => t.key === tab)?.label}</div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Payable Days</div>
+          <div className="text-2xl font-black text-indigo-700 mt-1 tabular-nums">{summary.payableDays}</div>
+          <div className="text-[11px] text-slate-400 mt-0.5">Worked + Paid Off</div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total OT &amp; Pending</div>
+          <div className="text-2xl font-black text-slate-900 mt-1 tabular-nums">
+            {summary.totalOtHours}h{" "}
+            <span className="text-xs font-bold text-amber-600">({summary.pendingOtHours}h pend)</span>
+          </div>
+          <div className="text-[11px] text-slate-400 mt-0.5">Overtime hours</div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Advances Issued / Adj.</div>
+          <div className="text-lg font-black text-slate-900 mt-1 tabular-nums">
+            {fmtMoney(summary.advancesIssued, canViewAmounts)}{" "}
+            <span className="text-xs font-semibold text-slate-500">/ {fmtMoney(summary.advancesAdjusted, canViewAmounts)}</span>
+          </div>
+          <div className="text-[11px] text-slate-400 mt-0.5">Daily + Employee Advances</div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Payroll Net / Paid</div>
+          <div className="text-lg font-black text-emerald-700 mt-1 tabular-nums">
+            {fmtMoney(summary.payrollNet, canViewAmounts)}{" "}
+            <span className="text-xs font-semibold text-slate-500">/ {fmtMoney(summary.payrollPaid, canViewAmounts)}</span>
+          </div>
+          <div className="text-[11px] text-slate-400 mt-0.5">Approved &amp; Settled</div>
+        </div>
+      </div>
+
+      {/* Tabs + View Mode Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-wrap gap-2">
         {TABS.map((t) => {
           const Icon = t.icon;
@@ -238,8 +342,46 @@ export default function WorkforceReportsPage() {
         })}
       </div>
 
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-white border border-slate-200 shadow-2xs">
+          {(
+            [
+              { key: "worker", label: "Worker Wise" },
+              { key: "month", label: "Month Wise (12M)" },
+              { key: "year", label: "Year Wise (Multi-FY)" },
+            ] as const
+          ).map((vm) => (
+            <button
+              key={vm.key}
+              type="button"
+              onClick={() => setViewMode(vm.key)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                viewMode === vm.key
+                  ? "bg-indigo-600 text-white shadow-xs"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              {vm.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Filters */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-wrap items-end gap-3">
+        {viewMode === "month" && (
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Financial Year</label>
+            <select
+              value={fy}
+              onChange={(e) => setFy(e.target.value)}
+              className="px-3 py-1.5 rounded-lg border border-slate-300 text-sm bg-white font-semibold"
+            >
+              <option value="2026-27">FY 2026-27 (Apr–Mar)</option>
+              <option value="2025-26">FY 2025-26 (Apr–Mar)</option>
+              <option value="2024-25">FY 2024-25 (Apr–Mar)</option>
+            </select>
+          </div>
+        )}
         <div>
           <label className="block text-xs font-medium text-slate-600 mb-1">Period Preset</label>
           <select
@@ -327,6 +469,116 @@ export default function WorkforceReportsPage() {
           <div className="p-8 text-center text-sm text-red-600">{error}</div>
         ) : rows.length === 0 ? (
           <div className="p-8 text-center text-sm text-slate-500">No records found for this filter.</div>
+        ) : viewMode === "month" ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1100px] text-xs text-left">
+              <thead className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
+                <tr>
+                  <th className="px-3 py-2.5 sticky left-0 bg-slate-100 z-10">Code</th>
+                  <th className="px-3 py-2.5 sticky left-16 bg-slate-100 z-10">Name</th>
+                  {fyMonths.map((ym, idx) => (
+                    <th key={ym} className="px-2.5 py-2.5 text-center whitespace-nowrap">
+                      {MONTH_LABELS[idx] || ym}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((r) => (
+                  <tr
+                    key={r.id}
+                    onClick={() =>
+                      tab !== "CONTRACTOR" &&
+                      setDossierEmployee({
+                        id: r.id,
+                        name: r.name,
+                        employeeCode: r.code,
+                        category: tab,
+                      })
+                    }
+                    className="hover:bg-blue-50/50 cursor-pointer"
+                  >
+                    <td className="px-3 py-2 font-mono text-slate-600 sticky left-0 bg-white">{r.code}</td>
+                    <td className="px-3 py-2 font-semibold text-slate-900 sticky left-16 bg-white whitespace-nowrap">{r.name}</td>
+                    {fyMonths.map((ym) => {
+                      const b = r.months?.[ym];
+                      return (
+                        <td key={ym} className="px-2.5 py-2 text-center tabular-nums">
+                          {b && (b.payableDays > 0 || (b.netPay ?? 0) > 0) ? (
+                            <div>
+                              <div className="font-bold text-indigo-700">{b.payableDays}d</div>
+                              {b.otHours > 0 && <div className="text-[10px] text-amber-600">{b.otHours}h OT</div>}
+                              {canViewAmounts && (b.netPay ?? 0) > 0 && (
+                                <div className="text-[10px] text-emerald-700 font-medium">{fmtMoney(b.netPay, true)}</div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-300">—</span>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : viewMode === "year" ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[800px] text-xs text-left">
+              <thead className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
+                <tr>
+                  <th className="px-3 py-2.5">Code</th>
+                  <th className="px-3 py-2.5">Name</th>
+                  <th className="px-3 py-2.5">Role</th>
+                  {availableYears.map((yr) => (
+                    <th key={yr} className="px-3 py-2.5 text-center whitespace-nowrap">
+                      {yr}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((r) => (
+                  <tr
+                    key={r.id}
+                    onClick={() =>
+                      tab !== "CONTRACTOR" &&
+                      setDossierEmployee({
+                        id: r.id,
+                        name: r.name,
+                        employeeCode: r.code,
+                        category: tab,
+                      })
+                    }
+                    className="hover:bg-blue-50/50 cursor-pointer"
+                  >
+                    <td className="px-3 py-2 font-mono text-slate-600">{r.code}</td>
+                    <td className="px-3 py-2 font-semibold text-slate-900">{r.name}</td>
+                    <td className="px-3 py-2 text-slate-500">{r.roleOrSpecialty}</td>
+                    {availableYears.map((yr) => {
+                      const b = r.yearly?.[yr];
+                      return (
+                        <td key={yr} className="px-3 py-2 text-center tabular-nums">
+                          {b && (b.payableDays > 0 || (b.netPay ?? 0) > 0) ? (
+                            <div className="space-y-0.5">
+                              <div className="font-bold text-indigo-700">{b.payableDays} days</div>
+                              <div className="text-[10.5px] text-slate-500">{b.otHours}h OT</div>
+                              <div className="text-[10.5px] text-emerald-700 font-semibold">
+                                Net: {fmtMoney(b.netPay, canViewAmounts)}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-slate-300">—</span>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : tab === "CONTRACTOR" ? (
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">

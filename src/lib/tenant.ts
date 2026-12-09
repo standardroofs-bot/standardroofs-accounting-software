@@ -24,16 +24,19 @@ export interface TenantContext {
   isSuperAdmin: boolean;
   isGroupSuperAdmin: boolean;
   companyId: string;
-  companyCode: "STANDARD_ROOFS" | "INVI_CREATION";
+  companyCode: string;
   companyName: string;
   companyTagline: string;
   companyGstin: string | null;
-  companyUnit: "STANDARD_ROOFS" | "INVI_CREATION";
+  companyUnit: string;
   allowedCompanies: TenantCompanySummary[];
 }
 
-export function getCompanyUnitForCompanyId(companyId: string): "STANDARD_ROOFS" | "INVI_CREATION" {
-  return companyId === INVI_CREATION_COMPANY_ID ? "INVI_CREATION" : "STANDARD_ROOFS";
+export function getCompanyUnitForCompanyId(companyId: string, companyCode?: string | null): string {
+  if (!companyId) return "";
+  if (companyId === INVI_CREATION_COMPANY_ID) return "INVI_CREATION";
+  if (companyId === STANDARD_ROOFS_COMPANY_ID) return "STANDARD_ROOFS";
+  return companyCode || companyId;
 }
 
 const DEFAULT_COMPANIES: Record<string, { code: "STANDARD_ROOFS" | "INVI_CREATION"; name: string; tagline: string; gstin: string | null }> = {
@@ -75,19 +78,32 @@ export async function getUserAllowedCompanies(userId: string, fallbackRole: User
     // Fallback cleanly if UserCompanyAccess table is still initializing
   }
 
-  const fbId = fallbackCompanyId || STANDARD_ROOFS_COMPANY_ID;
-  const meta = DEFAULT_COMPANIES[fbId] || DEFAULT_COMPANIES[STANDARD_ROOFS_COMPANY_ID];
-  return [
-    {
-      id: fbId,
-      code: meta.code,
-      name: meta.name,
-      tagline: meta.tagline,
-      gstin: meta.gstin,
-      role: fallbackRole,
-      isDefault: true,
-    },
-  ];
+  if (!fallbackCompanyId) {
+    return [];
+  }
+
+  try {
+    const company = await prisma.company.findUnique({
+      where: { id: fallbackCompanyId },
+    });
+    if (company && company.isActive !== false) {
+      return [
+        {
+          id: company.id,
+          code: company.code,
+          name: company.name,
+          tagline: company.tagline,
+          gstin: company.gstin,
+          role: fallbackRole,
+          isDefault: true,
+        },
+      ];
+    }
+  } catch {
+    // Fail closed if DB lookup fails
+  }
+
+  return [];
 }
 
 export async function getActiveTenantContext(): Promise<TenantContext> {
@@ -96,38 +112,44 @@ export async function getActiveTenantContext(): Promise<TenantContext> {
   const cookieCompanyId = cookieStore.get(ACTIVE_COMPANY_COOKIE)?.value;
 
   if (!session) {
-    const meta = DEFAULT_COMPANIES[STANDARD_ROOFS_COMPANY_ID];
     return {
       session: null,
       userId: null,
       role: UserRole.VIEWER,
       isSuperAdmin: false,
       isGroupSuperAdmin: false,
-      companyId: STANDARD_ROOFS_COMPANY_ID,
-      companyCode: meta.code,
-      companyName: meta.name,
-      companyTagline: meta.tagline,
-      companyGstin: meta.gstin,
-      companyUnit: "STANDARD_ROOFS",
-      allowedCompanies: [
-        {
-          id: STANDARD_ROOFS_COMPANY_ID,
-          code: meta.code,
-          name: meta.name,
-          tagline: meta.tagline,
-          gstin: meta.gstin,
-          role: UserRole.VIEWER,
-          isDefault: true,
-        },
-      ],
+      companyId: "",
+      companyCode: "",
+      companyName: "",
+      companyTagline: "",
+      companyGstin: null,
+      companyUnit: "",
+      allowedCompanies: [],
     };
   }
 
   const allowedCompanies = await getUserAllowedCompanies(
     session.userId,
     session.role,
-    session.activeCompanyId || STANDARD_ROOFS_COMPANY_ID
+    session.activeCompanyId || null
   );
+
+  if (allowedCompanies.length === 0) {
+    return {
+      session,
+      userId: session.userId,
+      role: session.role,
+      isSuperAdmin: false,
+      isGroupSuperAdmin: false,
+      companyId: "",
+      companyCode: "",
+      companyName: "",
+      companyTagline: "",
+      companyGstin: null,
+      companyUnit: "",
+      allowedCompanies: [],
+    };
+  }
 
   const requestedId = cookieCompanyId || session.activeCompanyId;
   const activeEntry =
@@ -136,7 +158,7 @@ export async function getActiveTenantContext(): Promise<TenantContext> {
     allowedCompanies[0];
 
   const companyId = activeEntry.id;
-  const meta = DEFAULT_COMPANIES[companyId] || DEFAULT_COMPANIES[STANDARD_ROOFS_COMPANY_ID];
+  const meta = DEFAULT_COMPANIES[companyId];
   const effectiveRole = activeEntry.role || session.role;
 
   return {
@@ -147,11 +169,11 @@ export async function getActiveTenantContext(): Promise<TenantContext> {
     isGroupSuperAdmin:
       allowedCompanies.length > 1 && String(effectiveRole).toUpperCase() === "SUPER_ADMIN",
     companyId,
-    companyCode: (activeEntry.code as "STANDARD_ROOFS" | "INVI_CREATION") || meta.code,
-    companyName: activeEntry.name || meta.name,
-    companyTagline: activeEntry.tagline || meta.tagline,
-    companyGstin: activeEntry.gstin ?? meta.gstin,
-    companyUnit: getCompanyUnitForCompanyId(companyId),
+    companyCode: activeEntry.code || meta?.code || "",
+    companyName: activeEntry.name || meta?.name || "",
+    companyTagline: activeEntry.tagline ?? meta?.tagline ?? "",
+    companyGstin: activeEntry.gstin ?? meta?.gstin ?? null,
+    companyUnit: getCompanyUnitForCompanyId(companyId, activeEntry.code),
     allowedCompanies,
   };
 }

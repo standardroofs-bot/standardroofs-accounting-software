@@ -1,3 +1,4 @@
+import { requireTrialWriteAccess } from "@/lib/trial";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { calculateGST } from "@/lib/gst";
@@ -8,6 +9,8 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   try {
     const { id } = await params;
     const estimate = await prisma.estimate.findUnique({

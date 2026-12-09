@@ -45,6 +45,32 @@ function resolvePeriodRange(preset: string, customStart?: string | null, customE
   return { startYmd, endYmd };
 }
 
+function getFiscalYearFromYm(ym: string): string {
+  const [yStr, mStr] = ym.split("-");
+  const y = Number(yStr);
+  const m = Number(mStr);
+  if (!y || !m) return "FY Unknown";
+  const startYr = m >= 4 ? y : y - 1;
+  return `FY ${startYr}-${String((startYr + 1) % 100).padStart(2, "0")}`;
+}
+
+function getFyMonths(fyParam: string): { fyLabel: string; months: string[]; startYmd: string; endYmd: string } {
+  const m = /^(\d{4})-(\d{2})$/.exec(fyParam.trim());
+  const startYear = m ? Number(m[1]) : 2026;
+  const months: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    const mo = ((3 + i) % 12) + 1;
+    const yr = mo >= 4 ? startYear : startYear + 1;
+    months.push(`${yr}-${String(mo).padStart(2, "0")}`);
+  }
+  return {
+    fyLabel: `FY ${startYear}-${String((startYear + 1) % 100).padStart(2, "0")}`,
+    months,
+    startYmd: `${startYear}-04-01`,
+    endYmd: `${startYear + 1}-03-31`,
+  };
+}
+
 function getOverlappingMonths(startYmd: string, endYmd: string): string[] {
   const months: string[] = [];
   const [sy, sm] = startYmd.split("-").map(Number);
@@ -103,10 +129,18 @@ export async function GET(req: NextRequest) {
     }
 
     const tenant = await getActiveTenantContext();
+    if (!tenant.companyId) {
+      return NextResponse.json({ success: false, error: "Forbidden: No active company workspace." }, { status: 403 });
+    }
     const siteScope = await getSiteScopeForSession(session);
     const canViewAmounts = ["SUPER_ADMIN", "MANAGING_DIRECTOR", "HR_MANAGER"].includes(session.role);
 
     const { searchParams } = new URL(req.url);
+    const viewModeParam = (searchParams.get("viewMode") || "worker").toLowerCase();
+    const viewMode: "worker" | "month" | "year" =
+      viewModeParam === "month" || viewModeParam === "year" ? viewModeParam : "worker";
+    const fyParam = searchParams.get("fy") || "2026-27";
+    const fyInfo = getFyMonths(fyParam);
     const tabParam = (searchParams.get("tab") || "OFFICE_STAFF").toUpperCase();
     const tab: ReportTab = ["OFFICE_STAFF", "TAMIL_LABOUR", "HINDI_LABOUR", "CONTRACTOR"].includes(tabParam)
       ? (tabParam as ReportTab)
@@ -118,9 +152,14 @@ export async function GET(req: NextRequest) {
       searchParams.get("startDate"),
       searchParams.get("endDate")
     );
-    const startDt = toDateOnlyUTC(startYmd);
-    const endDt = toDateOnlyUTC(endYmd);
-    const matchedMonths = getOverlappingMonths(startYmd, endYmd);
+    const effectiveStartYmd =
+      viewMode === "month" ? fyInfo.startYmd : viewMode === "year" ? "2023-04-01" : startYmd;
+    const effectiveEndYmd =
+      viewMode === "month" ? fyInfo.endYmd : viewMode === "year" ? "2030-03-31" : endYmd;
+    const startDt = toDateOnlyUTC(effectiveStartYmd);
+    const endDt = toDateOnlyUTC(effectiveEndYmd);
+    const matchedMonths =
+      viewMode === "month" ? fyInfo.months : getOverlappingMonths(effectiveStartYmd, effectiveEndYmd);
     const statusFilter = (searchParams.get("status") || "ALL").toUpperCase();
     const search = (searchParams.get("search") || "").trim().toLowerCase();
 
@@ -202,14 +241,65 @@ export async function GET(req: NextRequest) {
         };
       }).filter((r): r is NonNullable<typeof r> => r !== null);
 
+      const fyYearsSet = new Set<string>();
+      const contractorMatrix = rows.map((r) => {
+        const rawLogs = dailyLogs.filter(
+          (l) => l.contractorId === r.id || l.contractorTeamName.toLowerCase() === r.name.toLowerCase()
+        );
+        const logs = siteScope.isSiteScoped
+          ? rawLogs.filter((l) => matchesAllowedSite(l.siteName, siteScope.allowedSites))
+          : rawLogs;
+        const byMonth: Record<string, { payableDays: number; otHours: number; advances: number | null; netPay: number | null; paidPay: number | null }> = {};
+        const byYear: Record<string, { payableDays: number; otHours: number; advances: number | null; netPay: number | null; paidPay: number | null }> = {};
+        const seenDatesM = new Set<string>();
+        const seenDatesY = new Set<string>();
+        for (const l of logs) {
+          const dStr = formatYMD(l.date);
+          const ym = dStr.slice(0, 7);
+          const fy = getFiscalYearFromYm(ym);
+          fyYearsSet.add(fy);
+          if (!byMonth[ym]) byMonth[ym] = { payableDays: 0, otHours: 0, advances: null, netPay: null, paidPay: null };
+          if (!byYear[fy]) byYear[fy] = { payableDays: 0, otHours: 0, advances: null, netPay: null, paidPay: null };
+          if (!seenDatesM.has(ym + "|" + dStr)) {
+            seenDatesM.add(ym + "|" + dStr);
+            byMonth[ym].payableDays += 1;
+          }
+          if (!seenDatesY.has(fy + "|" + dStr)) {
+            seenDatesY.add(fy + "|" + dStr);
+            byYear[fy].payableDays += 1;
+          }
+          byMonth[ym].otHours += Number(l.otHours || 0);
+          byYear[fy].otHours += Number(l.otHours || 0);
+        }
+        return { ...r, months: byMonth, yearly: byYear };
+      });
+      const availableYears = Array.from(fyYearsSet).sort();
+      if (availableYears.length === 0) availableYears.push(fyInfo.fyLabel);
+
+      const summary = {
+        totalWorkforce: rows.length,
+        payableDays: rows.reduce((s, r) => s + (r.daysLogged || 0), 0),
+        totalOtHours: Number(rows.reduce((s, r) => s + (r.totalOtHours || 0), 0).toFixed(2)),
+        pendingOtHours: 0,
+        advancesIssued: null,
+        advancesAdjusted: null,
+        payrollNet: canViewAmounts ? Number(rows.reduce((s, r) => s + (r.milestoneTotal || 0), 0).toFixed(2)) : null,
+        payrollPaid: canViewAmounts ? Number(rows.reduce((s, r) => s + (r.milestonePaid || 0), 0).toFixed(2)) : null,
+      };
+
       return NextResponse.json({
         success: true,
         tab,
+        viewMode,
+        fy: fyInfo.fyLabel,
+        fyMonths: fyInfo.months,
+        availableYears,
         canViewAmounts,
         siteScope,
-        period: { preset, startDate: startYmd, endDate: endYmd, matchedMonths },
+        period: { preset, startDate: effectiveStartYmd, endDate: effectiveEndYmd, matchedMonths },
         companyUnit: tenant.companyUnit,
-        rows,
+        summary,
+        rows: viewMode === "worker" ? rows : contractorMatrix,
       });
     }
 
@@ -377,14 +467,128 @@ export async function GET(req: NextRequest) {
       };
     }).filter((r): r is NonNullable<typeof r> => r !== null);
 
+    // Build month-wise & year-wise rollups for Employee/Labour
+    const fyYearsSet = new Set<string>();
+    const matrixRows = filteredEmployees.map((emp) => {
+      const base = rows.find((r) => r.id === emp.id);
+      if (!base) return null;
+      const rawAtt = attendances.filter((a) => a.employeeId === emp.id);
+      const empAtt = siteScope.isSiteScoped
+        ? rawAtt.filter(
+            (a) =>
+              matchesAllowedSite(a.siteName, siteScope.allowedSites) ||
+              matchesAllowedSite(a.morningSite, siteScope.allowedSites) ||
+              matchesAllowedSite(a.eveningSite, siteScope.allowedSites)
+          )
+        : rawAtt;
+
+      const byMonth: Record<string, { payableDays: number; otHours: number; advances: number; netPay: number; paidPay: number }> = {};
+      const byYear: Record<string, { payableDays: number; otHours: number; advances: number; netPay: number; paidPay: number }> = {};
+
+      const ensureBucket = (map: Record<string, { payableDays: number; otHours: number; advances: number; netPay: number; paidPay: number }>, key: string) => {
+        if (!map[key]) map[key] = { payableDays: 0, otHours: 0, advances: 0, netPay: 0, paidPay: 0 };
+        return map[key];
+      };
+
+      for (const a of empAtt) {
+        const ym = formatYMD(a.date).slice(0, 7);
+        const fy = getFiscalYearFromYm(ym);
+        fyYearsSet.add(fy);
+        const st = (a.status || "").toUpperCase();
+        let dayVal = 0;
+        if (st === "PRESENT" || st === "PERMISSION_1H" || st === "1H" || st === "PAID_LEAVE" || st === "WEEKLY_OFF" || st === "HOLIDAY" || st === "LEAVE") {
+          dayVal = 1;
+        } else if (st === "HALF_DAY") {
+          dayVal = 0.5;
+        }
+        const ot = Number(a.otHours || 0);
+        const adv = Number(a.dailyAdvance || 0);
+        const mb = ensureBucket(byMonth, ym);
+        mb.payableDays += dayVal;
+        mb.otHours += ot;
+        mb.advances += adv;
+        const yb = ensureBucket(byYear, fy);
+        yb.payableDays += dayVal;
+        yb.otHours += ot;
+        yb.advances += adv;
+      }
+
+      for (const adv of empAdvances.filter((x) => x.employeeId === emp.id)) {
+        const ym = formatYMD(adv.advanceDate).slice(0, 7);
+        const fy = getFiscalYearFromYm(ym);
+        fyYearsSet.add(fy);
+        const amt = Number(adv.amount || 0);
+        ensureBucket(byMonth, ym).advances += amt;
+        ensureBucket(byYear, fy).advances += amt;
+      }
+
+      for (const run of payrollRuns) {
+        const item = run.items.find((i) => i.employeeId === emp.id);
+        if (!item || run.status === "DRAFT") continue;
+        const ym = run.month;
+        const fy = getFiscalYearFromYm(ym);
+        fyYearsSet.add(fy);
+        const net = Number(item.netSalary || 0);
+        const paid = run.status === "PAID" ? net : 0;
+        const mb = ensureBucket(byMonth, ym);
+        mb.netPay += net;
+        mb.paidPay += paid;
+        const yb = ensureBucket(byYear, fy);
+        yb.netPay += net;
+        yb.paidPay += paid;
+      }
+
+      const maskBucket = (b: { payableDays: number; otHours: number; advances: number; netPay: number; paidPay: number }) => ({
+        payableDays: Number(b.payableDays.toFixed(2)),
+        otHours: Number(b.otHours.toFixed(2)),
+        advances: canViewAmounts ? Number(b.advances.toFixed(2)) : null,
+        netPay: canViewAmounts ? Number(b.netPay.toFixed(2)) : null,
+        paidPay: canViewAmounts ? Number(b.paidPay.toFixed(2)) : null,
+      });
+
+      const maskedMonths: Record<string, ReturnType<typeof maskBucket>> = {};
+      for (const [k, v] of Object.entries(byMonth)) maskedMonths[k] = maskBucket(v);
+      const maskedYears: Record<string, ReturnType<typeof maskBucket>> = {};
+      for (const [k, v] of Object.entries(byYear)) maskedYears[k] = maskBucket(v);
+
+      return {
+        ...base,
+        months: maskedMonths,
+        yearly: maskedYears,
+      };
+    }).filter((r): r is NonNullable<typeof r> => r !== null);
+
+    const summary = {
+      totalWorkforce: rows.length,
+      payableDays: Number(rows.reduce((s, r) => s + (r.payableDays || 0), 0).toFixed(2)),
+      totalOtHours: Number(rows.reduce((s, r) => s + (r.totalOtHours || 0), 0).toFixed(2)),
+      pendingOtHours: Number(rows.reduce((s, r) => s + (r.pendingOtHours || 0), 0).toFixed(2)),
+      advancesIssued: canViewAmounts
+        ? Number(rows.reduce((s, r) => s + (r.dailyAdvance || 0) + (r.employeeAdvance || 0), 0).toFixed(2))
+        : null,
+      advancesAdjusted: canViewAmounts
+        ? Number(rows.reduce((s, r) => s + (r.payrollDeduction || 0), 0).toFixed(2))
+        : null,
+      payrollNet: canViewAmounts ? Number(rows.reduce((s, r) => s + (r.payrollNet || 0), 0).toFixed(2)) : null,
+      payrollPaid: canViewAmounts ? Number(rows.reduce((s, r) => s + (r.payrollPaid || 0), 0).toFixed(2)) : null,
+    };
+
+    const availableYears = Array.from(fyYearsSet).sort();
+    if (availableYears.length === 0) availableYears.push(fyInfo.fyLabel);
+
     return NextResponse.json({
       success: true,
       tab,
+      viewMode,
+      fy: fyInfo.fyLabel,
+      fyMonths: fyInfo.months,
+      availableYears,
       canViewAmounts,
       siteScope,
-      period: { preset, startDate: startYmd, endDate: endYmd, matchedMonths },
+      period: { preset, startDate: effectiveStartYmd, endDate: effectiveEndYmd, matchedMonths },
       companyUnit: tenant.companyUnit,
-      rows,
+      summary,
+      rows: viewMode === "worker" ? rows : matrixRows,
     });
   } catch (err: any) {
     console.error("[GET /api/labour/reports] Error:", err);

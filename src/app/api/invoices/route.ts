@@ -1,3 +1,4 @@
+import { getActiveTenantContext, STANDARD_ROOFS_COMPANY_ID } from "@/lib/tenant";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { postDoubleEntryTransaction, getNextVoucherNumber } from "@/lib/accounting";
@@ -7,6 +8,13 @@ import { requireAuthorizedSession } from "@/lib/rbac";
 import { VoucherType } from "@prisma/client";
 
 export async function GET(request: Request) {
+  const tenant = await getActiveTenantContext();
+  if (!tenant.session || !tenant.companyId) {
+    return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+  }
+  if (tenant.companyId !== STANDARD_ROOFS_COMPANY_ID) {
+    return NextResponse.json({ success: true, invoices: [] });
+  }
   try {
     const auth = await requireAuthorizedSession("invoices", "VIEW");
     if (auth.error) return auth.error;

@@ -491,7 +491,9 @@ export function Sidebar() {
               <span className="text-[10.5px] font-semibold tracking-wider uppercase text-slate-600 truncate mt-0.5 leading-none">
                 {currentUser?.activeCompany?.id === "invi-creation"
                   ? "INVI CREATION · ERODE"
-                  : "STANDARD ROOFS · ERODE"}
+                  : currentUser?.activeCompany?.id === "standard-roofs" || !currentUser?.activeCompany?.name
+                  ? "STANDARD ROOFS · ERODE"
+                  : currentUser.activeCompany.name}
               </span>
             </div>
           )}
@@ -656,15 +658,23 @@ export function Sidebar() {
               )}
 
               {/* Items List (Gliding Active Pill via Framer Motion layoutId) */}
-              {(isCollapsed || isOpen) && (
+              {(isCollapsed || isOpen) && (() => {
+                const matchingPaths = visibleItems
+                  .map((it) => it.href.split("?")[0])
+                  .filter((p) => (p === "/" ? pathname === "/" : pathname === p || pathname.startsWith(p + "/")))
+                  .sort((a, b) => b.length - a.length);
+                const activeHref = matchingPaths[0] || "";
+                const isStandardRoofs = !currentUser?.activeCompany?.id || currentUser.activeCompany.id === "standard-roofs";
+                return (
                 <div className="space-y-0.5 relative">
                   {visibleItems.map((item) => {
                     const itemPath = item.href.split("?")[0];
-                    const isActive =
-                      itemPath === "/" || itemPath === "/e-sign"
-                        ? pathname === itemPath
-                        : pathname === itemPath || pathname.startsWith(itemPath + "/");
+                    const isActive = itemPath === activeHref;
                     const Icon = item.icon;
+                    const displayBadge =
+                      !isStandardRoofs && (item.badge === "#33" || item.badge === "3161")
+                        ? undefined
+                        : item.badge;
                     return (
                       <Link
                         key={item.href}
@@ -696,7 +706,7 @@ export function Sidebar() {
                         {!isCollapsed && (
                           <div className="relative z-10 flex items-center justify-between flex-1 min-w-0">
                             <span className="whitespace-nowrap tracking-tight">{item.name}</span>
-                            {item.badge && (
+                            {displayBadge && (
                               <span
                                 className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md shrink-0 ml-1.5 ${
                                   isActive
@@ -704,7 +714,7 @@ export function Sidebar() {
                                     : "bg-white/80 text-slate-700 border border-slate-300/80"
                                 }`}
                               >
-                                {item.badge}
+                                {displayBadge}
                               </span>
                             )}
                           </div>
@@ -713,7 +723,8 @@ export function Sidebar() {
                     );
                   })}
                 </div>
-              )}
+                );
+              })()}
             </div>
           );
         })}
@@ -724,9 +735,7 @@ export function Sidebar() {
         <div className="p-3 border-t border-slate-300/80 bg-slate-200/70 text-xs flex items-center justify-between shrink-0 text-slate-900">
           <div className="truncate">
             <div className="font-bold text-slate-900 truncate">
-              {currentUser.email === "admin@standardroofs.in" || currentUser.role === "SUPER_ADMIN"
-                ? "Prabhakaran T"
-                : currentUser.name}
+              {currentUser.name || (currentUser.email === "admin@standardroofs.in" ? "Prabhakaran T" : "User")}
             </div>
             <div className="text-[10px] text-slate-600 flex items-center gap-1 font-medium">
               <span>{currentUser.role === "SUPER_ADMIN" ? "Super Admin" : currentUser.role?.replace(/_/g, " ")}</span>

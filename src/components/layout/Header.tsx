@@ -47,6 +47,11 @@ export function Header({ onQuickCreate }: HeaderProps) {
   const [switchingOrg, setSwitchingOrg] = useState(false);
   const [selectedFY, setSelectedFY] = useState("2026-27");
   const [currentUser, setCurrentUser] = useState<any>(null);
+  const [trialStatus, setTrialStatus] = useState<{
+    planStatus: "ACTIVE" | "TRIAL";
+    daysLeft: number | null;
+    isExpired: boolean;
+  } | null>(null);
 
   // Global Search state (⌘K / Ctrl+K)
   const [globalQuery, setGlobalQuery] = useState("");
@@ -153,6 +158,19 @@ export function Header({ onQuickCreate }: HeaderProps) {
         if (data.success) setCurrentUser(data.user);
       })
       .catch((err) => console.error(err));
+
+    fetch("/api/billing/trial-status", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.success) {
+          setTrialStatus({
+            planStatus: data.planStatus,
+            daysLeft: data.daysLeft,
+            isExpired: Boolean(data.isExpired),
+          });
+        }
+      })
+      .catch(() => {});
 
     const isDarkMode = document.documentElement.classList.contains("dark");
     setIsDark(isDarkMode);
@@ -305,22 +323,21 @@ export function Header({ onQuickCreate }: HeaderProps) {
     }
   };
 
-  const displayName =
-    currentUser?.name ||
-    (currentUser?.email === "admin@standardroofs.in" ? "Prabhakaran T" : "Administrator");
+  const displayName = currentUser?.name || "User";
 
   const displayRole =
-    currentUser?.role === "SUPER_ADMIN" ? "Super Admin" : currentUser?.role?.replace(/_/g, " ") || "Administrator";
+    currentUser?.role === "SUPER_ADMIN" ? "Super Admin" : currentUser?.role?.replace(/_/g, " ") || "Member";
 
   const allowedCompanies: any[] = Array.isArray(currentUser?.allowedCompanies)
     ? currentUser.allowedCompanies
     : [];
   const activeCompany = currentUser?.activeCompany || {
-    id: "standard-roofs",
-    code: "STANDARD_ROOFS",
-    name: "Standard Roofs",
-    tagline: "Construction & Roofing • Erode",
+    id: "",
+    code: "",
+    name: "Workspace",
+    tagline: "",
   };
+  const isStandardRoofs = activeCompany.id === "standard-roofs";
   const isInviActive = activeCompany.id === "invi-creation" || activeCompany.code === "INVI_CREATION";
   const canSwitchOrg = allowedCompanies.length > 1;
 
@@ -333,20 +350,21 @@ export function Header({ onQuickCreate }: HeaderProps) {
       .toUpperCase() || "PT";
 
   return (
-    <header className="h-14 bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-2xs flex items-center justify-between px-3 sm:px-5 lg:px-6 sticky top-0 z-30 transition-colors whitespace-nowrap select-none">
+    <>
+    <header className="h-14 bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-2xs flex items-center justify-between gap-3 px-3 sm:px-5 lg:px-6 sticky top-0 z-30 transition-colors whitespace-nowrap select-none">
       {/* Left: Hamburger (mobile) + Organization Switcher / Active Tenant + Search */}
-      <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
         {/* Mobile Hamburger Drawer Button */}
         <button
           onClick={toggleMobileSidebar}
-          className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 lg:hidden transition"
+          className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 lg:hidden transition shrink-0"
           title="Open Navigation Menu"
           aria-label="Open Navigation Menu"
         >
           <Menu size={20} />
         </button>
 
-        <div className="relative">
+        <div className="relative shrink-0">
           {canSwitchOrg ? (
             <button
               type="button"
@@ -453,7 +471,7 @@ export function Header({ onQuickCreate }: HeaderProps) {
         </div>
 
         {/* Global Search (Tablet and Desktop) */}
-        <div ref={searchContainerRef} className="hidden md:flex items-center relative ml-2">
+        <div ref={searchContainerRef} className="hidden md:flex items-center relative ml-1 min-w-0 flex-1 max-w-md">
           <Search size={15} className="absolute left-3 text-slate-500 pointer-events-none" />
           <input
             ref={searchInputRef}
@@ -483,7 +501,7 @@ export function Header({ onQuickCreate }: HeaderProps) {
               }
             }}
             placeholder="Search accounts, invoices, people, GST..."
-            className="pl-8 pr-12 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs w-48 lg:w-64 focus:outline-none focus:ring-1 focus:ring-indigo-600 text-slate-900 dark:text-slate-200"
+            className="pl-8 pr-12 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs w-full min-w-0 focus:outline-none focus:ring-1 focus:ring-indigo-600 text-slate-900 dark:text-slate-200"
           />
           <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-bold text-slate-500 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded absolute right-2 pointer-events-none">
             ⌘K
@@ -557,9 +575,11 @@ export function Header({ onQuickCreate }: HeaderProps) {
                   <Receipt size={16} className="text-amber-500" />
                   <span className="font-semibold">+ New Tax Invoice</span>
                 </div>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 border border-amber-500/20 font-bold">
-                  #33
-                </span>
+                {isStandardRoofs && (
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 border border-amber-500/20 font-bold">
+                    #33
+                  </span>
+                )}
               </Link>
 
               {/* 2. Record Cash In / Out */}
@@ -779,5 +799,39 @@ export function Header({ onQuickCreate }: HeaderProps) {
         </div>
       </div>
     </header>
+    {trialStatus?.planStatus === "TRIAL" && (
+      <div
+        className={`px-4 py-1.5 text-xs font-semibold flex flex-wrap items-center justify-between gap-2 border-b ${
+          trialStatus.isExpired
+            ? "bg-rose-600 text-white border-rose-700"
+            : "bg-amber-50 text-amber-900 border-amber-200"
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          <Clock size={14} className="shrink-0" />
+          {trialStatus.isExpired ? (
+            <span>
+              7-Day Free Trial Expired — Read-only mode (exports still enabled). Upgrade to unlock creating &amp; editing records.
+            </span>
+          ) : (
+            <span>
+              7-Day Free Trial Active •{" "}
+              <strong>{trialStatus.daysLeft ?? 0} day{trialStatus.daysLeft === 1 ? "" : "s"} left</strong>
+            </span>
+          )}
+        </div>
+        <Link
+          href="/settings"
+          className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold transition ${
+            trialStatus.isExpired
+              ? "bg-white text-rose-700 hover:bg-rose-50"
+              : "bg-amber-200/80 text-amber-950 hover:bg-amber-300/80"
+          }`}
+        >
+          {trialStatus.isExpired ? "Upgrade Workspace" : "Manage Plan"}
+        </Link>
+      </div>
+    )}
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import { requireTrialWriteAccess } from "@/lib/trial";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toDecimal } from "@/lib/decimal";
@@ -336,6 +337,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   try {
     const { id } = await params;
     const body = await req.json();

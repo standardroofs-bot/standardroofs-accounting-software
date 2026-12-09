@@ -1,3 +1,4 @@
+import { requireTrialWriteAccess } from "@/lib/trial";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
@@ -13,6 +14,8 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   try {
     const tenant = await getActiveTenantContext();
     const { id } = await context.params;
@@ -209,6 +212,8 @@ export async function DELETE(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   try {
     const tenant = await getActiveTenantContext();
     const { id } = await context.params;

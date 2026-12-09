@@ -1,3 +1,4 @@
+import { requireTrialWriteAccess } from "@/lib/trial";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuthorizedSession } from "@/lib/rbac";
@@ -26,6 +27,8 @@ export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   try {
     const auth = await requireAuthorizedSession("labour", "EDIT");
     if (auth.error) return auth.error;
@@ -79,6 +82,8 @@ export async function DELETE(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   try {
     const auth = await requireAuthorizedSession("labour", "EDIT");
     if (auth.error) return auth.error;

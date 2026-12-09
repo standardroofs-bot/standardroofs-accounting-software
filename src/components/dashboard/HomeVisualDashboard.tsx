@@ -78,6 +78,13 @@ interface MachineItem {
 }
 
 interface HomeDashboardProps {
+  companyName: string;
+  companyTagline?: string;
+  companyGstin?: string | null;
+  companyLocation?: string;
+  userName?: string;
+  userRole?: string;
+  isStandardRoofs?: boolean;
   fyName: string;
   nextInvoiceNo: number;
   totalReceivables: number;
@@ -137,6 +144,13 @@ function getSmoothSpline(points: { x: number; y: number }[]): string {
 }
 
 export function HomeVisualDashboard({
+  companyName,
+  companyTagline,
+  companyGstin,
+  companyLocation,
+  userName,
+  userRole,
+  isStandardRoofs = false,
   fyName,
   nextInvoiceNo,
   totalReceivables,
@@ -163,13 +177,13 @@ export function HomeVisualDashboard({
   const [hoveredExpenseIndex, setHoveredExpenseIndex] = useState<number | null>(null);
   const [timeFilter, setTimeFilter] = useState<"12M" | "6M" | "Q">("12M");
 
-  // Effective values with intelligent enterprise defaults
-  const effectiveTotalAR = totalReceivables > 0 ? totalReceivables : 51104;
-  const effectiveCurrentAR = currentReceivables > 0 ? currentReceivables : 17705;
-  const effectiveOverdueAR = overdueReceivables > 0 ? overdueReceivables : 33399;
-  const effectiveLiquidity = totalLiquidity > 0 ? totalLiquidity : 2403272;
-  const effectiveTurnover = totalIncome > 0 ? totalIncome : 449012;
-  const effectiveNetSurplus = netSurplus > 0 ? netSurplus : 420562;
+  // Use real tenant-scoped values (never fall back to hardcoded Standard Roofs demo figures)
+  const effectiveTotalAR = totalReceivables;
+  const effectiveCurrentAR = currentReceivables;
+  const effectiveOverdueAR = overdueReceivables;
+  const effectiveLiquidity = totalLiquidity;
+  const effectiveTurnover = totalIncome;
+  const effectiveNetSurplus = netSurplus;
 
   // Filtered monthly data based on time pill
   const displayedMonthlyData =
@@ -187,10 +201,10 @@ export function HomeVisualDashboard({
   const innerWidth = chartWidth - paddingX * 2;
   const innerHeight = chartHeight - paddingY * 2;
 
-  const dataMin = Math.min(...displayedMonthlyData.map((d) => d.closing));
-  const dataMax = Math.max(...displayedMonthlyData.map((d) => d.closing));
-  const minClosing = Math.max(0, Math.floor((dataMin * 0.92) / 100000) * 100000);
-  const maxClosing = Math.ceil((dataMax * 1.08) / 100000) * 100000;
+  const dataMin = displayedMonthlyData.length > 0 ? Math.min(...displayedMonthlyData.map((d) => d.closing)) : 0;
+  const dataMax = displayedMonthlyData.length > 0 ? Math.max(...displayedMonthlyData.map((d) => d.closing)) : 0;
+  const minClosing = dataMax === 0 ? 0 : Math.max(0, Math.floor((dataMin * 0.92) / 100000) * 100000);
+  const maxClosing = dataMax === 0 ? 100000 : Math.ceil((dataMax * 1.08) / 100000) * 100000;
 
   const getX = (index: number) =>
     paddingX + (index / (displayedMonthlyData.length - 1 || 1)) * innerWidth;
@@ -212,13 +226,13 @@ export function HomeVisualDashboard({
   // Bar Chart calculations for Income vs Direct Site Costs
   const maxMonthlyBarVal = Math.max(
     ...monthlyData.map((d) => Math.max(d.inflow, d.outflow)),
-    850000
+    1000
   );
 
   // Donut chart calculations
   const donutRadius = 56;
   const donutCircumference = 2 * Math.PI * donutRadius;
-  const totalExpenseAlloc = expenseCategories.reduce((sum, c) => sum + c.amount, 0) || 4100000;
+  const totalExpenseAlloc = expenseCategories.reduce((sum, c) => sum + c.amount, 0);
 
   let offsetAcc = 0;
   const donutSlices = expenseCategories.map((cat, idx) => {
@@ -240,11 +254,11 @@ export function HomeVisualDashboard({
     },
     {
       label: "16 - 30 Days Overdue",
-      range: "Sabari Inv #33",
+      range: isStandardRoofs ? "Sabari Inv #33" : "16 - 30 Days",
       ar: effectiveOverdueAR,
       ap: 0,
-      status: "Due Soon",
-      statusColor: "amber",
+      status: effectiveOverdueAR > 0 ? "Due Soon" : "Clean",
+      statusColor: effectiveOverdueAR > 0 ? "amber" : "slate",
     },
     {
       label: "31 - 45 Days Overdue",
@@ -296,28 +310,45 @@ export function HomeVisualDashboard({
       <div className="porcelain-card rounded-2xl border border-slate-200/90 dark:border-slate-800 p-4 sm:p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_4px_12px_-2px_rgba(16,24,40,0.04)] flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white dark:bg-slate-900">
         <div className="flex items-center gap-3.5">
           <div className="w-11 h-11 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black shadow-xs text-sm shrink-0 ring-2 ring-indigo-500/20">
-            SR
+            {(companyName || "WS")
+              .split(/\s+/)
+              .map((w) => w[0])
+              .join("")
+              .slice(0, 2)
+              .toUpperCase()}
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-extrabold text-base md:text-lg tracking-tight text-slate-900 dark:text-slate-100">
-                Standard Roofs • Executive Financial Command
+                {companyName} • Executive Financial Command
               </h1>
               <span className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 font-bold border border-emerald-300/70 dark:border-emerald-800/60">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                 FY {fyName} Active
               </span>
-              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300 font-semibold border border-blue-300/70 dark:border-blue-800/60 hidden sm:inline-flex items-center gap-1">
-                <Landmark size={12} className="text-blue-700 dark:text-blue-400" />
-                ICICI Live Sync
-              </span>
+              {isStandardRoofs && (
+                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300 font-semibold border border-blue-300/70 dark:border-blue-800/60 hidden sm:inline-flex items-center gap-1">
+                  <Landmark size={12} className="text-blue-700 dark:text-blue-400" />
+                  ICICI Live Sync
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-2">
-              <span className="font-medium text-slate-700 dark:text-slate-300">Super Admin: Prabhakaran T</span>
+              {userName && (
+                <span className="font-medium text-slate-700 dark:text-slate-300">
+                  {userRole ? `${userRole}: ` : ""}{userName}
+                </span>
+              )}
+              {(companyLocation || companyTagline) && (
+                <>
+                  <span>•</span>
+                  <span>{companyLocation || companyTagline}</span>
+                </>
+              )}
               <span>•</span>
-              <span>Erode Central Headquarters</span>
-              <span>•</span>
-              <span className="font-mono text-[11px]">GSTIN: 33AEWFS5187G1ZD</span>
+              <span className="font-mono text-[11px]">
+                {companyGstin ? `GSTIN: ${companyGstin}` : "GSTIN: Not configured"}
+              </span>
             </p>
           </div>
         </div>
@@ -442,8 +473,8 @@ export function HomeVisualDashboard({
               </svg>
             </div>
             <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mt-2 tabular-nums">
-              <span>ICICI ...3161: <strong>{formatINR(iciciBalance)}</strong></span>
-              <span className="text-emerald-700 font-semibold">18.4 Mo Runway</span>
+              <span>{isStandardRoofs ? "ICICI ...3161:" : "Bank & Cash:"} <strong>{formatINR(isStandardRoofs ? iciciBalance : effectiveLiquidity)}</strong></span>
+              <span className="text-emerald-700 font-semibold">{effectiveLiquidity > 0 ? "Reconciled" : "₹0.00 Opening"}</span>
             </div>
           </div>
           <div className="w-full bg-emerald-100 dark:bg-emerald-950 h-2 rounded-full mt-4 overflow-hidden">

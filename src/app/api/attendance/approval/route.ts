@@ -1,3 +1,4 @@
+import { requireTrialWriteAccess } from "@/lib/trial";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserSession } from "@/lib/auth";
@@ -6,6 +7,8 @@ import { recordAttendanceAuditAndNotify } from "@/lib/attendanceActivity";
 import { getTodayISTDateString } from "@/lib/payrollAttendanceSync";
 
 export async function POST(request: Request) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   try {
     const session = await getCurrentUserSession();
     if (!session) {

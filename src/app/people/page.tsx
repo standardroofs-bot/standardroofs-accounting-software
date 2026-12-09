@@ -276,11 +276,34 @@ export default function LabourWorkforceMasterPage() {
     hindi: 0,
     contractor: 0,
   });
-  const [kycSummary, setKycSummary] = useState({
+  const [kycSummary, setKycSummary] = useState<{
+    full: number;
+    partial: number;
+    pending: number;
+    verifiedCount?: number;
+    totalCount?: number;
+    percent?: number;
+  }>({
     full: 0,
     partial: 0,
     pending: 0,
+    verifiedCount: 0,
+    totalCount: 0,
+    percent: 0,
   });
+  const [policyStats, setPolicyStats] = useState({ signed: 0, total: 0, percent: 0 });
+  const [upcomingMilestones, setUpcomingMilestones] = useState<
+    Array<{
+      id: string;
+      name: string;
+      employeeCode: string;
+      type: "Birthday" | "Work Anniversary";
+      dateLabel: string;
+      daysUntil: number;
+      years?: number;
+    }>
+  >([]);
+  const [showMilestonesPopover, setShowMilestonesPopover] = useState(false);
   const [offerExitModal, setOfferExitModal] = useState<{
     mode: "OFFER_LETTER" | "EXIT_FNF";
     worker: any;
@@ -301,11 +324,11 @@ export default function LabourWorkforceMasterPage() {
   // Workforce records from DB
   const [workers, setWorkers] = useState<any[]>([]);
   const [segmentCounts, setSegmentCounts] = useState({
-    srOffice: 10,
-    tamil: 71,
-    hindi: 5,
-    contractor: 6,
-    total: 92,
+    srOffice: 0,
+    tamil: 0,
+    hindi: 0,
+    contractor: 0,
+    total: 0,
   });
 
   // Modals state
@@ -365,6 +388,8 @@ export default function LabourWorkforceMasterPage() {
     graduationDetails: "",
     experienceJson: "",
     priorExperienceText: "",
+    reportingManagerId: "",
+    employmentStatus: "ACTIVE",
   });
 
   const [modalKycTab, setModalKycTab] = useState<"profile" | "kyc" | "bank" | "education">("profile");
@@ -408,6 +433,12 @@ export default function LabourWorkforceMasterPage() {
         }
         if (data.kycSummary) {
           setKycSummary(data.kycSummary);
+        }
+        if (data.policyStats) {
+          setPolicyStats(data.policyStats);
+        }
+        if (Array.isArray(data.upcomingMilestones)) {
+          setUpcomingMilestones(data.upcomingMilestones);
         }
       }
     } catch (err) {
@@ -504,6 +535,8 @@ export default function LabourWorkforceMasterPage() {
       graduationDetails: "",
       experienceJson: "",
       priorExperienceText: "",
+      reportingManagerId: "",
+      employmentStatus: "ACTIVE",
     });
     setSelectedWorkerForAction(null);
     setModalKycTab("profile");
@@ -558,6 +591,8 @@ export default function LabourWorkforceMasterPage() {
       graduationDetails: w.graduationDetails || "",
       experienceJson: w.experienceJson || "",
       priorExperienceText: parseExperienceSummary(w.experienceJson),
+      reportingManagerId: w.reportingManagerId || "",
+      employmentStatus: w.employmentStatus || "ACTIVE",
     });
     setModalKycTab("profile");
     setShowAddEditModal(true);
@@ -735,6 +770,116 @@ export default function LabourWorkforceMasterPage() {
         onImportExcel={() => setShowSmartImportModal(true)}
         onExportExcel={handleExportExcel}
         onPrintPDF={() => window.print()}
+        analyticsMetrics={[
+          {
+            label: "Number of Employees",
+            value: segmentCounts.total,
+            trend: `Office ${segmentCounts.srOffice}`,
+            isPositive: true,
+            sub: `Tamil ${segmentCounts.tamil} • Hindi ${segmentCounts.hindi} • Contractors ${segmentCounts.contractor}`,
+          },
+          {
+            label: "KYC Completion Ratio",
+            value: `${kycSummary.percent ?? 0}%`,
+            trend: `${kycSummary.verifiedCount ?? 0} / ${kycSummary.totalCount ?? segmentCounts.total}`,
+            isPositive: (kycSummary.percent ?? 0) >= 50,
+            sub: "Aadhaar, Bank & Soft Copy verified",
+          },
+          {
+            label: "Policy Document Signed",
+            value: `${policyStats.signed} / ${policyStats.total}`,
+            trend: `${policyStats.percent}%`,
+            isPositive: policyStats.percent >= 50,
+            sub: "Active workforce policy signed",
+          },
+          {
+            label: "Birthdays & Anniversaries",
+            value: upcomingMilestones.length,
+            trend: "Next 30 Days",
+            isPositive: true,
+            sub:
+              upcomingMilestones.length > 0
+                ? `Next: ${upcomingMilestones[0].name} (${upcomingMilestones[0].dateLabel})`
+                : "No upcoming events in 30 days",
+          },
+        ]}
+        customCharts={
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+            <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                  Live Workforce & KYC Readiness
+                </h3>
+                <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                  {segmentCounts.total} Total
+                </span>
+              </div>
+              <div className="space-y-2.5 text-xs">
+                {[
+                  { label: "Office Staff", count: segmentCounts.srOffice, kyc: kycHealth.srOffice, color: "bg-indigo-600" },
+                  { label: "Tamil Labour", count: segmentCounts.tamil, kyc: kycHealth.tamil, color: "bg-emerald-600" },
+                  { label: "Hindi Crew", count: segmentCounts.hindi, kyc: kycHealth.hindi, color: "bg-amber-500" },
+                  { label: "Contractor Teams", count: segmentCounts.contractor, kyc: kycHealth.contractor, color: "bg-violet-600" },
+                ].map((row) => (
+                  <div key={row.label} className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">{row.label}</span>
+                      <span className="font-mono text-slate-500">
+                        {row.count} active • {row.kyc}% KYC
+                      </span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                      <div className={`h-full rounded-full ${row.color}`} style={{ width: `${Math.min(100, row.kyc)}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs flex flex-col justify-between">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                  Birthdays & Work Anniversaries (Next 30 Days)
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowMilestonesPopover((v) => !v)}
+                  className="text-[10px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                >
+                  {upcomingMilestones.length} upcoming
+                </button>
+              </div>
+              {upcomingMilestones.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-400">
+                  No birthdays or work anniversaries in the next 30 days.
+                </div>
+              ) : (
+                <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                  {upcomingMilestones.map((m) => (
+                    <div
+                      key={m.id}
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <span className="font-bold text-slate-800 dark:text-slate-200 truncate block">
+                          {m.name}{" "}
+                          <span className="font-mono text-[10px] text-slate-400">({m.employeeCode})</span>
+                        </span>
+                        <span className="text-[10px] text-slate-500">
+                          {m.type}
+                          {m.years ? ` • ${m.years} yr${m.years > 1 ? "s" : ""}` : ""}
+                        </span>
+                      </div>
+                      <span className="shrink-0 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                        {m.dateLabel}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        }
         extraControls={
           <div className="flex items-center gap-2">
             <Link
@@ -778,14 +923,14 @@ export default function LabourWorkforceMasterPage() {
               <Sparkles size={14} />
               <span>Smart Import (.xlsx / .pdf)</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setShowSettingsModal(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs rounded-xl border border-slate-300 dark:border-slate-700 transition cursor-pointer"
+            <Link
+              href="/settings?tab=hr-master"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs rounded-xl border border-slate-300 dark:border-slate-700 transition"
+              title="Open Employee & HR Master Settings"
             >
               <Settings size={14} className="text-slate-600 dark:text-slate-400" />
               <span>Settings</span>
-            </button>
+            </Link>
           </div>
         }
         charts={[
@@ -1150,7 +1295,7 @@ export default function LabourWorkforceMasterPage() {
             {/* LEFT PANE (8 cols): Clean 4-Column Executive Directory */}
             <div className="lg:col-span-8 min-w-0 bg-white/95 dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)]">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
+                <table className="w-full min-w-[600px] text-left text-xs border-collapse">
                   <thead className="bg-slate-50/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold uppercase text-[11px] tracking-wider border-b border-slate-200 dark:border-slate-700">
                     <tr>
                       <th className="py-3 px-3.5">Employee</th>
@@ -2192,10 +2337,8 @@ export default function LabourWorkforceMasterPage() {
                         <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                           Designation / Trade Specialty
                         </label>
-                        <input
-                          type="text"
-                          placeholder="e.g. Fitter, Welder, HR"
-                          value={formData.designation || formData.tradeSpecialty}
+                        <select
+                          value={formData.designation || formData.tradeSpecialty || ""}
                           onChange={(e) =>
                             setFormData({
                               ...formData,
@@ -2204,7 +2347,50 @@ export default function LabourWorkforceMasterPage() {
                             })
                           }
                           className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:border-blue-500"
-                        />
+                        >
+                          <option value="">Select Designation...</option>
+                          {["CEO", "Senior Manager", "Manager", "Team Lead", "AI Engineer", "Accountant", "HR Coordinator", "Site Supervisor", "Welder", "Layer", "Fitter", "Site Helper", "Driver", "Contractor Team"].map((d) => (
+                            <option key={d} value={d}>{d}</option>
+                          ))}
+                          {formData.designation && !["CEO", "Senior Manager", "Manager", "Team Lead", "AI Engineer", "Accountant", "HR Coordinator", "Site Supervisor", "Welder", "Layer", "Fitter", "Site Helper", "Driver", "Contractor Team"].includes(formData.designation) && (
+                            <option value={formData.designation}>{formData.designation}</option>
+                          )}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Reporting Manager
+                        </label>
+                        <select
+                          value={formData.reportingManagerId}
+                          onChange={(e) => setFormData({ ...formData, reportingManagerId: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:border-blue-500"
+                        >
+                          <option value="">No Manager / Top Level</option>
+                          {workers
+                            .filter((m) => m.id !== formData.id)
+                            .map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.name} ({m.employeeCode || m.code})
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Employment Status
+                        </label>
+                        <select
+                          value={formData.employmentStatus}
+                          onChange={(e) => setFormData({ ...formData, employmentStatus: e.target.value })}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold outline-none focus:border-blue-500"
+                        >
+                          <option value="ACTIVE">ACTIVE</option>
+                          <option value="INACTIVE">INACTIVE (On Leave)</option>
+                          <option value="RELIEVED">RELIEVED</option>
+                        </select>
                       </div>
 
                       {formData.category === "OFFICE_STAFF" ? (

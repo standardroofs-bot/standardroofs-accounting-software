@@ -1649,9 +1649,9 @@ export default function AttendancePage() {
         {/* KPI 1: Office Staff Presence */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-3 shadow-2xs flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between">
-              <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 truncate">
-                <Building size={13} className="text-emerald-600 shrink-0" /> Office Presence
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 leading-snug">
+                <Building size={13} className="text-emerald-600 shrink-0" /> <span>Office Presence</span>
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap shrink-0 inline-flex items-center">
                 {selectedDate}
@@ -1689,9 +1689,9 @@ export default function AttendancePage() {
         {/* KPI 2: Active Tamil Site Labours */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-3 shadow-2xs flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between">
-              <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 truncate">
-                <HardHat size={13} className="text-blue-600 shrink-0" /> Tamil Site Labours
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 leading-snug">
+                <HardHat size={13} className="text-blue-600 shrink-0" /> <span>Tamil Site Labours</span>
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 border border-blue-200 dark:border-blue-800 whitespace-nowrap shrink-0 inline-flex items-center">
                 On Duty
@@ -1727,9 +1727,9 @@ export default function AttendancePage() {
         {/* KPI 3: Hindi Migrant Crew */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-3 shadow-2xs flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between">
-              <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 truncate">
-                <Truck size={13} className="text-purple-600 shrink-0" /> Hindi Helpers & Crew
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 leading-snug">
+                <Truck size={13} className="text-purple-600 shrink-0" /> <span>Hindi Helpers &amp; Crew</span>
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 dark:bg-purple-950 dark:text-purple-300 border border-purple-200 dark:border-purple-800 whitespace-nowrap shrink-0 inline-flex items-center">
                 {employees.filter((e) => e.category === "HINDI_LABOUR").length} Crew
@@ -1767,9 +1767,9 @@ export default function AttendancePage() {
         {/* KPI 4: Contractor Teams Headcount */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-3 shadow-2xs flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between">
-              <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 truncate">
-                <Users2 size={13} className="text-amber-600 shrink-0" /> Contractor Teams
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 leading-snug">
+                <Users2 size={13} className="text-amber-600 shrink-0" /> <span>Contractor Teams</span>
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300 border border-amber-200 dark:border-amber-800 whitespace-nowrap shrink-0 inline-flex items-center">
                 {contractorsFromDb.length} Teams

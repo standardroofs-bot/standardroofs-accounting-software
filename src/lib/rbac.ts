@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { UserRole } from "@prisma/client";
 import { getCurrentUserSession, hasModulePermission, ModuleKey, SessionPayload } from "@/lib/auth";
+import { getActiveTenantContext } from "@/lib/tenant";
+import { enforceTrialWriteAccess } from "@/lib/trial";
 
 export type RbacAction =
   | "VIEW"
@@ -65,6 +67,22 @@ export async function requireAuthorizedSession(
         { status: 403 }
       ),
     };
+  }
+
+  if (action !== "VIEW" && action !== "EXPORT") {
+    const tenant = await getActiveTenantContext();
+    if (!tenant.companyId) {
+      return {
+        error: NextResponse.json(
+          { success: false, error: "Forbidden: No active company workspace." },
+          { status: 403 }
+        ),
+      };
+    }
+    const trialBlock = await enforceTrialWriteAccess(tenant.companyId);
+    if (trialBlock) {
+      return { error: trialBlock };
+    }
   }
 
   return { session };

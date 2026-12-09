@@ -1,8 +1,11 @@
+import { requireTrialWriteAccess } from "@/lib/trial";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
 
 export async function POST(req: NextRequest) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   try {
     const tenant = await getActiveTenantContext();
     const body = await req.json();

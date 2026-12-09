@@ -1,3 +1,4 @@
+import { requireTrialWriteAccess } from "@/lib/trial";
 async function nextFreeEmployeeCode(db: any, requested: string | null | undefined, prefix: string): Promise<string> {
   const clean = typeof requested === "string" ? requested.trim() : "";
   if (clean) {
@@ -33,13 +34,65 @@ import { recordAttendanceAuditAndNotify } from "@/lib/attendanceActivity";
 
 export const dynamic = "force-dynamic";
 
+function maskLast4(val: string | null | undefined, prefix = "••••"): string | null {
+  if (!val) return null;
+  const clean = String(val).trim();
+  if (!clean) return null;
+  if (clean.length <= 4) return clean;
+  return `${prefix}${clean.slice(-4)}`;
+}
+
+function isMaskedValue(val: unknown): boolean {
+  if (typeof val !== "string") return false;
+  return val.includes("•") || val.toUpperCase().includes("XXXX");
+}
+
+function parseMonthDay(raw: string | Date | null | undefined): { month: number; day: number; year?: number } | null {
+  if (!raw) return null;
+  if (raw instanceof Date && !Number.isNaN(raw.getTime())) {
+    return { month: raw.getUTCMonth() + 1, day: raw.getUTCDate(), year: raw.getUTCFullYear() };
+  }
+  const s = String(raw).trim();
+  if (!s) return null;
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+  if (m) return { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) };
+  m = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/.exec(s);
+  if (m) {
+    const yr = m[3].length === 2 ? 1900 + Number(m[3]) : Number(m[3]);
+    return { day: Number(m[1]), month: Number(m[2]), year: yr };
+  }
+  const parsed = new Date(s);
+  if (!Number.isNaN(parsed.getTime())) {
+    return { month: parsed.getUTCMonth() + 1, day: parsed.getUTCDate(), year: parsed.getUTCFullYear() };
+  }
+  return null;
+}
+
+function daysUntilNextOccurrence(month: number, day: number, now: Date): { daysUntil: number; targetYear: number } | null {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const todayUTC = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  let yr = now.getUTCFullYear();
+  let candidate = Date.UTC(yr, month - 1, day);
+  if (candidate < todayUTC) {
+    yr += 1;
+    candidate = Date.UTC(yr, month - 1, day);
+  }
+  return { daysUntil: Math.round((candidate - todayUTC) / 86400000), targetYear: yr };
+}
+
 async function computeOrgKycMetrics(companyId: string, companyUnit: string) {
   const [activeEmployees, activeContractors] = await Promise.all([
     prisma.employeeOrLabour.findMany({
-      where: { companyId, companyUnit, status: "ACTIVE" },
+      where: { companyId, companyUnit, status: "ACTIVE", employmentStatus: { not: "RELIEVED" } },
       select: {
+        id: true,
+        name: true,
+        employeeCode: true,
         category: true,
         companyUnit: true,
+        dob: true,
+        dateOfJoining: true,
+        policySigned: true,
         aadhaarNumber: true,
         panNumber: true,
         drivingLicenseNumber: true,
@@ -56,6 +109,7 @@ async function computeOrgKycMetrics(companyId: string, companyUnit: string) {
         eduDegreeDoc: true,
         experienceLetterDoc: true,
         photoUrl: true,
+        kycDocumentsJson: true,
       },
     }),
     prisma.contractor.findMany({
@@ -89,7 +143,61 @@ async function computeOrgKycMetrics(companyId: string, companyUnit: string) {
     else b.pending += 1;
   };
 
+  let policySignedCount = 0;
+  const now = new Date();
+  const upcomingMilestones: Array<{
+    id: string;
+    name: string;
+    employeeCode: string;
+    type: "Birthday" | "Work Anniversary";
+    dateLabel: string;
+    daysUntil: number;
+    years?: number;
+  }> = [];
+
   for (const e of activeEmployees) {
+    if (e.policySigned) policySignedCount += 1;
+    const dobParsed = parseMonthDay(e.dob);
+    if (dobParsed) {
+      const nextBday = daysUntilNextOccurrence(dobParsed.month, dobParsed.day, now);
+      if (nextBday && nextBday.daysUntil <= 30) {
+        const dt = new Date(Date.UTC(nextBday.targetYear, dobParsed.month - 1, dobParsed.day));
+        upcomingMilestones.push({
+          id: `${e.id}-bday`,
+          name: e.name,
+          employeeCode: e.employeeCode,
+          type: "Birthday",
+          dateLabel: dt.toLocaleDateString("en-IN", { day: "2-digit", month: "short", timeZone: "UTC" }),
+          daysUntil: nextBday.daysUntil,
+        });
+      }
+    }
+    const dojParsed = parseMonthDay(e.dateOfJoining);
+    if (dojParsed) {
+      const nextAnniv = daysUntilNextOccurrence(dojParsed.month, dojParsed.day, now);
+      if (nextAnniv && nextAnniv.daysUntil <= 30) {
+        const years = dojParsed.year ? Math.max(0, nextAnniv.targetYear - dojParsed.year) : 0;
+        if (years >= 1) {
+          const dt = new Date(Date.UTC(nextAnniv.targetYear, dojParsed.month - 1, dojParsed.day));
+          upcomingMilestones.push({
+            id: `${e.id}-anniv`,
+            name: e.name,
+            employeeCode: e.employeeCode,
+            type: "Work Anniversary",
+            dateLabel: dt.toLocaleDateString("en-IN", { day: "2-digit", month: "short", timeZone: "UTC" }),
+            daysUntil: nextAnniv.daysUntil,
+            years,
+          });
+        }
+      }
+    }
+    let hasVaultDocs = false;
+    if (e.kycDocumentsJson) {
+      try {
+        const parsed = JSON.parse(e.kycDocumentsJson);
+        if (Array.isArray(parsed) && parsed.length > 0) hasVaultDocs = true;
+      } catch {}
+    }
     const hasId = Boolean(e.aadhaarNumber || e.panNumber || e.drivingLicenseNumber);
     const hasBank = Boolean((e.bankAccountNo || e.bankAccountNumber) && (e.bankIfsc || e.ifscCode));
     const hasSoft = Boolean(
@@ -101,7 +209,8 @@ async function computeOrgKycMetrics(companyId: string, companyUnit: string) {
         e.edu12thDoc ||
         e.eduDegreeDoc ||
         e.experienceLetterDoc ||
-        e.photoUrl
+        e.photoUrl ||
+        hasVaultDocs
     );
 
     if (e.category === "OFFICE_STAFF") {
@@ -120,8 +229,15 @@ async function computeOrgKycMetrics(companyId: string, companyUnit: string) {
     addDocsToBucket(buckets.contractor, hasId, hasBank, hasSoft);
   }
 
+  upcomingMilestones.sort((a, b) => a.daysUntil - b.daysUntil);
   const pct = (b: Bucket) => (b.count > 0 ? Math.round((b.verifiedDocs / (b.count * 3)) * 100) : 0);
   const allBuckets = Object.values(buckets);
+  const totalCount = allBuckets.reduce((s, b) => s + b.count, 0);
+  const totalVerifiedDocs = allBuckets.reduce((s, b) => s + b.verifiedDocs, 0);
+  const fullCount = allBuckets.reduce((s, b) => s + b.full, 0);
+  const partialCount = allBuckets.reduce((s, b) => s + b.partial, 0);
+  const pendingCount = allBuckets.reduce((s, b) => s + b.pending, 0);
+  const empTotal = activeEmployees.length;
   return {
     kycHealth: {
       srOffice: pct(buckets.srOffice),
@@ -130,10 +246,19 @@ async function computeOrgKycMetrics(companyId: string, companyUnit: string) {
       contractor: pct(buckets.contractor),
     },
     kycSummary: {
-      full: allBuckets.reduce((s, b) => s + b.full, 0),
-      partial: allBuckets.reduce((s, b) => s + b.partial, 0),
-      pending: allBuckets.reduce((s, b) => s + b.pending, 0),
+      full: fullCount,
+      partial: partialCount,
+      pending: pendingCount,
+      verifiedCount: fullCount + partialCount,
+      totalCount,
+      percent: totalCount > 0 ? Math.round((totalVerifiedDocs / (totalCount * 3)) * 100) : 0,
     },
+    policyStats: {
+      signed: policySignedCount,
+      total: empTotal,
+      percent: empTotal > 0 ? Math.round((policySignedCount / empTotal) * 100) : 0,
+    },
+    upcomingMilestones,
   };
 }
 
@@ -223,6 +348,8 @@ export async function GET(request: Request) {
         },
         kycHealth: kycMetrics.kycHealth,
         kycSummary: kycMetrics.kycSummary,
+        policyStats: kycMetrics.policyStats,
+        upcomingMilestones: kycMetrics.upcomingMilestones,
       });
     }
 
@@ -301,11 +428,23 @@ export async function GET(request: Request) {
         percent: totalDays > 0 ? Math.min(100, Math.round((markedDays / totalDays) * 100)) : 0,
         month: currentMonthIST,
       };
+      const sanitized = {
+        ...w,
+        aadhaarNumber: maskLast4(w.aadhaarNumber, "XXXX-XXXX-"),
+        panNumber: maskLast4(w.panNumber, "XXXXXX"),
+        bankAccountNo: maskLast4(w.bankAccountNo, "••••"),
+        bankAccountNumber: maskLast4(w.bankAccountNumber, "••••"),
+        bankIfsc: maskLast4(w.bankIfsc, "••••"),
+        ifscCode: maskLast4(w.ifscCode, "••••"),
+        hasAadhaar: Boolean(w.aadhaarNumber),
+        hasPan: Boolean(w.panNumber),
+        hasBank: Boolean((w.bankAccountNo || w.bankAccountNumber) && (w.bankIfsc || w.ifscCode)),
+        attendanceRate,
+      };
       return isSuperAdmin
-        ? { ...w, attendanceRate, salaryMasked: false }
+        ? { ...sanitized, salaryMasked: false }
         : {
-            ...w,
-            attendanceRate,
+            ...sanitized,
             monthlySalary: null,
             dailyWage: null,
             baseWage: null,
@@ -334,6 +473,8 @@ export async function GET(request: Request) {
       },
       kycHealth: kycMetrics.kycHealth,
       kycSummary: kycMetrics.kycSummary,
+      policyStats: kycMetrics.policyStats,
+      upcomingMilestones: kycMetrics.upcomingMilestones,
     });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -341,6 +482,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   try {
     const tenant = await getActiveTenantContext();
     if (!tenant.userId) {
@@ -582,6 +725,8 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   try {
     const tenant = await getActiveTenantContext();
     const session = tenant.session;
@@ -636,10 +781,11 @@ export async function PUT(request: Request) {
       return NextResponse.json({ success: false, error: "Record ID is required." }, { status: 400 });
     }
 
-    const cleanAccNo = bankAccountNumber || bankAccountNo || undefined;
-    const cleanIfsc = bankIfsc ? bankIfsc.toUpperCase().trim() : undefined;
-    const cleanPan = panNumber ? panNumber.toUpperCase().trim() : undefined;
-    const cleanAadhaar = aadhaarNumber ? aadhaarNumber.replace(/\s+/g, "").trim() : undefined;
+    const rawAccNo = bankAccountNumber || bankAccountNo;
+    const cleanAccNo = rawAccNo && !isMaskedValue(rawAccNo) ? String(rawAccNo).trim() : undefined;
+    const cleanIfsc = bankIfsc && !isMaskedValue(bankIfsc) ? String(bankIfsc).toUpperCase().trim() : undefined;
+    const cleanPan = panNumber && !isMaskedValue(panNumber) ? String(panNumber).toUpperCase().trim() : undefined;
+    const cleanAadhaar = aadhaarNumber && !isMaskedValue(aadhaarNumber) ? String(aadhaarNumber).replace(/\s+/g, "").trim() : undefined;
 
     if (isContractor || category === "CONTRACTOR_TEAM" || category === "CONTRACTOR") {
       const existingCon = await prisma.contractor.findFirst({ where: { id, companyId: tenant.companyId } });
@@ -703,9 +849,26 @@ export async function PUT(request: Request) {
       return NextResponse.json({ success: false, error: "Worker not found in active organization." }, { status: 404 });
     }
 
+    const normalizedMaritalStatus =
+      body.maritalStatus === "Married" ? "Married" : body.maritalStatus === "Single" ? "Single" : undefined;
+
     const labourer = await prisma.employeeOrLabour.update({
       where: { id },
       data: {
+        reportingManagerId: body.reportingManagerId !== undefined ? body.reportingManagerId || null : undefined,
+        location: body.location !== undefined ? body.location : undefined,
+        employmentStatus: body.employmentStatus !== undefined ? body.employmentStatus : undefined,
+        isActive: body.employmentStatus !== undefined ? body.employmentStatus === "ACTIVE" : undefined,
+        maritalStatus: normalizedMaritalStatus,
+        spouseName: normalizedMaritalStatus === "Single" ? null : body.spouseName !== undefined ? body.spouseName || null : undefined,
+        kidsCount: normalizedMaritalStatus === "Single" ? 0 : body.kidsCount !== undefined ? Number(body.kidsCount) || 0 : undefined,
+        kidsDetails: normalizedMaritalStatus === "Single" ? null : body.kidsDetails !== undefined ? body.kidsDetails || null : undefined,
+        policySigned: body.policySigned !== undefined ? Boolean(body.policySigned) : undefined,
+        policySignedAt: body.policySigned === true ? new Date() : body.policySigned === false ? null : undefined,
+        primaryResponsibilities: body.primaryResponsibilities !== undefined ? body.primaryResponsibilities || null : undefined,
+        workTiming: body.workTiming !== undefined ? body.workTiming || null : undefined,
+        timingCalendarNotes: body.timingCalendarNotes !== undefined ? body.timingCalendarNotes || null : undefined,
+        bonusPolicyNote: body.bonusPolicyNote !== undefined ? body.bonusPolicyNote || null : undefined,
         name: name ? name.trim() : undefined,
         empCode: empCode || undefined,
         fatherName: fatherName !== undefined ? fatherName : undefined,
@@ -761,6 +924,8 @@ export async function PUT(request: Request) {
 }
 
 export async function PATCH(request: Request) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   try {
     const tenant = await getActiveTenantContext();
     const body = await request.json();
@@ -876,6 +1041,8 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   try {
     const tenant = await getActiveTenantContext();
     const session = tenant.session;

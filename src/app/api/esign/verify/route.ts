@@ -1,3 +1,4 @@
+import { requireTrialWriteAccess } from "@/lib/trial";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sha256Buffer } from "@/lib/esignStorage";
@@ -66,6 +67,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   try {
     const contentType = req.headers.get("content-type") || "";
     let hashToFind = "";

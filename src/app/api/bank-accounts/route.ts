@@ -1,3 +1,5 @@
+import { getActiveTenantContext, STANDARD_ROOFS_COMPANY_ID } from "@/lib/tenant";
+import { requireTrialWriteAccess } from "@/lib/trial";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { postDoubleEntryTransaction, getNextVoucherNumber } from "@/lib/accounting";
@@ -5,6 +7,13 @@ import { toDecimal, Decimal } from "@/lib/decimal";
 import { BankTransactionType, VoucherType } from "@prisma/client";
 
 export async function GET() {
+  const tenant = await getActiveTenantContext();
+  if (!tenant.session || !tenant.companyId) {
+    return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+  }
+  if (tenant.companyId !== STANDARD_ROOFS_COMPANY_ID) {
+    return NextResponse.json({ success: true, bankAccounts: [] });
+  }
   try {
     const bankAccounts = await prisma.bankAccount.findMany({
       include: {
@@ -24,6 +33,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   try {
     const body = await request.json();
     const {

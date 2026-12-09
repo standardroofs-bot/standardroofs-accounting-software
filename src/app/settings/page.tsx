@@ -26,6 +26,7 @@ import {
   Zap,
 } from "lucide-react";
 import ModuleHeaderWithAnalytics from "@/components/common/ModuleHeaderWithAnalytics";
+import EmployeeHrMasterTab from "@/components/settings/EmployeeHrMasterTab";
 
 export default function SettingsPage() {
   const [form, setForm] = useState({
@@ -57,9 +58,16 @@ export default function SettingsPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [activeSettingsTab, setActiveSettingsTab] = useState<"company" | "hr-master">("company");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get("tab") === "hr-master") {
+        setActiveSettingsTab("hr-master");
+      }
+    } catch {}
     fetchSettings();
     fetchFinancialYears();
     fetchHealth();
@@ -263,6 +271,35 @@ export default function SettingsPage() {
         ]}
       />
 
+      <div className="flex items-center gap-2 border-b border-border pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveSettingsTab("company")}
+          className={`px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+            activeSettingsTab === "company"
+              ? "bg-indigo-600 text-white shadow-xs"
+              : "bg-card text-muted-foreground border border-border hover:bg-muted/40"
+          }`}
+        >
+          Company &amp; GST Settings
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSettingsTab("hr-master")}
+          className={`px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+            activeSettingsTab === "hr-master"
+              ? "bg-indigo-600 text-white shadow-xs"
+              : "bg-card text-muted-foreground border border-border hover:bg-muted/40"
+          }`}
+        >
+          Employee &amp; HR Master
+        </button>
+      </div>
+
+      {activeSettingsTab === "hr-master" ? (
+        <EmployeeHrMasterTab />
+      ) : (
+        <>
       {successMsg && (
         <div className="p-4 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-lg text-emerald-800 dark:text-emerald-300 flex items-center gap-2 text-sm font-medium">
           <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
@@ -660,6 +697,8 @@ export default function SettingsPage() {
           </button>
         </div>
       </form>
+        </>
+      )}
     </div>
   );
 }

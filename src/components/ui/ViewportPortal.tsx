@@ -42,7 +42,7 @@ export function ViewportPortal({
   const layoutClasses =
     variant === "drawer"
       ? "fixed inset-0 z-[9999] flex justify-end bg-slate-950/55 print:static print:bg-white"
-      : "fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/55 print:static print:p-0 print:bg-white";
+      : "fixed inset-0 z-[9999] flex items-center justify-center p-4 overflow-y-auto bg-slate-950/55 print:static print:p-0 print:bg-white";
 
   return ReactDOM.createPortal(
     <div

@@ -64,3 +64,15 @@ export async function enforceTrialWriteAccess(companyId: string): Promise<NextRe
   }
   return null;
 }
+
+export async function requireTrialWriteAccess(): Promise<NextResponse | null> {
+  const { getActiveTenantContext } = await import("@/lib/tenant");
+  const tenant = await getActiveTenantContext();
+  if (!tenant.session) {
+    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  }
+  if (!tenant.companyId) {
+    return NextResponse.json({ success: false, error: "Forbidden: No active company workspace." }, { status: 403 });
+  }
+  return enforceTrialWriteAccess(tenant.companyId);
+}

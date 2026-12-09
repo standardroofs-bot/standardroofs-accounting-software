@@ -25,8 +25,39 @@ interface OrgNode {
   role: string;
   category: string;
   reportingManagerId: string | null;
+  reportingManagerCode?: string | null;
   maritalStatus: string;
   policySigned: boolean;
+}
+
+interface ContractorItem {
+  id: string;
+  code: string | null;
+  name: string;
+  specialty: string;
+}
+
+function getTierBadge(node: OrgNode): { label: string; cls: string } {
+  const r = (node.role || "").toLowerCase();
+  if (r.includes("ceo") || node.employeeCode === "SR-CEO") {
+    return { label: "CEO", cls: "bg-purple-100 text-purple-800 border-purple-200" };
+  }
+  if (r.includes("senior manager")) {
+    return { label: "Senior Manager", cls: "bg-indigo-100 text-indigo-800 border-indigo-200" };
+  }
+  if (r.includes("manager")) {
+    return { label: "Manager", cls: "bg-blue-100 text-blue-800 border-blue-200" };
+  }
+  if (r.includes("lead") || r.includes("ai engineer") || node.employeeCode === "SRE-006") {
+    return { label: "Team Lead / AI Eng", cls: "bg-teal-100 text-teal-800 border-teal-200" };
+  }
+  if (node.category === "TAMIL_LABOUR") {
+    return { label: "Tamil Labour", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" };
+  }
+  if (node.category === "HINDI_LABOUR") {
+    return { label: "Hindi Crew", cls: "bg-amber-50 text-amber-700 border-amber-200" };
+  }
+  return { label: "Office Staff", cls: "bg-slate-100 text-slate-700 border-slate-200" };
 }
 
 interface Analytics {
@@ -38,10 +69,58 @@ interface Analytics {
   upcomingAnniversaries: Array<{ id: string; name: string; employeeCode: string; date: string }>;
 }
 
+function FieldCategoryBranch({
+  title,
+  badgeCls,
+  items,
+  isExpanded,
+  onToggle,
+}: {
+  title: string;
+  badgeCls: string;
+  items: Array<{ id: string; code: string; name: string; sub: string }>;
+  isExpanded: boolean;
+  onToggle: () => void;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <div className="flex flex-col items-center">
+      <div className="w-60 rounded-xl bg-white border border-dashed border-slate-300 shadow-xs p-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeCls}`}>
+            {title}
+          </span>
+          <button
+            type="button"
+            onClick={onToggle}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
+          >
+            {isExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+            {items.length}
+          </button>
+        </div>
+        {isExpanded && (
+          <div className="mt-2.5 pt-2 border-t border-slate-100 max-h-52 overflow-y-auto space-y-1.5">
+            {items.map((it) => (
+              <div key={it.id} className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-100 text-[11px]">
+                <div className="font-semibold text-slate-800 truncate">{it.name}</div>
+                <div className="text-[10px] text-slate-500 font-mono truncate">
+                  {it.code} • {it.sub}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function OrgTreeNode({
   node,
   childrenMap,
   allNodes,
+  contractors,
   collapsed,
   toggleCollapse,
   searchQuery,
@@ -51,13 +130,22 @@ function OrgTreeNode({
   node: OrgNode;
   childrenMap: Map<string, OrgNode[]>;
   allNodes: OrgNode[];
+  contractors: ContractorItem[];
   collapsed: Set<string>;
   toggleCollapse: (id: string) => void;
   searchQuery: string;
   onAssignManager: (employeeId: string, managerId: string | null) => void;
   savingId: string | null;
 }) {
-  const reports = childrenMap.get(node.id) || [];
+  const allReports = childrenMap.get(node.id) || [];
+  const officeReports = allReports.filter((r) => r.category === "OFFICE_STAFF");
+  const tamilReports = allReports.filter((r) => r.category === "TAMIL_LABOUR");
+  const hindiReports = allReports.filter((r) => r.category === "HINDI_LABOUR");
+  const isFieldManager = node.employeeCode === "SRE-005" || node.employeeCode === "SRE-009";
+  const contractorItems = node.employeeCode === "SRE-005" ? contractors : [];
+  const hasFieldGroups = tamilReports.length > 0 || hindiReports.length > 0 || contractorItems.length > 0;
+  const totalBranchCount = officeReports.length + (hasFieldGroups ? 1 : 0);
+  const tier = getTierBadge(node);
   const isCollapsed = collapsed.has(node.id);
   const q = searchQuery.trim().toLowerCase();
   const isMatch =
@@ -85,22 +173,33 @@ function OrgTreeNode({
               <div className="text-[11px] font-mono text-slate-500">{node.employeeCode}</div>
             </div>
           </div>
-          {reports.length > 0 && (
+          {allReports.length > 0 && (
             <button
               type="button"
               onClick={() => toggleCollapse(node.id)}
-              className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium"
+              className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium cursor-pointer"
               title={isCollapsed ? "Expand reports" : "Collapse reports"}
             >
               {isCollapsed ? <ChevronRight className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-              {reports.length}
+              {allReports.length}
             </button>
           )}
         </div>
 
-        <div className="mt-1.5 text-xs text-slate-600 truncate" title={node.role}>
-          {node.role}
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${tier.cls}`}>
+            {tier.label}
+          </span>
+          <span className="text-[11px] text-slate-600 truncate" title={node.role}>
+            {node.role}
+          </span>
         </div>
+
+        {node.reportingManagerCode && (
+          <div className="mt-1.5 px-2 py-0.5 rounded-md border border-dashed border-indigo-300 bg-indigo-50/60 text-[10px] font-semibold text-indigo-700 truncate">
+            Dotted-line: {allNodes.find((x) => x.employeeCode === node.reportingManagerCode)?.name || node.reportingManagerCode} ({node.reportingManagerCode})
+          </div>
+        )}
 
         <div className="mt-2 pt-2 border-t border-slate-100">
           <select
@@ -122,20 +221,21 @@ function OrgTreeNode({
         </div>
       </div>
 
-      {reports.length > 0 && !isCollapsed && (
+      {(totalBranchCount > 0 || (isFieldManager && contractorItems.length > 0)) && !isCollapsed && (
         <div className="flex flex-col items-center">
           <div className="w-px h-5 bg-slate-300" />
           <div className="relative flex items-start gap-5 pt-4">
-            {reports.length > 1 && (
+            {totalBranchCount > 1 && (
               <div className="absolute top-0 left-1/4 right-1/4 h-px bg-slate-300" />
             )}
-            {reports.map((child) => (
+            {officeReports.map((child) => (
               <div key={child.id} className="relative flex flex-col items-center">
                 <div className="w-px h-4 bg-slate-300 -mt-4" />
                 <OrgTreeNode
                   node={child}
                   childrenMap={childrenMap}
                   allNodes={allNodes}
+                  contractors={contractors}
                   collapsed={collapsed}
                   toggleCollapse={toggleCollapse}
                   searchQuery={searchQuery}
@@ -144,6 +244,42 @@ function OrgTreeNode({
                 />
               </div>
             ))}
+            {tamilReports.length > 0 && (
+              <div className="relative flex flex-col items-center">
+                <div className="w-px h-4 bg-slate-300 -mt-4" />
+                <FieldCategoryBranch
+                  title="Tamil Labour"
+                  badgeCls="bg-emerald-50 text-emerald-700 border-emerald-200"
+                  items={tamilReports.map((w) => ({ id: w.id, code: w.employeeCode, name: w.name, sub: w.role }))}
+                  isExpanded={collapsed.has(`branch-tamil-${node.id}`)}
+                  onToggle={() => toggleCollapse(`branch-tamil-${node.id}`)}
+                />
+              </div>
+            )}
+            {hindiReports.length > 0 && (
+              <div className="relative flex flex-col items-center">
+                <div className="w-px h-4 bg-slate-300 -mt-4" />
+                <FieldCategoryBranch
+                  title="Hindi Crew"
+                  badgeCls="bg-amber-50 text-amber-700 border-amber-200"
+                  items={hindiReports.map((w) => ({ id: w.id, code: w.employeeCode, name: w.name, sub: w.role }))}
+                  isExpanded={collapsed.has(`branch-hindi-${node.id}`)}
+                  onToggle={() => toggleCollapse(`branch-hindi-${node.id}`)}
+                />
+              </div>
+            )}
+            {contractorItems.length > 0 && (
+              <div className="relative flex flex-col items-center">
+                <div className="w-px h-4 bg-slate-300 -mt-4" />
+                <FieldCategoryBranch
+                  title="Contractors"
+                  badgeCls="bg-violet-50 text-violet-700 border-violet-200"
+                  items={contractorItems.map((c) => ({ id: c.id, code: c.code || "CON", name: c.name, sub: c.specialty }))}
+                  isExpanded={collapsed.has(`branch-con-${node.id}`)}
+                  onToggle={() => toggleCollapse(`branch-con-${node.id}`)}
+                />
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -155,6 +291,8 @@ export default function OrgChartPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [nodes, setNodes] = useState<OrgNode[]>([]);
+  const [contractors, setContractors] = useState<ContractorItem[]>([]);
+  const [applyingPreset, setApplyingPreset] = useState(false);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [companyUnit, setCompanyUnit] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -170,6 +308,7 @@ export default function OrgChartPage() {
       .then((d) => {
         if (!d.success) throw new Error(d.error || "Failed to load");
         setNodes(d.nodes || []);
+        setContractors(d.contractors || []);
         setAnalytics(d.analytics || null);
         setCompanyUnit(d.companyUnit || "");
       })
@@ -180,6 +319,21 @@ export default function OrgChartPage() {
   useEffect(() => {
     loadData();
   }, []);
+
+  const handleApplyStandardRoofsHierarchy = async () => {
+    setApplyingPreset(true);
+    setError("");
+    try {
+      const res = await fetch("/api/labour/org-chart", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Failed to apply hierarchy");
+      loadData();
+    } catch (e: any) {
+      setError(e?.message || "Failed to apply hierarchy");
+    } finally {
+      setApplyingPreset(false);
+    }
+  };
 
   const handleAssignManager = async (employeeId: string, reportingManagerId: string | null) => {
     setSavingId(employeeId);
@@ -314,6 +468,17 @@ export default function OrgChartPage() {
               <Maximize2 className="w-4 h-4" />
             </button>
           </div>
+          {companyUnit === "STANDARD_ROOFS" && (
+            <button
+              type="button"
+              disabled={applyingPreset}
+              onClick={handleApplyStandardRoofsHierarchy}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs disabled:opacity-50 cursor-pointer"
+            >
+              <GitFork className="w-3.5 h-3.5" />
+              <span>{applyingPreset ? "Applying..." : "Apply Standard Roofs Hierarchy"}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setDrawerOpen((o) => !o)}
@@ -440,6 +605,7 @@ export default function OrgChartPage() {
                 node={root}
                 childrenMap={childrenMap}
                 allNodes={nodes}
+                contractors={contractors}
                 collapsed={collapsed}
                 toggleCollapse={toggleCollapse}
                 searchQuery={searchQuery}

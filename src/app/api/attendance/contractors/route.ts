@@ -1,3 +1,4 @@
+import { requireTrialWriteAccess } from "@/lib/trial";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
@@ -41,6 +42,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   try {
     const tenant = await getActiveTenantContext();
     const body = await request.json();
@@ -130,6 +133,8 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   try {
     const tenant = await getActiveTenantContext();
     const { searchParams } = new URL(request.url);

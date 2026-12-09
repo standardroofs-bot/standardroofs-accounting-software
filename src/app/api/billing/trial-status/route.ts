@@ -11,6 +11,9 @@ export async function GET() {
     return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   }
   const tenant = await getActiveTenantContext();
+  if (!tenant.companyId) {
+    return NextResponse.json({ success: false, error: "Forbidden: No active company workspace." }, { status: 403 });
+  }
   const status = await getCompanyTrialStatus(tenant.companyId);
   return NextResponse.json({ success: true, ...status });
 }

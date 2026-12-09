@@ -298,5 +298,20 @@ export async function requireHrOrAdminSession(): Promise<
       ),
     };
   }
+  const { getActiveTenantContext } = await import("@/lib/tenant");
+  const { enforceTrialWriteAccess } = await import("@/lib/trial");
+  const tenant = await getActiveTenantContext();
+  if (!tenant.companyId) {
+    return {
+      errorResponse: NextResponse.json(
+        { success: false, error: "Forbidden: No active company workspace." },
+        { status: 403 }
+      ),
+    };
+  }
+  const trialBlock = await enforceTrialWriteAccess(tenant.companyId);
+  if (trialBlock) {
+    return { errorResponse: trialBlock };
+  }
   return { session };
 }

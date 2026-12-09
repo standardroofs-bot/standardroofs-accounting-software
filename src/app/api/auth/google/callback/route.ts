@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
 import { COOKIE_NAME, LAST_ACTIVE_COOKIE, createSessionToken, getDefaultPermissionsForRole, UserPermissions } from "@/lib/auth";
+import { ACTIVE_COMPANY_COOKIE } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -87,6 +88,8 @@ export async function GET(req: NextRequest) {
           id: trialCompanyId,
           code: `TRL-${sub.slice(0, 6).toUpperCase()}`,
           name: `${displayName}'s Workspace`,
+          tagline: "7-Day Free Trial Workspace",
+          location: "",
           planStatus: "TRIAL",
           trialEndsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
         },
@@ -96,7 +99,8 @@ export async function GET(req: NextRequest) {
           email,
           name: displayName,
           passwordHash: "",
-          role: "VIEWER",
+          role: "SUPER_ADMIN",
+          permissions: getDefaultPermissionsForRole("SUPER_ADMIN") as any,
           googleSub: sub,
           active: true,
           mustChangePassword: false,
@@ -104,7 +108,7 @@ export async function GET(req: NextRequest) {
           companyAccess: {
             create: {
               companyId: trialCompanyId,
-              role: "VIEWER",
+              role: "SUPER_ADMIN",
               isDefault: true,
             },
           },
@@ -155,6 +159,13 @@ export async function GET(req: NextRequest) {
     });
     res.cookies.set("sr_company_id", user.defaultCompanyId, {
       httpOnly: false,
+      secure: isProd,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 12,
+    });
+    res.cookies.set(ACTIVE_COMPANY_COOKIE, user.defaultCompanyId, {
+      httpOnly: true,
       secure: isProd,
       sameSite: "lax",
       path: "/",

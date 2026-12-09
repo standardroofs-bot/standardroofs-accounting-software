@@ -1,3 +1,4 @@
+import { requireTrialWriteAccess } from "@/lib/trial";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
@@ -28,6 +29,8 @@ export async function PATCH(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   const tenant = await getActiveTenantContext();
   if (!tenant.session || !tenant.userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -68,6 +71,8 @@ export async function DELETE(
   _req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   const tenant = await getActiveTenantContext();
   if (!tenant.session || !tenant.userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

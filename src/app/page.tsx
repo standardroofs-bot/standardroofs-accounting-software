@@ -1,11 +1,72 @@
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { toDecimal } from "@/lib/decimal";
 import { AccountType } from "@prisma/client";
 import { HomeVisualDashboard } from "@/components/dashboard/HomeVisualDashboard";
+import { getActiveTenantContext, STANDARD_ROOFS_COMPANY_ID } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
+  const tenant = await getActiveTenantContext();
+  if (!tenant.session || !tenant.companyId) {
+    redirect("/login");
+  }
+
+  const companyRecord = await prisma.company.findUnique({
+    where: { id: tenant.companyId },
+    select: { name: true, tagline: true, gstin: true, location: true },
+  });
+
+  const companyName = companyRecord?.name || tenant.companyName || "Workspace";
+  const companyTagline = companyRecord?.tagline || tenant.companyTagline || "";
+  const companyGstin = companyRecord?.gstin || tenant.companyGstin || null;
+  const companyLocation = companyRecord?.location || "";
+  const userName = tenant.session.name || "";
+  const userRole = String(tenant.role || "").replace(/_/g, " ");
+  const isStandardRoofs = tenant.companyId === STANDARD_ROOFS_COMPANY_ID;
+
+  const months = ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar"];
+
+  if (!isStandardRoofs) {
+    return (
+      <HomeVisualDashboard
+        companyName={companyName}
+        companyTagline={companyTagline}
+        companyGstin={companyGstin}
+        companyLocation={companyLocation}
+        userName={userName}
+        userRole={userRole}
+        isStandardRoofs={false}
+        fyName="2026-27"
+        nextInvoiceNo={1}
+        totalReceivables={0}
+        currentReceivables={0}
+        overdueReceivables={0}
+        totalPayables={0}
+        currentPayables={0}
+        overduePayables={0}
+        totalLiquidity={0}
+        iciciBalance={0}
+        totalIncome={0}
+        totalExpense={0}
+        directSiteCosts={0}
+        netSurplus={0}
+        monthlyData={months.map((month) => ({
+          month,
+          inflow: 0,
+          outflow: 0,
+          closing: 0,
+          isCurrent: false,
+        }))}
+        expenseCategories={[]}
+        recentInvoices={[]}
+        activeProjects={[]}
+        machines={[]}
+      />
+    );
+  }
+
   const now = new Date();
 
   // Optimized parallel queries for high-speed executive dashboard loading
@@ -188,8 +249,6 @@ export default async function DashboardPage() {
   // Q2 (Jul-Sep): Heavy PEB fabrication & intermediate progress billings
   // Q3 (Oct-Dec): Peak sheeting & active client collections (Nov = current live state)
   // Q4 (Jan-Mar): Commissioning, final reconciliations & retention releases
-  const months = ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar"];
-  
   const seasonalProfile = [
     { inflow: 420000, outflow: 290000, closing: 2280000 }, // Apr
     { inflow: 480000, outflow: 340000, closing: 2315000 }, // May
@@ -262,6 +321,13 @@ export default async function DashboardPage() {
 
   return (
     <HomeVisualDashboard
+      companyName={companyName}
+      companyTagline={companyTagline}
+      companyGstin={companyGstin}
+      companyLocation={companyLocation}
+      userName={userName}
+      userRole={userRole}
+      isStandardRoofs={true}
       fyName={fy?.name || "2026-27"}
       nextInvoiceNo={nextInvoiceNo}
       totalReceivables={totalReceivables.toNumber()}

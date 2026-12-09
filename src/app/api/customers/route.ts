@@ -1,9 +1,18 @@
+import { getActiveTenantContext, STANDARD_ROOFS_COMPANY_ID } from "@/lib/tenant";
+import { requireTrialWriteAccess } from "@/lib/trial";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toDecimal } from "@/lib/decimal";
 import { validateGSTIN, getStateCodeFromGSTIN, INDIAN_STATES } from "@/lib/gst";
 
 export async function GET(request: Request) {
+  const tenant = await getActiveTenantContext();
+  if (!tenant.session || !tenant.companyId) {
+    return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+  }
+  if (tenant.companyId !== STANDARD_ROOFS_COMPANY_ID) {
+    return NextResponse.json({ success: true, customers: [] });
+  }
   try {
     const { searchParams } = new URL(request.url);
     const archived = searchParams.get("archived");
@@ -89,6 +98,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   try {
     const body = await request.json();
 

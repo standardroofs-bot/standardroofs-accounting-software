@@ -1,3 +1,4 @@
+import { requireTrialWriteAccess } from "@/lib/trial";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
@@ -32,6 +33,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
   const tenant = await getActiveTenantContext();
   if (!tenant.session || !tenant.userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
