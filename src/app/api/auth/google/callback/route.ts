@@ -129,6 +129,43 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    // Ensure non-internal user has a valid active Company & UserCompanyAccess row
+    const existingAccess = await prisma.userCompanyAccess.findFirst({
+      where: { userId: user.id },
+      include: { company: true },
+    });
+    if (!existingAccess || existingAccess.company?.isActive === false) {
+      const fallbackCompany = user.defaultCompanyId
+        ? await prisma.company.findUnique({ where: { id: user.defaultCompanyId } })
+        : null;
+      if (!fallbackCompany || fallbackCompany.isActive === false) {
+        const trialCompanyId = `trial-${sub.slice(0, 12)}`;
+        const displayName = user.name || email.split("@")[0];
+        await prisma.company.upsert({
+          where: { id: trialCompanyId },
+          update: {},
+          create: {
+            id: trialCompanyId,
+            code: `TRL-${sub.slice(0, 6).toUpperCase()}`,
+            name: `${displayName}'s Workspace`,
+            tagline: "7-Day Free Trial Workspace",
+            location: "",
+            planStatus: "TRIAL",
+            trialEndsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+          },
+        });
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: { defaultCompanyId: trialCompanyId, role: "SUPER_ADMIN" },
+        });
+        await prisma.userCompanyAccess.upsert({
+          where: { userId_companyId: { userId: user.id, companyId: trialCompanyId } },
+          update: { role: "SUPER_ADMIN", isDefault: true },
+          create: { userId: user.id, companyId: trialCompanyId, role: "SUPER_ADMIN", isDefault: true },
+        });
+      }
+    }
+
     const permissions = (user.permissions as UserPermissions | null) || getDefaultPermissionsForRole(user.role);
     const sessionToken = await createSessionToken({
       userId: user.id,

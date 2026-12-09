@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   Lock,
@@ -31,6 +31,13 @@ export default function LoginPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [logoSrc, setLogoSrc] = useState("/logo.png");
   const [logoFailed, setLogoFailed] = useState(false);
+
+  useEffect(() => {
+    try {
+      const err = new URLSearchParams(window.location.search).get("error");
+      if (err) setErrorMsg(err);
+    } catch {}
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
