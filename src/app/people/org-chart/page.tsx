@@ -159,10 +159,12 @@ function FieldCategoryBranch({
   return (
     <div className="flex flex-col items-center">
       <div
+        data-org-card="true"
         data-node-id={branchKey}
         data-parent-id={managerId}
         data-secondary-id={gowriId && gowriId !== managerId ? gowriId : undefined}
-        className="w-60 rounded-xl bg-white/95 backdrop-blur-sm border border-dashed border-slate-300 shadow-md hover:shadow-xl p-3 transition-all"
+        onMouseDown={(e) => e.stopPropagation()}
+        className="w-[230px] rounded-xl bg-white/95 backdrop-blur-sm border border-dashed border-slate-300 shadow-md hover:shadow-xl p-3 transition-all"
       >
         <div className="flex items-center justify-between gap-2">
           <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeCls}`}>
@@ -279,7 +281,7 @@ function OrgNodeCard({
           onAssignManager(sourceId, node.id);
         }
       }}
-      className={`relative z-10 w-60 rounded-xl bg-white/95 backdrop-blur-sm border shadow-md hover:shadow-xl pt-4 pb-3 px-3 overflow-hidden transition-all duration-200 hover:-translate-y-0.5 cursor-grab active:cursor-grabbing ${
+      className={`relative z-10 w-[230px] rounded-xl bg-white/95 backdrop-blur-sm border shadow-md hover:shadow-xl pt-4 pb-3 px-3 overflow-hidden transition-all duration-200 hover:-translate-y-0.5 cursor-grab active:cursor-grabbing ${
         isDropActive
           ? "border-emerald-500 ring-2 ring-emerald-400 bg-emerald-50/50 scale-[1.02]"
           : isMatch
@@ -494,6 +496,7 @@ export default function OrgChartPage() {
   const [panState, setPanState] = useState<{ active: boolean; startX: number; startY: number; scrollL: number; scrollT: number } | null>(null);
   const [svgEdges, setSvgEdges] = useState<SvgEdge[]>([]);
   const [svgSize, setSvgSize] = useState<{ w: number; h: number }>({ w: 1200, h: 600 });
+  const [treeSize, setTreeSize] = useState<{ w: number; h: number }>({ w: 1200, h: 600 });
 
   const [addOpen, setAddOpen] = useState(false);
   const [addingPerson, setAddingPerson] = useState(false);
@@ -537,12 +540,10 @@ export default function OrgChartPage() {
     loadData();
   }, []);
 
-  const centerCanvas = useCallback((targetZoom = zoom) => {
+  const centerCanvas = useCallback((_targetZoom = zoom) => {
     const outer = canvasRef.current;
-    const inner = treeInnerRef.current;
-    if (!outer || !inner) return;
-    const scaledW = inner.scrollWidth * targetZoom;
-    outer.scrollTo({ left: Math.max(0, (scaledW - outer.clientWidth) / 2), behavior: "smooth" });
+    if (!outer) return;
+    outer.scrollTo({ left: Math.max(0, (outer.scrollWidth - outer.clientWidth) / 2), behavior: "smooth" });
   }, [zoom]);
 
   const fitToScreen = () => {
@@ -552,11 +553,11 @@ export default function OrgChartPage() {
       setZoom(0.85);
       return;
     }
-    const availableW = Math.max(300, outer.clientWidth - 48);
-    const naturalW = inner.scrollWidth || availableW;
+    const availableW = Math.max(300, outer.clientWidth - 96);
+    const naturalW = inner.scrollWidth || treeSize.w || availableW;
     const nextZoom = Math.min(1, Math.max(0.55, Number((availableW / naturalW).toFixed(2))));
     setZoom(nextZoom);
-    setTimeout(() => centerCanvas(nextZoom), 60);
+    setTimeout(() => centerCanvas(nextZoom), 80);
   };
 
   useEffect(() => {
@@ -673,16 +674,28 @@ export default function OrgChartPage() {
       }
     }
 
-    setSvgSize({ w: container.scrollWidth || 1200, h: container.scrollHeight || 600 });
+    const unscaledW = container.scrollWidth || container.offsetWidth || 1200;
+    const unscaledH = container.scrollHeight || container.offsetHeight || 600;
+    setTreeSize((prev) => (prev.w === unscaledW && prev.h === unscaledH ? prev : { w: unscaledW, h: unscaledH }));
+    setSvgSize({ w: unscaledW, h: unscaledH });
     setSvgEdges(edges);
   }, [zoom]);
 
   useLayoutEffect(() => {
     if (loading) return;
     const raf = requestAnimationFrame(() => recomputeConnectors());
+    const inner = treeInnerRef.current;
+    let ro: ResizeObserver | null = null;
+    if (inner && typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => {
+        recomputeConnectors();
+      });
+      ro.observe(inner);
+    }
     window.addEventListener("resize", recomputeConnectors);
     return () => {
       cancelAnimationFrame(raf);
+      ro?.disconnect();
       window.removeEventListener("resize", recomputeConnectors);
     };
   }, [loading, nodes, collapsed, zoom, recomputeConnectors]);
@@ -914,6 +927,39 @@ export default function OrgChartPage() {
               Center
             </button>
           </div>
+          {(() => {
+            const hasExpandedCrews = Array.from(collapsed).some((k) => k.startsWith("branch-"));
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  if (hasExpandedCrews) {
+                    setCollapsed((prev) => {
+                      const next = new Set(prev);
+                      for (const k of Array.from(next)) {
+                        if (k.startsWith("branch-")) next.delete(k);
+                      }
+                      return next;
+                    });
+                  } else {
+                    const next = new Set<string>();
+                    for (const n of nodes) {
+                      if (n.employeeCode === "SRE-005" || n.employeeCode === "SRE-009") {
+                        const reps = childrenMap.get(n.id) || [];
+                        if (reps.some((r) => r.category === "TAMIL_LABOUR")) next.add(`branch-tamil-${n.id}`);
+                        if (reps.some((r) => r.category === "HINDI_LABOUR")) next.add(`branch-hindi-${n.id}`);
+                        if (n.employeeCode === "SRE-005" && contractors.length > 0) next.add(`branch-con-${n.id}`);
+                      }
+                    }
+                    setCollapsed(next);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                {hasExpandedCrews ? "Collapse Field Crews" : "Expand All"}
+              </button>
+            );
+          })()}
           <button
             type="button"
             onClick={() => setBranchOpen(true)}
@@ -1083,8 +1129,8 @@ export default function OrgChartPage() {
         }}
         onMouseUp={() => setPanState(null)}
         onMouseLeave={() => setPanState(null)}
-        className={`bg-gradient-to-b from-slate-50 to-white border border-slate-200 rounded-2xl p-6 shadow-sm overflow-auto min-h-[540px] ${
-          panState?.active ? "cursor-grabbing select-none" : ""
+        className={`bg-gradient-to-b from-slate-50 to-white border border-slate-200 rounded-2xl shadow-sm overflow-auto min-h-[580px] scroll-mt-24 ${
+          panState?.active ? "cursor-grabbing select-none" : "cursor-grab"
         }`}
       >
         {loading ? (
@@ -1094,12 +1140,23 @@ export default function OrgChartPage() {
             No top-level hierarchy found yet. Click <strong>Add Person / Role</strong> or open &ldquo;Unassigned&rdquo; above.
           </div>
         ) : (
-          <div className="min-w-full flex justify-center">
+          <div className="w-max min-w-full px-24 pt-12 pb-20">
             <div
-              ref={treeInnerRef}
-              className="relative inline-flex flex-col items-center gap-12 origin-top transition-transform duration-200 pb-8"
-              style={{ transform: `scale(${zoom})` }}
+              className="relative mx-auto"
+              style={{
+                width: Math.max(1, Math.round(treeSize.w * zoom)),
+                height: Math.max(1, Math.round(treeSize.h * zoom)),
+              }}
             >
+              <div
+                ref={treeInnerRef}
+                className="relative inline-flex flex-col items-center gap-12 origin-top-left transition-transform duration-200 pb-8"
+                style={{
+                  width: "max-content",
+                  transform: `scale(${zoom})`,
+                  transformOrigin: "top left",
+                }}
+              >
               {/* Dynamic SVG Orthogonal Connector Layer */}
               <svg
                 width={svgSize.w}
@@ -1220,6 +1277,7 @@ export default function OrgChartPage() {
                   ))}
                 </div>
               )}
+            </div>
             </div>
           </div>
         )}

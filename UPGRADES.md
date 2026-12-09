@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-09 | Org Chart Viewport Scroll, Top Clearance, True Scaled Wrapper & Pan Isolation**
+  Removed `justify-center` negative-scroll overflow bug on `/people/org-chart`, added `px-24 pt-12 pb-20` + `scroll-mt-24` clearance below the sticky toolbar so `CEO` + `CTO` cards are never clipped, wrapped `treeInnerRef` (`origin-top-left`) in a `ResizeObserver`-measured spacer `div` (`width: w * zoom`, `height: h * zoom`) with `mx-auto` and programmatic `centerCanvas` scroll centering, added `Expand All / Collapse Field Crews` toggle, and standardized card width to `w-[230px]` with background click-and-drag panning.
+  Files: `src/app/people/org-chart/page.tsx`
+
 - **2026-12-09 | Org Chart Partner CEO+CTO Bridge, Dynamic SVG Connectors, Readable 85% Scale & Executive Workforce Reports**
   Redesigned `/people/org-chart` with readable 85% default zoom (`100%`/`Fit`/`Center`/`+`/`-`), dynamic SVG orthogonal/dashed connectors via `getBoundingClientRect()`, side-by-side Co-Executive Partners (`Prabhakaran T` CEO ↔ `Ravi` CTO) bridge, dual reporting (`Sivakumar` + `Gowri`) on Field Workforce & Contractor branches, and glassmorphic executive cards; upgraded `/people/reports` with interactive Quick Alerts & Top Sites strip, Attendance Day Chips (`P`/`H`/`1H`/`PL`/`A`/`L`), Payable Days badge, Sites/Advances pills, `NO RUN` status badge, and `Executive Table` vs `Worker Cards Grid` layout toggle.
   Files: `src/app/api/labour/org-chart/route.ts`, `src/app/people/org-chart/page.tsx`, `src/app/people/reports/page.tsx`
