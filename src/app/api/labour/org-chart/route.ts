@@ -23,6 +23,254 @@ function wouldCreateReportingCycle(
   return false;
 }
 
+const STANDARD_ROOFS_DOBS: Array<{ code: string; nameSub: string; mmdd: string }> = [
+  { code: "SRE-009", nameSub: "gowri", mmdd: "04-09" },
+  { code: "SRE-003", nameSub: "periyasamy", mmdd: "06-24" },
+  { code: "SRE-010", nameSub: "kaviya", mmdd: "07-05" },
+  { code: "SRE-005", nameSub: "sivakumar", mmdd: "07-14" },
+  { code: "SRE-001", nameSub: "thiyagu", mmdd: "08-06" },
+  { code: "SRE-002", nameSub: "monika", mmdd: "09-24" },
+  { code: "SRE-004", nameSub: "sabari", mmdd: "12-03" },
+  { code: "SRE-007", nameSub: "kavin", mmdd: "12-16" },
+  { code: "SRE-006", nameSub: "manikandan", mmdd: "12-23" },
+  { code: "SRE-008", nameSub: "adhi", mmdd: "02-26" },
+];
+
+function mergeDobMonthDay(existingDob: string | null | undefined, mmdd: string): string {
+  if (existingDob) {
+    const m = /^(\d{4})-\d{2}-\d{2}/.exec(existingDob.trim());
+    if (m) return `${m[1]}-${mmdd}`;
+  }
+  return `1995-${mmdd}`;
+}
+
+async function applyStandardRoofsHierarchyAndBirthdays(companyId: string, companyUnit: string): Promise<number> {
+  let ceo = await prisma.employeeOrLabour.findFirst({
+    where: {
+      companyId,
+      companyUnit,
+      OR: [{ employeeCode: "SR-CEO" }, { name: { contains: "Prabhakaran", mode: "insensitive" } }],
+    },
+  });
+  if (!ceo) {
+    ceo = await prisma.employeeOrLabour.create({
+      data: {
+        employeeCode: "SR-CEO",
+        empCode: "SR-CEO",
+        name: "Prabhakaran T",
+        designation: "CEO",
+        role: "CEO",
+        category: "OFFICE_STAFF",
+        companyId,
+        companyUnit,
+        status: "ACTIVE",
+        employmentStatus: "ACTIVE",
+        active: true,
+        isActive: true,
+        reportingManagerId: null,
+        secondaryManagerId: null,
+      },
+    });
+  } else {
+    ceo = await prisma.employeeOrLabour.update({
+      where: { id: ceo.id },
+      data: {
+        designation: "CEO",
+        role: "CEO",
+        status: "ACTIVE",
+        employmentStatus: "ACTIVE",
+        active: true,
+        isActive: true,
+        reportingManagerId: null,
+        secondaryManagerId: null,
+        reportingManagerCode: null,
+      },
+    });
+  }
+
+  let ravi = await prisma.employeeOrLabour.findFirst({
+    where: {
+      companyId,
+      companyUnit,
+      OR: [{ employeeCode: "SRE-014" }, { name: { equals: "Ravi", mode: "insensitive" } }],
+    },
+  });
+  if (!ravi) {
+    ravi = await prisma.employeeOrLabour.create({
+      data: {
+        employeeCode: "SRE-014",
+        empCode: "SRE-014",
+        name: "Ravi",
+        designation: "CTO",
+        role: "CTO",
+        category: "OFFICE_STAFF",
+        companyId,
+        companyUnit,
+        status: "ACTIVE",
+        employmentStatus: "ACTIVE",
+        active: true,
+        isActive: true,
+        reportingManagerId: ceo.id,
+        secondaryManagerId: null,
+      },
+    });
+  } else {
+    ravi = await prisma.employeeOrLabour.update({
+      where: { id: ravi.id },
+      data: {
+        designation: "CTO",
+        role: "CTO",
+        category: "OFFICE_STAFF",
+        status: "ACTIVE",
+        employmentStatus: "ACTIVE",
+        active: true,
+        isActive: true,
+        reportingManagerId: ceo.id,
+        secondaryManagerId: null,
+        reportingManagerCode: null,
+      },
+    });
+  }
+
+  const all = await prisma.employeeOrLabour.findMany({
+    where: { companyId, companyUnit, employmentStatus: { not: "RELIEVED" } },
+    select: { id: true, employeeCode: true, name: true, category: true, dob: true },
+  });
+
+  const byCode = new Map(all.map((e) => [(e.employeeCode || "").toUpperCase(), e]));
+  const findByCodeOrName = (code: string, nameSub: string) =>
+    byCode.get(code.toUpperCase()) ||
+    all.find((e) => e.name.toLowerCase().includes(nameSub.toLowerCase()));
+
+  const gowri = findByCodeOrName("SRE-009", "gowri");
+  const sivakumar = findByCodeOrName("SRE-005", "sivakumar");
+  const thiyagu = findByCodeOrName("SRE-001", "thiyagu");
+  const periyasamy = findByCodeOrName("SRE-003", "periyasamy");
+  const monika = findByCodeOrName("SRE-002", "monika");
+  const sabari = findByCodeOrName("SRE-004", "sabari");
+  const sriMani = findByCodeOrName("SRE-006", "manikandan");
+  const kaviya = findByCodeOrName("SRE-010", "kaviya");
+  const adhi = findByCodeOrName("SRE-008", "adhi");
+  const kavin = findByCodeOrName("SRE-007", "kavin");
+
+  const updates: Promise<any>[] = [];
+  updates.push(
+    prisma.employeeOrLabour.updateMany({
+      where: { companyId, companyUnit },
+      data: { reportingManagerCode: null },
+    })
+  );
+
+  if (gowri) {
+    updates.push(
+      prisma.employeeOrLabour.update({
+        where: { id: gowri.id },
+        data: {
+          reportingManagerId: ceo.id,
+          secondaryManagerId: ravi.id,
+          designation: "Senior Manager",
+          role: "Senior Manager",
+        },
+      })
+    );
+  }
+
+  if (sivakumar) {
+    updates.push(
+      prisma.employeeOrLabour.update({
+        where: { id: sivakumar.id },
+        data: {
+          reportingManagerId: gowri?.id || ceo.id,
+          secondaryManagerId: ravi.id,
+          designation: "Manager",
+          role: "Manager",
+        },
+      })
+    );
+  }
+
+  if (thiyagu && sivakumar) {
+    updates.push(
+      prisma.employeeOrLabour.update({
+        where: { id: thiyagu.id },
+        data: {
+          reportingManagerId: sivakumar.id,
+          secondaryManagerId: gowri?.id || null,
+          designation: "Supervisor",
+          role: "Supervisor",
+        },
+      })
+    );
+  }
+
+  for (const rep of [periyasamy, monika, sabari]) {
+    if (rep && sivakumar) {
+      updates.push(
+        prisma.employeeOrLabour.update({
+          where: { id: rep.id },
+          data: { reportingManagerId: sivakumar.id, secondaryManagerId: null },
+        })
+      );
+    }
+  }
+
+  if (sriMani) {
+    updates.push(
+      prisma.employeeOrLabour.update({
+        where: { id: sriMani.id },
+        data: {
+          reportingManagerId: ceo.id,
+          secondaryManagerId: null,
+          designation: "AI Engineer / Team Lead",
+          role: "AI Engineer / Team Lead",
+        },
+      })
+    );
+  }
+
+  for (const rep of [kaviya, adhi, kavin]) {
+    if (rep && sriMani) {
+      updates.push(
+        prisma.employeeOrLabour.update({
+          where: { id: rep.id },
+          data: { reportingManagerId: sriMani.id, secondaryManagerId: null },
+        })
+      );
+    }
+  }
+
+  const fieldWorkers = all.filter((e) => e.category === "TAMIL_LABOUR" || e.category === "HINDI_LABOUR");
+  if (fieldWorkers.length > 0) {
+    updates.push(
+      prisma.employeeOrLabour.updateMany({
+        where: { id: { in: fieldWorkers.map((f) => f.id) } },
+        data: {
+          reportingManagerId: sivakumar?.id || gowri?.id || ceo.id,
+          secondaryManagerId: gowri?.id || null,
+        },
+      })
+    );
+  }
+
+  for (const item of STANDARD_ROOFS_DOBS) {
+    const emp = findByCodeOrName(item.code, item.nameSub);
+    if (emp) {
+      const targetDob = mergeDobMonthDay(emp.dob, item.mmdd);
+      if (emp.dob !== targetDob) {
+        updates.push(
+          prisma.employeeOrLabour.update({
+            where: { id: emp.id },
+            data: { dob: targetDob },
+          })
+        );
+      }
+    }
+  }
+
+  await Promise.all(updates);
+  return updates.length;
+}
+
 export const dynamic = "force-dynamic";
 
 export async function GET() {
@@ -39,6 +287,33 @@ export async function GET() {
     if (!tenant.companyId) {
       return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
     }
+    if (tenant.companyId === STANDARD_ROOFS_COMPANY_ID && tenant.companyUnit === "STANDARD_ROOFS") {
+      const checkRows = await prisma.employeeOrLabour.findMany({
+        where: {
+          companyId: tenant.companyId,
+          companyUnit: tenant.companyUnit,
+          employeeCode: { in: ["SR-CEO", "SRE-014", "SRE-001", "SRE-006", "SRE-009"] },
+        },
+        select: { id: true, employeeCode: true, status: true, reportingManagerId: true, dob: true },
+      });
+      const raviRow = checkRows.find((r) => r.employeeCode === "SRE-014");
+      const ceoRow = checkRows.find((r) => r.employeeCode === "SR-CEO");
+      const thiyaguRow = checkRows.find((r) => r.employeeCode === "SRE-001");
+      const sriManiRow = checkRows.find((r) => r.employeeCode === "SRE-006");
+      const gowriRow = checkRows.find((r) => r.employeeCode === "SRE-009");
+      const needsSync =
+        !ceoRow ||
+        !raviRow ||
+        raviRow.status !== "ACTIVE" ||
+        !raviRow.reportingManagerId ||
+        (thiyaguRow && !thiyaguRow.reportingManagerId) ||
+        (sriManiRow && ceoRow && sriManiRow.reportingManagerId !== ceoRow.id) ||
+        (gowriRow && !gowriRow.dob);
+      if (needsSync) {
+        await applyStandardRoofsHierarchyAndBirthdays(tenant.companyId, tenant.companyUnit);
+      }
+    }
+
     const [employees, contractors] = await Promise.all([
       prisma.employeeOrLabour.findMany({
       where: {
@@ -128,193 +403,8 @@ export async function POST() {
       );
     }
 
-    // 1. Ensure Prabhakaran T exists as CEO top node without disturbing SRE- sequence
-    let ceo = await prisma.employeeOrLabour.findFirst({
-      where: {
-        companyId: tenant.companyId,
-        companyUnit: tenant.companyUnit,
-        OR: [
-          { employeeCode: "SR-CEO" },
-          { name: { contains: "Prabhakaran", mode: "insensitive" } },
-        ],
-      },
-    });
-    if (!ceo) {
-      ceo = await prisma.employeeOrLabour.create({
-        data: {
-          employeeCode: "SR-CEO",
-          empCode: "SR-CEO",
-          name: "Prabhakaran T",
-          designation: "CEO",
-          role: "CEO",
-          category: "OFFICE_STAFF",
-          companyId: tenant.companyId,
-          companyUnit: tenant.companyUnit,
-          status: "ACTIVE",
-          employmentStatus: "ACTIVE",
-          active: true,
-          isActive: true,
-          reportingManagerId: null,
-          secondaryManagerId: null,
-        },
-      });
-    } else {
-      ceo = await prisma.employeeOrLabour.update({
-        where: { id: ceo.id },
-        data: { designation: "CEO", role: "CEO", reportingManagerId: null, secondaryManagerId: null, reportingManagerCode: null },
-      });
-    }
-
-    // 2. Ensure Ravi (SRE-014) exists as CTO under CEO
-    let ravi = await prisma.employeeOrLabour.findFirst({
-      where: {
-        companyId: tenant.companyId,
-        companyUnit: tenant.companyUnit,
-        OR: [
-          { employeeCode: "SRE-014" },
-          { name: { equals: "Ravi", mode: "insensitive" } },
-        ],
-      },
-    });
-    if (!ravi) {
-      ravi = await prisma.employeeOrLabour.create({
-        data: {
-          employeeCode: "SRE-014",
-          empCode: "SRE-014",
-          name: "Ravi",
-          designation: "CTO",
-          role: "CTO",
-          category: "OFFICE_STAFF",
-          companyId: tenant.companyId,
-          companyUnit: tenant.companyUnit,
-          status: "ACTIVE",
-          employmentStatus: "ACTIVE",
-          active: true,
-          isActive: true,
-          reportingManagerId: ceo.id,
-          secondaryManagerId: null,
-        },
-      });
-    } else {
-      ravi = await prisma.employeeOrLabour.update({
-        where: { id: ravi.id },
-        data: { designation: "CTO", role: "CTO", reportingManagerId: ceo.id, secondaryManagerId: null, reportingManagerCode: null },
-      });
-    }
-
-    const all = await prisma.employeeOrLabour.findMany({
-      where: { companyId: tenant.companyId, companyUnit: tenant.companyUnit, employmentStatus: { not: "RELIEVED" } },
-      select: { id: true, employeeCode: true, name: true, category: true },
-    });
-
-    const byCode = new Map(all.map((e) => [(e.employeeCode || "").toUpperCase(), e]));
-    const findByCodeOrName = (code: string, nameSub: string) =>
-      byCode.get(code.toUpperCase()) ||
-      all.find((e) => e.name.toLowerCase().includes(nameSub.toLowerCase()));
-
-    const gowri = findByCodeOrName("SRE-009", "gowri");
-    const sivakumar = findByCodeOrName("SRE-005", "sivakumar");
-    const periyasamy = findByCodeOrName("SRE-003", "periyasamy");
-    const monika = findByCodeOrName("SRE-002", "monika");
-    const sabari = findByCodeOrName("SRE-004", "sabari");
-    const sriMani = findByCodeOrName("SRE-006", "manikandan");
-    const kaviya = findByCodeOrName("SRE-010", "kaviya");
-    const adhi = findByCodeOrName("SRE-008", "adhi");
-    const kavin = findByCodeOrName("SRE-007", "kavin");
-
-    const updates: Promise<any>[] = [];
-    // Clear stale reportingManagerCode across active org so bogus self-badges never render
-    updates.push(
-      prisma.employeeOrLabour.updateMany({
-        where: { companyId: tenant.companyId, companyUnit: tenant.companyUnit },
-        data: { reportingManagerCode: null },
-      })
-    );
-
-    // Gowri (Senior Manager) reports to both CEO (Prabhakaran T) and CTO (Ravi)
-    if (gowri) {
-      updates.push(
-        prisma.employeeOrLabour.update({
-          where: { id: gowri.id },
-          data: {
-            reportingManagerId: ceo.id,
-            secondaryManagerId: ravi.id,
-            designation: "Senior Manager",
-            role: "Senior Manager",
-          },
-        })
-      );
-    }
-
-    // Sivakumar (Manager) reports to Senior Manager (Gowri) + executive link to CTO (Ravi) / CEO
-    if (sivakumar) {
-      updates.push(
-        prisma.employeeOrLabour.update({
-          where: { id: sivakumar.id },
-          data: {
-            reportingManagerId: gowri?.id || ceo.id,
-            secondaryManagerId: ravi.id,
-            designation: "Manager",
-            role: "Manager",
-          },
-        })
-      );
-    }
-
-    for (const rep of [periyasamy, monika, sabari]) {
-      if (rep && sivakumar) {
-        updates.push(
-          prisma.employeeOrLabour.update({
-            where: { id: rep.id },
-            data: { reportingManagerId: sivakumar.id, secondaryManagerId: null },
-          })
-        );
-      }
-    }
-
-    // Sri Manikandan (AI Engineer / Team Lead) reports directly to CEO Prabhakaran T (SR-CEO)
-    if (sriMani) {
-      updates.push(
-        prisma.employeeOrLabour.update({
-          where: { id: sriMani.id },
-          data: {
-            reportingManagerId: ceo.id,
-            secondaryManagerId: null,
-            designation: "AI Engineer / Team Lead",
-            role: "AI Engineer / Team Lead",
-          },
-        })
-      );
-    }
-
-    for (const rep of [kaviya, adhi, kavin]) {
-      if (rep && sriMani) {
-        updates.push(
-          prisma.employeeOrLabour.update({
-            where: { id: rep.id },
-            data: { reportingManagerId: sriMani.id, secondaryManagerId: null },
-          })
-        );
-      }
-    }
-
-    const fieldWorkers = all.filter(
-      (e) => e.category === "TAMIL_LABOUR" || e.category === "HINDI_LABOUR"
-    );
-    if (fieldWorkers.length > 0) {
-      updates.push(
-        prisma.employeeOrLabour.updateMany({
-          where: { id: { in: fieldWorkers.map((f) => f.id) } },
-          data: {
-            reportingManagerId: sivakumar?.id || gowri?.id || ceo.id,
-            secondaryManagerId: gowri?.id || null,
-          },
-        })
-      );
-    }
-
-    await Promise.all(updates);
-    return NextResponse.json({ success: true, updatedCount: updates.length });
+    const updatedCount = await applyStandardRoofsHierarchyAndBirthdays(tenant.companyId, tenant.companyUnit);
+    return NextResponse.json({ success: true, updatedCount });
   } catch (err: any) {
     console.error("[POST /api/labour/org-chart] Error:", err);
     return NextResponse.json({ success: false, error: err?.message || "Failed to apply hierarchy" }, { status: 500 });

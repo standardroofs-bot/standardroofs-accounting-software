@@ -44,6 +44,7 @@ import { formatINR } from "@/lib/decimal";
 import ModuleHeaderWithAnalytics from "@/components/common/ModuleHeaderWithAnalytics";
 import ArchiveConfirmModal from "@/components/common/ArchiveConfirmModal";
 import { RosterManagerDrawer } from "@/components/workforce/RosterManagerDrawer";
+import BirthdayCelebrationBanner from "@/components/workforce/BirthdayCelebrationBanner";
 import { AppraisalArchiveModal } from "@/components/payroll/AppraisalArchiveModal";
 import AttendanceSettingsModal from "@/components/attendance/AttendanceSettingsModal";
 import EmployeeMultiYearDossierModal from "@/components/attendance/EmployeeMultiYearDossierModal";
@@ -787,8 +788,15 @@ export default function LabourWorkforceMasterPage() {
     return { label: "Pending", color: "bg-amber-50 text-amber-700 border-amber-200" };
   };
 
+  const todaysBirthdays = upcomingMilestones.filter((m) => m.type === "Birthday" && m.daysUntil === 0);
+  const upcomingBirthdayList = upcomingMilestones.filter((m) => m.type === "Birthday");
+
   return (
     <div className="max-w-[1700px] mx-auto px-3 sm:px-6 py-4 space-y-5 select-none font-sans pb-24 text-slate-800 dark:text-slate-100">
+      <BirthdayCelebrationBanner
+        todaysBirthdays={todaysBirthdays}
+        upcomingBirthdays={upcomingBirthdayList}
+      />
       {/* 1. TOP MODULE HEADER WITH ANALYTICS & QUICK ACTIONS */}
       <ModuleHeaderWithAnalytics
         title="Standard People Directory (HR & KYC Hub)"
@@ -913,7 +921,7 @@ export default function LabourWorkforceMasterPage() {
                         </span>
                       </div>
                       <span className="shrink-0 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
-                        {m.dateLabel}
+                        {m.dateLabel} • {m.daysUntil === 0 ? "Today!" : `in ${m.daysUntil}d`}
                       </span>
                     </div>
                   ))}
@@ -1638,7 +1646,7 @@ export default function LabourWorkforceMasterPage() {
                             </div>
                             <p className="text-xs text-slate-300 font-medium mt-0.5 truncate">{swRole}</p>
                             <p className="text-[11px] text-slate-400 mt-0.5">
-                              {sw.location || sw.address || "Erode HQ"}
+                              {sw.location || sw.address || "Erode HQ"}{sw.dob ? ` • DOB: ${sw.dob}` : ""}
                             </p>
                           </div>
                         </div>

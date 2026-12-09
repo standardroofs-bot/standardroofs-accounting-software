@@ -66,16 +66,27 @@ export function sanitizeMaritalFamilyFields(input: {
   };
 }
 
-function isWithinNextDays(monthDay: { month: number; day: number }, days: number): boolean {
-  const now = new Date();
-  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  for (let offset = 0; offset <= days; offset++) {
-    const d = new Date(today.getTime() + offset * 86400000);
-    if (d.getUTCMonth() + 1 === monthDay.month && d.getUTCDate() === monthDay.day) {
-      return true;
-    }
+function getDaysUntilMonthDay(month: number, day: number): number | null {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const istNow = new Date(Date.now() + 5.5 * 3600 * 1000);
+  const todayUTC = Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate());
+  let yr = istNow.getUTCFullYear();
+  let candidate = Date.UTC(yr, month - 1, day);
+  if (candidate < todayUTC) {
+    yr += 1;
+    candidate = Date.UTC(yr, month - 1, day);
   }
-  return false;
+  return Math.round((candidate - todayUTC) / 86400000);
+}
+
+function parseDobMonthDay(raw: string): { month: number; day: number } | null {
+  const s = raw.trim();
+  if (!s) return null;
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+  if (m) return { month: Number(m[2]), day: Number(m[3]) };
+  m = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/.exec(s);
+  if (m) return { day: Number(m[1]), month: Number(m[2]) };
+  return null;
 }
 
 export function computeWorkforceAnalytics(
@@ -83,6 +94,7 @@ export function computeWorkforceAnalytics(
     id: string;
     name: string;
     employeeCode: string;
+    category?: string;
     dob?: string | null;
     createdAt: Date;
     policySigned?: boolean;
@@ -96,13 +108,21 @@ export function computeWorkforceAnalytics(
     ifscCode?: string | null;
   }>
 ) {
-  const totalEmployees = employees.length;
+  const realEmployees = employees.filter((e) => e.category !== "ORG_BRANCH");
+  const totalEmployees = realEmployees.length;
   let kycCompletedCount = 0;
   let policySignedCount = 0;
-  const upcomingBirthdays: Array<{ id: string; name: string; employeeCode: string; date: string }> = [];
+  const upcomingBirthdays: Array<{
+    id: string;
+    name: string;
+    employeeCode: string;
+    date: string;
+    dateLabel: string;
+    daysUntil: number;
+  }> = [];
   const upcomingAnniversaries: Array<{ id: string; name: string; employeeCode: string; date: string }> = [];
 
-  for (const e of employees) {
+  for (const e of realEmployees) {
     const hasKyc =
       Boolean(e.aadhaarNumber || e.aadhaarDocUrl) &&
       Boolean(e.panNumber || e.panDocUrl) &&
@@ -112,15 +132,28 @@ export function computeWorkforceAnalytics(
     if (e.policySigned) policySignedCount += 1;
 
     if (e.dob) {
-      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(e.dob);
-      if (m && isWithinNextDays({ month: Number(m[2]), day: Number(m[3]) }, 30)) {
-        upcomingBirthdays.push({ id: e.id, name: e.name, employeeCode: e.employeeCode, date: e.dob.slice(0, 10) });
+      const md = parseDobMonthDay(e.dob);
+      if (md) {
+        const daysUntil = getDaysUntilMonthDay(md.month, md.day);
+        if (daysUntil !== null && daysUntil <= 30) {
+          const dt = new Date(Date.UTC(2026, md.month - 1, md.day));
+          const dateLabel = dt.toLocaleDateString("en-IN", { day: "2-digit", month: "short", timeZone: "UTC" });
+          upcomingBirthdays.push({
+            id: e.id,
+            name: e.name,
+            employeeCode: e.employeeCode,
+            date: e.dob.slice(0, 10),
+            dateLabel,
+            daysUntil,
+          });
+        }
       }
     }
 
     if (e.createdAt) {
       const d = new Date(e.createdAt);
-      if (isWithinNextDays({ month: d.getUTCMonth() + 1, day: d.getUTCDate() }, 30)) {
+      const daysUntil = getDaysUntilMonthDay(d.getUTCMonth() + 1, d.getUTCDate());
+      if (daysUntil !== null && daysUntil <= 30) {
         upcomingAnniversaries.push({
           id: e.id,
           name: e.name,
@@ -131,6 +164,9 @@ export function computeWorkforceAnalytics(
     }
   }
 
+  upcomingBirthdays.sort((a, b) => a.daysUntil - b.daysUntil);
+  const todaysBirthdays = upcomingBirthdays.filter((b) => b.daysUntil === 0);
+
   const kycCompletionPct =
     totalEmployees > 0 ? Math.round((kycCompletedCount / totalEmployees) * 100) : 0;
 
@@ -139,6 +175,7 @@ export function computeWorkforceAnalytics(
     kycCompletedCount,
     kycCompletionPct,
     policySignedCount,
+    todaysBirthdays,
     upcomingBirthdays,
     upcomingAnniversaries,
   };

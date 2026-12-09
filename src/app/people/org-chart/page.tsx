@@ -21,6 +21,7 @@ import {
   GripVertical,
 } from "lucide-react";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
+import BirthdayCelebrationBanner from "@/components/workforce/BirthdayCelebrationBanner";
 
 interface OrgNode {
   id: string;
@@ -46,7 +47,8 @@ interface Analytics {
   kycCompletedCount: number;
   kycCompletionPct: number;
   policySignedCount: number;
-  upcomingBirthdays: Array<{ id: string; name: string; employeeCode: string; date: string }>;
+  todaysBirthdays?: Array<{ id: string; name: string; employeeCode: string; date: string; dateLabel?: string; daysUntil?: number }>;
+  upcomingBirthdays: Array<{ id: string; name: string; employeeCode: string; date: string; dateLabel?: string; daysUntil?: number }>;
   upcomingAnniversaries: Array<{ id: string; name: string; employeeCode: string; date: string }>;
 }
 
@@ -57,6 +59,7 @@ const DESIGNATION_OPTIONS = [
   "Manager",
   "Team Lead",
   "AI Engineer",
+  "Supervisor",
   "Accountant",
   "HR Coordinator",
   "Site Supervisor",
@@ -87,6 +90,9 @@ function getTierHeaderGradient(node: OrgNode): string {
   if (r.includes("lead") || r.includes("ai engineer") || node.employeeCode === "SRE-006") {
     return "from-emerald-600 to-teal-700";
   }
+  if (r.includes("supervisor")) {
+    return "from-violet-600 to-indigo-700";
+  }
   return "from-slate-600 to-slate-700";
 }
 
@@ -109,6 +115,9 @@ function getTierBadge(node: OrgNode): { label: string; cls: string } {
   }
   if (r.includes("lead") || r.includes("ai engineer") || node.employeeCode === "SRE-006") {
     return { label: "Team Lead / AI Eng", cls: "bg-teal-100 text-teal-800 border-teal-200" };
+  }
+  if (r.includes("supervisor")) {
+    return { label: "Supervisor", cls: "bg-violet-100 text-violet-800 border-violet-200" };
   }
   if (node.category === "TAMIL_LABOUR") {
     return { label: "Tamil Labour", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" };
@@ -229,6 +238,8 @@ function OrgTreeNode({
   return (
     <div className="flex flex-col items-center">
       <div
+        data-org-card="true"
+        onMouseDown={(e) => e.stopPropagation()}
         draggable
         onDragStart={(e) => {
           setDraggedId(node.id);
@@ -259,7 +270,7 @@ function OrgTreeNode({
         }}
         className={`relative w-60 rounded-xl bg-white border shadow-sm pt-4 pb-3 px-3 overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-grab active:cursor-grabbing ${
           isDropActive
-            ? "border-indigo-500 ring-2 ring-indigo-400 bg-indigo-50/40 scale-[1.02]"
+            ? "border-emerald-500 ring-2 ring-emerald-400 bg-emerald-50/50 scale-[1.02]"
             : isMatch
             ? "border-blue-500 ring-2 ring-blue-200"
             : draggedId === node.id
@@ -305,7 +316,9 @@ function OrgTreeNode({
 
         {secondaryManager && (
           <div className="mt-1.5 px-2 py-0.5 rounded-md border border-dashed border-indigo-300 bg-indigo-50/70 text-[10px] font-semibold text-indigo-700 truncate">
-            Dotted-line: {secondaryManager.name} ({secondaryManager.employeeCode})
+            {node.employeeCode === "SRE-005"
+              ? `Executive: CEO + CTO (${secondaryManager.name})`
+              : `Also reports to: ${secondaryManager.name} (${secondaryManager.employeeCode})`}
           </div>
         )}
 
@@ -424,12 +437,16 @@ export default function OrgChartPage() {
     branchType: "Department Branch",
     reportingManagerId: "",
   });
+  const [toast, setToast] = useState("");
+  const [panState, setPanState] = useState<{ active: boolean; startX: number; startY: number; scrollL: number; scrollT: number } | null>(null);
   const [addForm, setAddForm] = useState({
     name: "",
     designation: "Office Staff",
+    customDesignation: "",
     category: "OFFICE_STAFF",
     reportingManagerId: "",
     secondaryManagerId: "",
+    dob: "",
   });
 
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -519,6 +536,10 @@ export default function OrgChartPage() {
       setNodes((prev) =>
         prev.map((n) => (n.id === employeeId ? { ...n, reportingManagerId } : n))
       );
+      const emp = nodes.find((n) => n.id === employeeId);
+      const mgr = nodes.find((n) => n.id === reportingManagerId);
+      setToast(mgr ? `Updated: ${emp?.name || "Employee"} now reports to ${mgr.name}` : `Updated: ${emp?.name || "Employee"} set to top-level`);
+      setTimeout(() => setToast(""), 3500);
     } catch (e: any) {
       setError(e?.message || "Failed to update reporting manager");
     } finally {
@@ -559,16 +580,21 @@ export default function OrgChartPage() {
     setAddingPerson(true);
     setError("");
     try {
+      const finalRole =
+        addForm.designation === "__CUSTOM__" && addForm.customDesignation.trim()
+          ? addForm.customDesignation.trim()
+          : addForm.designation;
       const res = await fetch("/api/labour", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: addForm.name.trim(),
-          designation: addForm.designation,
-          role: addForm.designation,
+          designation: finalRole,
+          role: finalRole,
           category: addForm.category,
           reportingManagerId: addForm.reportingManagerId || null,
           secondaryManagerId: addForm.secondaryManagerId || null,
+          dob: addForm.dob || null,
         }),
       });
       const data = await res.json();
@@ -579,10 +605,14 @@ export default function OrgChartPage() {
       setAddForm({
         name: "",
         designation: "Office Staff",
+        customDesignation: "",
         category: "OFFICE_STAFF",
         reportingManagerId: "",
         secondaryManagerId: "",
+        dob: "",
       });
+      setToast(`Added ${addForm.name.trim()} to Org Chart`);
+      setTimeout(() => setToast(""), 3500);
       loadData();
     } catch (err: any) {
       setError(err?.message || "Failed to add person");
@@ -642,7 +672,16 @@ export default function OrgChartPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <BirthdayCelebrationBanner
+        todaysBirthdays={analytics?.todaysBirthdays || []}
+        upcomingBirthdays={analytics?.upcomingBirthdays || []}
+      />
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow-xl animate-in fade-in">
+          {toast}
+        </div>
+      )}
+      <div className="sticky top-14 z-20 flex flex-wrap items-center justify-between gap-3 bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl p-4 shadow-sm">
         <div className="flex items-center gap-3">
           <Link
             href="/people"
@@ -797,8 +836,13 @@ export default function OrgChartPage() {
             <div className="mt-2 text-2xl font-bold text-slate-900">
               {analytics.upcomingBirthdays.length + analytics.upcomingAnniversaries.length}
             </div>
-            <div className="mt-1 text-xs text-slate-500">
-              {analytics.upcomingBirthdays.length} birthdays • {analytics.upcomingAnniversaries.length} anniversaries
+            <div className="mt-1 text-xs text-slate-500 truncate">
+              {analytics.upcomingBirthdays.length > 0
+                ? analytics.upcomingBirthdays
+                    .slice(0, 2)
+                    .map((b) => `${b.name} (${b.dateLabel || b.date} • ${b.daysUntil === 0 ? "Today" : `${b.daysUntil}d`})`)
+                    .join(", ")
+                : `${analytics.upcomingAnniversaries.length} anniversaries`}
             </div>
           </div>
         </div>
@@ -861,7 +905,20 @@ export default function OrgChartPage() {
       {/* Top-Down Interactive Tree Canvas */}
       <div
         ref={canvasRef}
-        className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm overflow-auto min-h-[480px]"
+        onMouseDown={(e) => {
+          if ((e.target as HTMLElement).closest("[data-org-card], button, select, input, a")) return;
+          const el = canvasRef.current;
+          if (!el) return;
+          setPanState({ active: true, startX: e.clientX, startY: e.clientY, scrollL: el.scrollLeft, scrollT: el.scrollTop });
+        }}
+        onMouseMove={(e) => {
+          if (!panState?.active || !canvasRef.current) return;
+          canvasRef.current.scrollLeft = panState.scrollL - (e.clientX - panState.startX);
+          canvasRef.current.scrollTop = panState.scrollT - (e.clientY - panState.startY);
+        }}
+        onMouseUp={() => setPanState(null)}
+        onMouseLeave={() => setPanState(null)}
+        className={`bg-white border border-slate-200 rounded-xl p-6 shadow-sm overflow-auto min-h-[480px] ${panState?.active ? "cursor-grabbing select-none" : ""}`}
       >
         {loading ? (
           <div className="p-8 text-center text-sm text-slate-500">Loading organization chart...</div>
@@ -957,6 +1014,16 @@ export default function OrgChartPage() {
                   ))}
                 </select>
               </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Date of Birth (Optional)</label>
+                <input
+                  type="date"
+                  value={addForm.dob}
+                  onChange={(e) => setAddForm({ ...addForm, dob: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50"
+                />
+              </div>
+
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -1022,7 +1089,18 @@ export default function OrgChartPage() {
                         {d}
                       </option>
                     ))}
+                    <option value="__CUSTOM__">Custom Role...</option>
                   </select>
+                  {addForm.designation === "__CUSTOM__" && (
+                    <input
+                      type="text"
+                      required
+                      value={addForm.customDesignation}
+                      onChange={(e) => setAddForm({ ...addForm, customDesignation: e.target.value })}
+                      placeholder="Enter custom role"
+                      className="mt-1.5 w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs"
+                    />
+                  )}
                 </div>
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Category</label>

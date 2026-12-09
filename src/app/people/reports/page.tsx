@@ -389,6 +389,116 @@ export default function WorkforceReportsPage() {
         </div>
       </div>
 
+      {/* Visual Workforce Breakdown & Attendance Analytics */}
+      {rows.length > 0 && tab !== "CONTRACTOR" && (() => {
+        const totP = rows.reduce((s, r) => s + (r.attendance?.P || 0), 0);
+        const totH = rows.reduce((s, r) => s + (r.attendance?.H || 0), 0);
+        const tot1H = rows.reduce((s, r) => s + (r.attendance?.["1H"] || 0), 0);
+        const totPL = rows.reduce((s, r) => s + (r.attendance?.PL || 0), 0);
+        const totA = rows.reduce((s, r) => s + (r.attendance?.A || 0), 0);
+        const totL = rows.reduce((s, r) => s + (r.attendance?.L || 0), 0);
+        const totAll = totP + totH + tot1H + totPL + totA + totL;
+        const totWorked = rows.reduce((s, r) => s + (r.workedDays || 0), 0);
+        const pct = (v: number) => (totAll > 0 ? Math.round((v / totAll) * 100) : 0);
+        const advUtilPct =
+          summary.advancesIssued && summary.advancesIssued > 0
+            ? Math.min(100, Math.round(((summary.advancesAdjusted || 0) / summary.advancesIssued) * 100))
+            : 0;
+        const paidPct =
+          summary.payrollNet && summary.payrollNet > 0
+            ? Math.min(100, Math.round(((summary.payrollPaid || 0) / summary.payrollNet) * 100))
+            : 0;
+
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {/* 1. Horizontal Attendance Distribution Bar */}
+            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-extrabold text-slate-800">Attendance Distribution</h3>
+                <span className="text-[11px] font-mono text-slate-500">{totAll} logs</span>
+              </div>
+              <div className="w-full h-3 rounded-full bg-slate-100 overflow-hidden flex">
+                <div className="bg-emerald-500 h-full" style={{ width: `${pct(totP)}%` }} title={`Present: ${totP}`} />
+                <div className="bg-amber-400 h-full" style={{ width: `${pct(totH)}%` }} title={`Half Day: ${totH}`} />
+                <div className="bg-cyan-500 h-full" style={{ width: `${pct(tot1H)}%` }} title={`1H Perm: ${tot1H}`} />
+                <div className="bg-indigo-500 h-full" style={{ width: `${pct(totPL)}%` }} title={`Paid Leave: ${totPL}`} />
+                <div className="bg-rose-500 h-full" style={{ width: `${pct(totA)}%` }} title={`Absent: ${totA}`} />
+                <div className="bg-slate-300 h-full" style={{ width: `${pct(totL)}%` }} title={`Off/Holiday: ${totL}`} />
+              </div>
+              <div className="flex flex-wrap gap-2.5 text-[10.5px] font-semibold text-slate-600">
+                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" /> P: {totP} ({pct(totP)}%)</span>
+                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400" /> H: {totH}</span>
+                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-indigo-500" /> PL: {totPL}</span>
+                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" /> A: {totA}</span>
+                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-slate-300" /> L: {totL}</span>
+              </div>
+            </div>
+
+            {/* 2. Payable vs Worked Days Comparison */}
+            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-extrabold text-slate-800">Payable vs. Worked Days</h3>
+                <span className="text-[11px] font-bold text-indigo-700">{summary.payableDays} payable</span>
+              </div>
+              <div className="space-y-2 text-[11px]">
+                <div>
+                  <div className="flex justify-between font-semibold text-slate-600 mb-1">
+                    <span>Worked Days</span>
+                    <span className="font-mono">{totWorked.toFixed(1)}d</span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className="h-full bg-blue-600 rounded-full"
+                      style={{ width: summary.payableDays > 0 ? `${Math.min(100, Math.round((totWorked / summary.payableDays) * 100))}%` : "0%" }}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <div className="flex justify-between font-semibold text-slate-600 mb-1">
+                    <span>Paid Leaves &amp; Weekly Offs</span>
+                    <span className="font-mono">{Math.max(0, summary.payableDays - totWorked).toFixed(1)}d</span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className="h-full bg-indigo-500 rounded-full"
+                      style={{ width: summary.payableDays > 0 ? `${Math.min(100, Math.round((Math.max(0, summary.payableDays - totWorked) / summary.payableDays) * 100))}%` : "0%" }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 3. Advance Utilization & Payroll Settlement Meter */}
+            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-extrabold text-slate-800">Advance Recovery &amp; Payout Meter</h3>
+                <span className="text-[11px] font-bold text-emerald-700">{paidPct}% settled</span>
+              </div>
+              <div className="space-y-2 text-[11px]">
+                <div>
+                  <div className="flex justify-between font-semibold text-slate-600 mb-1">
+                    <span>Advance Recovery Rate</span>
+                    <span className="font-mono">{canViewAmounts ? `${advUtilPct}%` : "Masked"}</span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div className="h-full bg-rose-500 rounded-full" style={{ width: `${advUtilPct}%` }} />
+                  </div>
+                </div>
+                <div>
+                  <div className="flex justify-between font-semibold text-slate-600 mb-1">
+                    <span>Payroll Disbursed</span>
+                    <span className="font-mono">{canViewAmounts ? `${paidPct}%` : "Masked"}</span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div className="h-full bg-emerald-600 rounded-full" style={{ width: `${paidPct}%` }} />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Tabs + View Mode Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-wrap gap-2">
@@ -566,7 +676,7 @@ export default function WorkforceReportsPage() {
                         category: tab,
                       })
                     }
-                    className="hover:bg-blue-50/50 cursor-pointer"
+                    className="hover:bg-indigo-50/50 hover:shadow-2xs transition cursor-pointer"
                   >
                     <td className="px-3 py-2 font-mono text-slate-600 sticky left-0 bg-white">{r.code}</td>
                     <td className="px-3 py-2 font-semibold text-slate-900 sticky left-16 bg-white whitespace-nowrap">{r.name}</td>
@@ -743,8 +853,17 @@ export default function WorkforceReportsPage() {
                   >
                     <td className="px-3 py-2 font-mono text-slate-600">{r.code}</td>
                     <td className="px-3 py-2">
-                      <div className="font-semibold text-slate-900">{r.name}</div>
-                      <div className="text-[11px] text-slate-500">{r.roleOrSpecialty}</div>
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 font-bold text-[10px] flex items-center justify-center shrink-0">
+                          {String(r.name || "U").slice(0, 2).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-900 truncate">{r.name}</div>
+                          <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium">
+                            {r.roleOrSpecialty}
+                          </span>
+                        </div>
+                      </div>
                     </td>
                     <td className="px-3 py-2">
                       <span

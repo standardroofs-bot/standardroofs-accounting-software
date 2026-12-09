@@ -159,6 +159,15 @@ export function Header({ onQuickCreate }: HeaderProps) {
       })
       .catch((err) => console.error(err));
 
+    fetch("/api/labour/org-chart", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.success && Array.isArray(data?.analytics?.upcomingBirthdays)) {
+          setBirthdayAlerts(data.analytics.upcomingBirthdays);
+        }
+      })
+      .catch(() => {});
+
     fetch("/api/billing/trial-status", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -259,6 +268,9 @@ export function Header({ onQuickCreate }: HeaderProps) {
     }>
   >([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [birthdayAlerts, setBirthdayAlerts] = useState<
+    Array<{ id: string; name: string; employeeCode: string; dateLabel: string; daysUntil: number }>
+  >([]);
 
   useEffect(() => {
     let active = true;
@@ -679,6 +691,26 @@ export function Header({ onQuickCreate }: HeaderProps) {
               </div>
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto">
+                {birthdayAlerts.map((b) => (
+                  <Link
+                    key={`bday-${b.id}`}
+                    href="/people"
+                    onClick={() => setShowNotifications(false)}
+                    className="block p-3 bg-pink-50/40 hover:bg-pink-50 transition whitespace-normal"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <span className="text-base leading-none mt-0.5">🎂</span>
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-800">
+                          {b.daysUntil === 0 ? `Happy Birthday, ${b.name}!` : `Upcoming Birthday: ${b.name}`}
+                        </div>
+                        <div className="text-[11px] text-slate-600 mt-0.5">
+                          {b.employeeCode} • {b.dateLabel} ({b.daysUntil === 0 ? "Today!" : `in ${b.daysUntil} day${b.daysUntil === 1 ? "" : "s"}`})
+                        </div>
+                      </div>
+                    </div>
+                  </Link>
+                ))}
                 {notifications.map((notif) => (
                   <button
                     key={notif.id}
