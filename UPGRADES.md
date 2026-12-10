@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-10 | People Advance Ledger & Carry-Forward, Live Workforce Reports Sync & Color-Coded Activity Logs**
+  Added Advance Management & Carry-Forward Ledger view + Spotlight date-wise history & Carry-Forward toggle in `/people` (supporting `CARRY_FORWARD` in `/api/advances` & `/api/advances/[id]`); fixed `/api/labour/reports` to match short (`P`/`H`/`1H`/`PL`/`A`/`L`) and long attendance codes plus `totalPermHours` & `approvedOtHours`, upgraded `/people/reports` with vibrant color-coded chips, Perm/OT pills, and multi-segment progress bars; color-coded `/attendance` Recent Activity & Who Changed What logs by actor palette and action type.
+  Files: `src/app/api/advances/route.ts`, `src/app/api/advances/[id]/route.ts`, `src/app/people/page.tsx`, `src/app/api/labour/reports/route.ts`, `src/app/people/reports/page.tsx`, `src/app/attendance/page.tsx`
+
 - **2026-12-10 | Org Chart Fit-to-Screen SVG Connector Alignment Fix**
   Removed `transition-transform duration-200` on `treeInnerRef` so `recomputeConnectors` measures `getBoundingClientRect()` at the settled `zoom` scale instead of mid-CSS-transition (preventing SVG connector lines from shifting right on Fit/Zoom), and accounted for `px-24` (`192px`) padding in `fitToScreen`.
   Files: `src/app/people/org-chart/page.tsx`

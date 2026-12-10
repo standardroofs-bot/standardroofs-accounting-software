@@ -162,6 +162,107 @@ const MONTHS = [
   { value: "12", label: "December" },
 ];
 
+const ACTOR_LOG_PALETTES = [
+  {
+    border: "border-l-indigo-500",
+    bg: "bg-indigo-50/40 dark:bg-indigo-950/20",
+    avatar: "bg-indigo-600 text-white",
+    badge: "bg-indigo-100 text-indigo-800 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-200 dark:border-indigo-800",
+  },
+  {
+    border: "border-l-emerald-500",
+    bg: "bg-emerald-50/40 dark:bg-emerald-950/20",
+    avatar: "bg-emerald-600 text-white",
+    badge: "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800",
+  },
+  {
+    border: "border-l-amber-500",
+    bg: "bg-amber-50/40 dark:bg-amber-950/20",
+    avatar: "bg-amber-600 text-white",
+    badge: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800",
+  },
+  {
+    border: "border-l-sky-500",
+    bg: "bg-sky-50/40 dark:bg-sky-950/20",
+    avatar: "bg-sky-600 text-white",
+    badge: "bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-950/60 dark:text-sky-200 dark:border-sky-800",
+  },
+  {
+    border: "border-l-rose-500",
+    bg: "bg-rose-50/40 dark:bg-rose-950/20",
+    avatar: "bg-rose-600 text-white",
+    badge: "bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800",
+  },
+  {
+    border: "border-l-violet-500",
+    bg: "bg-violet-50/40 dark:bg-violet-950/20",
+    avatar: "bg-violet-600 text-white",
+    badge: "bg-violet-100 text-violet-800 border-violet-200 dark:bg-violet-950/60 dark:text-violet-200 dark:border-violet-800",
+  },
+];
+
+function getActorLogPalette(actorName?: string | null, actorEmail?: string | null, actorRole?: string | null) {
+  const key = `${actorName || ""} ${actorEmail || ""} ${actorRole || ""}`.toLowerCase();
+  if (key.includes("hr") || key.includes("monika")) return ACTOR_LOG_PALETTES[0];
+  if (key.includes("super admin") || key.includes("technical") || key.includes("srimanikandan") || key.includes("admin@")) {
+    return ACTOR_LOG_PALETTES[1];
+  }
+  if (key.includes("senior manager") || key.includes("seniormanager") || key.includes("gowri")) {
+    return ACTOR_LOG_PALETTES[3];
+  }
+  if (key.includes("manager") || key.includes("sivakumar")) return ACTOR_LOG_PALETTES[2];
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  return ACTOR_LOG_PALETTES[hash % ACTOR_LOG_PALETTES.length];
+}
+
+function getActionLogBadge(rawAction?: string | null, summary?: string | null): { label: string; cls: string } {
+  const act = String(rawAction || "").toUpperCase();
+  const sum = String(summary || "").toLowerCase();
+  if (act === "APPROVE_BATCH" || act === "APPROVE_ATTENDANCE") {
+    return {
+      label: "APPROVE ATTENDANCE",
+      cls: "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800",
+    };
+  }
+  if (act === "REQUEST_CHANGES") {
+    return {
+      label: "CHANGES REQUESTED",
+      cls: "bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800",
+    };
+  }
+  if (act === "TOGGLE_ACTIVE") {
+    return {
+      label: "TOGGLE ACTIVE",
+      cls: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800",
+    };
+  }
+  if (act.includes("IMPORT") || sum.includes("excel")) {
+    return {
+      label: "EXCEL IMPORT",
+      cls: "bg-cyan-100 text-cyan-800 border-cyan-200 dark:bg-cyan-950/60 dark:text-cyan-200 dark:border-cyan-800",
+    };
+  }
+  if (act.includes("PERMISSION") || act.includes("OT") || sum.includes("permission") || sum.includes("ot ")) {
+    return {
+      label: "PERMISSION / OT",
+      cls: "bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-950/60 dark:text-purple-200 dark:border-purple-800",
+    };
+  }
+  if (act === "SUBMIT_APPROVAL" || act === "SUBMIT_BATCH") {
+    return {
+      label: "SUBMITTED",
+      cls: "bg-indigo-100 text-indigo-800 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-200 dark:border-indigo-800",
+    };
+  }
+  return {
+    label: act ? act.replace(/_/g, " ") : "EDIT ATTENDANCE",
+    cls: "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-200 dark:border-blue-800",
+  };
+}
+
 export default function AttendancePage() {
   const [activeTab, setActiveTab] = useState<"office" | "tamil" | "hindi" | "contractor">("office");
   const [viewMode, setViewMode] = useState<"monthly" | "daily">("monthly");
@@ -2172,31 +2273,17 @@ export default function AttendancePage() {
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {auditLogs.map((log: any) => {
                     const rawAction = log.actionType || log.action || "";
-                    const actionLabel =
-                      rawAction === "MARK_ATTENDANCE"
-                        ? "Marked"
-                        : rawAction === "EDIT_ATTENDANCE"
-                        ? "Edited"
-                        : rawAction === "APPROVE_BATCH"
-                        ? "Approved"
-                        : rawAction === "REQUEST_CHANGES"
-                        ? "Changes Requested"
-                        : rawAction === "SUBMIT_BATCH"
-                        ? "Submitted"
-                        : rawAction === "TOGGLE_ACTIVE"
-                        ? "Status Changed"
-                        : String(rawAction).replace(/_/g, " ");
-                    const actionColor =
-                      rawAction === "APPROVE_BATCH"
-                        ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800"
-                        : rawAction === "REQUEST_CHANGES"
-                        ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800"
-                        : rawAction === "TOGGLE_ACTIVE"
-                        ? "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800"
-                        : "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800";
+                    const { label: actionLabel, cls: actionColor } = getActionLogBadge(rawAction, log.summary || log.details);
+                    const actorPal = getActorLogPalette(log.actorName, log.actorEmail, log.actorRole);
+                    const actorInit = String(log.actorName || "?")
+                      .split(/\s+/)
+                      .map((p: string) => p[0] || "")
+                      .join("")
+                      .slice(0, 2)
+                      .toUpperCase();
 
                     return (
-                      <tr key={log.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                      <tr key={log.id} className={`border-l-4 ${actorPal.border} hover:bg-slate-50/80 dark:hover:bg-slate-800/40`}>
                         <td className="py-2 px-3 whitespace-nowrap text-[11px] text-slate-500 font-mono">
                           {log.istTimestamp ||
                             new Date(log.createdAt).toLocaleString("en-IN", {
@@ -2211,7 +2298,10 @@ export default function AttendancePage() {
                         </td>
                         <td className="py-2 px-3 whitespace-nowrap">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-bold text-slate-800 dark:text-slate-200">
+                            <span className={`w-5 h-5 rounded-full ${actorPal.avatar} inline-flex items-center justify-center text-[9px] font-black shrink-0`}>
+                              {actorInit}
+                            </span>
+                            <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${actorPal.badge}`}>
                               {log.actorName}
                             </span>
                             {(log.actorRole || log.actorEmail) && (
@@ -5675,52 +5765,76 @@ export default function AttendancePage() {
             No attendance changes or approval actions logged yet for this period.
           </p>
         ) : (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-72 overflow-y-auto">
-            {auditLogs.map((log: any) => (
-              <div key={log.id} className="py-2.5 flex items-start justify-between gap-3 text-xs">
-                <div className="space-y-0.5 min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-bold text-slate-800 dark:text-slate-200">
-                      {log.actorName}
-                    </span>
-                    {(log.actorRole || log.actorEmail) && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-mono">
-                        {log.actorRole || log.actorEmail}
-                      </span>
-                    )}
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-bold">
-                      {String(log.actionType || log.action || "").replace(/_/g, " ")}
-                    </span>
-                    {(log.workerCode || log.workerName) && (
-                      <span className="text-[10px] text-slate-600 dark:text-slate-300 font-semibold">
-                        {log.workerCode ? `${log.workerCode} ` : ""}{log.workerName || ""}
-                      </span>
-                    )}
-                    {(log.date || log.targetDate) && (
-                      <span className="text-[10px] text-slate-400 font-mono">
-                        ({log.date || log.targetDate})
-                      </span>
-                    )}
+          <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+            {auditLogs.map((log: any) => {
+              const actorPal = getActorLogPalette(log.actorName, log.actorEmail, log.actorRole);
+              const { label: actionLabel, cls: actionColor } = getActionLogBadge(
+                log.actionType || log.action,
+                log.summary || log.details
+              );
+              const actorInit = String(log.actorName || "?")
+                .split(/\s+/)
+                .map((p: string) => p[0] || "")
+                .join("")
+                .slice(0, 2)
+                .toUpperCase();
+
+              return (
+                <div
+                  key={log.id}
+                  className={`p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 border-l-4 ${actorPal.border} ${actorPal.bg} flex items-start justify-between gap-3 text-xs`}
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <div
+                      className={`w-7 h-7 rounded-full ${actorPal.avatar} flex items-center justify-center text-[10px] font-black shrink-0 mt-0.5 shadow-2xs`}
+                    >
+                      {actorInit}
+                    </div>
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={`text-[11px] px-2 py-0.5 rounded-md border font-extrabold ${actorPal.badge}`}>
+                          {log.actorName}
+                        </span>
+                        {(log.actorRole || log.actorEmail) && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/80 dark:bg-slate-900 text-slate-500 border border-slate-200/80 dark:border-slate-700 font-mono">
+                            {log.actorRole || log.actorEmail}
+                          </span>
+                        )}
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full border font-extrabold ${actionColor}`}>
+                          {actionLabel}
+                        </span>
+                        {(log.workerCode || log.workerName) && (
+                          <span className="text-[10.5px] px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-bold">
+                            {log.workerCode ? `${log.workerCode} · ` : ""}{log.workerName || ""}
+                          </span>
+                        )}
+                        {(log.date || log.targetDate) && (
+                          <span className="text-[10px] text-slate-500 font-mono">
+                            ({log.date || log.targetDate})
+                          </span>
+                        )}
+                      </div>
+                      {(log.summary || log.details) && (
+                        <p className="text-[11.5px] text-slate-700 dark:text-slate-300 leading-snug">
+                          {log.summary || log.details}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  {(log.summary || log.details) && (
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
-                      {log.summary || log.details}
-                    </p>
-                  )}
+                  <span className="text-[10px] text-slate-500 font-mono shrink-0 whitespace-nowrap">
+                    {log.istTimestamp ||
+                      new Date(log.createdAt).toLocaleString("en-IN", {
+                        timeZone: "Asia/Kolkata",
+                        day: "2-digit",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        hour12: true,
+                      })}
+                  </span>
                 </div>
-                <span className="text-[10px] text-slate-400 shrink-0 whitespace-nowrap">
-                  {log.istTimestamp ||
-                    new Date(log.createdAt).toLocaleString("en-IN", {
-                      timeZone: "Asia/Kolkata",
-                      day: "2-digit",
-                      month: "short",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                      hour12: true,
-                    })}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

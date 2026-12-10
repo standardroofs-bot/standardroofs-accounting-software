@@ -39,6 +39,7 @@ import {
   Check,
   FileText,
   MessageCircle,
+  Wallet,
 } from "lucide-react";
 import { formatINR } from "@/lib/decimal";
 import ModuleHeaderWithAnalytics from "@/components/common/ModuleHeaderWithAnalytics";
@@ -255,7 +256,21 @@ function KycProgressRing({ completed, total = 3 }: { completed: number; total?: 
 export default function LabourWorkforceMasterPage() {
   const [activeSegment, setActiveSegment] = useState<SegmentType>("SR_OFFICE");
   const [statusFilter, setStatusFilter] = useState<"ACTIVE" | "ARCHIVED">("ACTIVE");
-  const [viewMode, setViewMode] = useState<"table" | "cards">("table");
+  const [viewMode, setViewMode] = useState<"table" | "cards" | "advances">("table");
+  const [advanceSummaryMap, setAdvanceSummaryMap] = useState<
+    Record<
+      string,
+      {
+        totalGiven: number;
+        totalDeducted: number;
+        pendingBalance: number;
+        carryForwardAmount: number;
+        entryCount: number;
+      }
+    >
+  >({});
+  const [allAdvanceRows, setAllAdvanceRows] = useState<any[]>([]);
+  const [togglingAdvanceId, setTogglingAdvanceId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -461,8 +476,43 @@ export default function LabourWorkforceMasterPage() {
     }
   };
 
+  const fetchAdvanceLedger = async () => {
+    try {
+      const res = await fetch("/api/advances?type=EMPLOYEE", { cache: "no-store" });
+      const data = await res.json();
+      if (data.success) {
+        setAdvanceSummaryMap(data.perEmployeeSummary || {});
+        setAllAdvanceRows(data.advances || []);
+      }
+    } catch (err) {
+      console.error("Failed to load advance ledger:", err);
+    }
+  };
+
+  const handleToggleCarryForward = async (adv: any) => {
+    if (!adv?.id || adv.status === "DEDUCTED" || adv.status === "SETTLED") return;
+    const nextStatus = adv.status === "CARRY_FORWARD" ? "PENDING_DEDUCTION" : "CARRY_FORWARD";
+    setTogglingAdvanceId(adv.id);
+    try {
+      const res = await fetch(`/api/advances/${adv.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        await Promise.all([fetchAdvanceLedger(), fetchWorkers()]);
+      }
+    } catch (err) {
+      console.error("Failed to toggle carry-forward:", err);
+    } finally {
+      setTogglingAdvanceId(null);
+    }
+  };
+
   useEffect(() => {
     fetchWorkers();
+    fetchAdvanceLedger();
   }, [activeSegment, statusFilter, searchQuery]);
 
   const handleInlineAssignManager = async (
@@ -1240,7 +1290,7 @@ export default function LabourWorkforceMasterPage() {
               <span>Add Employee</span>
             </button>
 
-            {/* View Switcher: Table vs Cards */}
+            {/* View Switcher: Table vs Cards vs Advance Ledger */}
             <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold border border-slate-200/80 dark:border-slate-700">
               <button
                 type="button"
@@ -1268,6 +1318,21 @@ export default function LabourWorkforceMasterPage() {
                 <LayoutGrid size={13} />
                 <span>Cards</span>
               </button>
+              {activeSegment !== "CONTRACTOR" && (
+                <button
+                  type="button"
+                  onClick={() => setViewMode("advances")}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                    viewMode === "advances"
+                      ? "bg-white dark:bg-slate-900 text-amber-600 shadow-xs font-black"
+                      : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                  title="Advance Management & Carry-Forward Ledger"
+                >
+                  <Wallet size={13} />
+                  <span>Advance Ledger</span>
+                </button>
+              )}
             </div>
 
             {/* Active / Archived Toggle */}
@@ -1341,7 +1406,116 @@ export default function LabourWorkforceMasterPage() {
           ? displayedWorkers.findIndex((w) => w.id === spotlightWorker.id)
           : 0;
 
-        return viewMode === "table" ? (
+        return viewMode === "advances" && activeSegment !== "CONTRACTOR" ? (
+          <div className="bg-white/95 dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)]">
+            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-amber-50/50 dark:bg-amber-950/20 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <Wallet className="w-4 h-4 text-amber-600" />
+                  Advance Management &amp; Carry-Forward Ledger
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Cumulative advances given, payroll deductions, pending balances &amp; carry-forward status across{" "}
+                  {activeSegment === "SR_OFFICE"
+                    ? "Standard Roofs Office"
+                    : activeSegment === "TAMIL"
+                    ? "Tamil Site Labours"
+                    : "Hindi Helpers & Crew"}
+                </p>
+              </div>
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                {displayedWorkers.length} people
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[780px] text-left text-xs border-collapse">
+                <thead className="bg-slate-50/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold uppercase text-[11px] tracking-wider border-b border-slate-200 dark:border-slate-700">
+                  <tr>
+                    <th className="py-3 px-4">Employee / Worker</th>
+                    <th className="py-3 px-3 text-right">Total Given (₹)</th>
+                    <th className="py-3 px-3 text-right">Deducted in Payroll (₹)</th>
+                    <th className="py-3 px-3 text-right">Pending Balance (₹)</th>
+                    <th className="py-3 px-3">Carry-Forward Status</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {displayedWorkers.map((w) => {
+                    const advSum = advanceSummaryMap[w.id] || {
+                      totalGiven: 0,
+                      totalDeducted: 0,
+                      pendingBalance: Number(w.cashAdvanceBalance || 0),
+                      carryForwardAmount: 0,
+                      entryCount: 0,
+                    };
+                    return (
+                      <tr key={w.id} className="hover:bg-slate-50/90 dark:hover:bg-slate-800/60">
+                        <td className="py-3 px-4">
+                          <div className="font-bold text-slate-900 dark:text-slate-100">{toTitleCase(w.name)}</div>
+                          <div className="text-[11px] text-slate-500 font-mono">
+                            {w.employeeCode || "—"} • {toTitleCase(w.designation || w.role || "Staff")}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-right font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                          ₹{formatINR(advSum.totalGiven)}
+                          <span className="block text-[10px] font-normal text-slate-400">
+                            {advSum.entryCount} {advSum.entryCount === 1 ? "entry" : "entries"}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-right font-bold tabular-nums text-emerald-700">
+                          ₹{formatINR(advSum.totalDeducted)}
+                        </td>
+                        <td className="py-3 px-3 text-right font-extrabold tabular-nums text-rose-600">
+                          ₹{formatINR(advSum.pendingBalance)}
+                        </td>
+                        <td className="py-3 px-3">
+                          {advSum.pendingBalance > 0 ? (
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
+                                advSum.carryForwardAmount > 0
+                                  ? "bg-rose-100 text-rose-800 border-rose-200"
+                                  : "bg-amber-100 text-amber-800 border-amber-200"
+                              }`}
+                            >
+                              {advSum.carryForwardAmount > 0
+                                ? `Carried Forward: ₹${formatINR(advSum.carryForwardAmount)}`
+                                : `Pending: ₹${formatINR(advSum.pendingBalance)}`}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                              Settled ₹0
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setAdvanceModalWorker(w)}
+                              className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold cursor-pointer transition"
+                            >
+                              + Give Advance
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSpotlightWorkerId(w.id);
+                                setViewMode("table");
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-[11px] font-bold cursor-pointer transition"
+                            >
+                              Date Log
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : viewMode === "table" ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* LEFT PANE (8 cols): Clean 4-Column Executive Directory */}
             <div className="lg:col-span-8 min-w-0 bg-white/95 dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)]">
@@ -1926,6 +2100,113 @@ export default function LabourWorkforceMasterPage() {
                         </div>
                       </div>
 
+                      {/* Advance Management & Carry-Forward Tracker */}
+                      {!isContractor && (() => {
+                        const advSum = advanceSummaryMap[sw.id] || {
+                          totalGiven: 0,
+                          totalDeducted: 0,
+                          pendingBalance: Number(sw.cashAdvanceBalance || 0),
+                          carryForwardAmount: 0,
+                          entryCount: 0,
+                        };
+                        const swAdvances = allAdvanceRows.filter((a) => a.employeeId === sw.id);
+                        return (
+                          <div className="p-3.5 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/50 space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                                <Wallet className="w-3.5 h-3.5 text-amber-600" />
+                                Advance Ledger
+                              </span>
+                              {advSum.pendingBalance > 0 ? (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-extrabold">
+                                  {advSum.carryForwardAmount > 0
+                                    ? `Carried Forward: ₹${formatINR(advSum.carryForwardAmount)}`
+                                    : `Pending: ₹${formatINR(advSum.pendingBalance)}`}
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-extrabold">
+                                  Settled ₹0
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-1.5 text-center">
+                              <div className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-700">
+                                <div className="text-[9.5px] font-semibold text-slate-500">Given</div>
+                                <div className="text-xs font-extrabold text-slate-900 dark:text-slate-100">
+                                  ₹{formatINR(advSum.totalGiven)}
+                                </div>
+                              </div>
+                              <div className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-700">
+                                <div className="text-[9.5px] font-semibold text-slate-500">Deducted</div>
+                                <div className="text-xs font-extrabold text-emerald-700">
+                                  ₹{formatINR(advSum.totalDeducted)}
+                                </div>
+                              </div>
+                              <div className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-700">
+                                <div className="text-[9.5px] font-semibold text-slate-500">Pending</div>
+                                <div className="text-xs font-extrabold text-rose-600">
+                                  ₹{formatINR(advSum.pendingBalance)}
+                                </div>
+                              </div>
+                            </div>
+
+                            {swAdvances.length > 0 && (
+                              <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
+                                {swAdvances.map((adv: any) => {
+                                  const isDeducted = adv.status === "DEDUCTED" || adv.status === "SETTLED";
+                                  const isCf = adv.status === "CARRY_FORWARD";
+                                  return (
+                                    <div
+                                      key={adv.id}
+                                      className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 text-[10.5px] flex items-center justify-between gap-2"
+                                    >
+                                      <div className="min-w-0">
+                                        <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-100">
+                                          <span>₹{formatINR(Number(adv.amount || 0))}</span>
+                                          <span className="text-slate-400 font-normal">•</span>
+                                          <span className="text-slate-500 font-mono">
+                                            {String(adv.advanceDate || "").slice(0, 10)}
+                                          </span>
+                                        </div>
+                                        <div className="text-[10px] text-slate-500 truncate">
+                                          {adv.paymentMode || "Office Cash"}
+                                          {adv.notes ? ` · ${adv.notes}` : ""}
+                                          {adv.deductedPayrollMonth ? ` · Deducted ${adv.deductedPayrollMonth}` : ""}
+                                        </div>
+                                      </div>
+                                      {isDeducted ? (
+                                        <span className="shrink-0 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9.5px] font-bold">
+                                          Deducted
+                                        </span>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          disabled={togglingAdvanceId === adv.id}
+                                          onClick={() => handleToggleCarryForward(adv)}
+                                          className={`shrink-0 px-2 py-0.5 rounded-md text-[9.5px] font-extrabold border transition cursor-pointer ${
+                                            isCf
+                                              ? "bg-rose-100 text-rose-800 border-rose-300 hover:bg-rose-200"
+                                              : "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100"
+                                          }`}
+                                          title="Toggle Carry Forward to next payroll cycle"
+                                        >
+                                          {togglingAdvanceId === adv.id
+                                            ? "..."
+                                            : isCf
+                                            ? "Carried Fwd ✓"
+                                            : "Carry Forward"}
+                                        </button>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+
                       {/* 3 Instant Action Buttons */}
                       <div className="space-y-2 pt-1">
                         <button
@@ -2242,7 +2523,10 @@ export default function LabourWorkforceMasterPage() {
               }
             : null
         }
-        onSuccess={fetchWorkers}
+        onSuccess={() => {
+          fetchWorkers();
+          fetchAdvanceLedger();
+        }}
       />
 
       {offerExitModal && (

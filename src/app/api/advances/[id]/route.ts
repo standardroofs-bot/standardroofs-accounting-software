@@ -5,7 +5,7 @@ import { syncEmployeeToOpenDraftRuns } from "@/lib/payrollAttendanceSync";
 
 async function recalcEmployeeAdvanceBalance(employeeId: string) {
   const agg = await prisma.employeeAdvance.aggregate({
-    where: { employeeId, status: "PENDING_DEDUCTION" },
+    where: { employeeId, status: { in: ["PENDING_DEDUCTION", "CARRY_FORWARD"] } },
     _sum: { amount: true },
   });
   await prisma.employeeOrLabour.update({

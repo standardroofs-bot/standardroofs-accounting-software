@@ -58,14 +58,51 @@ export async function GET(request: Request) {
       .filter((a) => a.advanceDate.toISOString().slice(0, 7) === currentMonth)
       .reduce((s, a) => s + Number(a.amount || 0), 0);
     const pendingRecovery = allForSummary
-      .filter((a) => a.status === "PENDING_DEDUCTION")
+      .filter((a) => a.status === "PENDING_DEDUCTION" || a.status === "CARRY_FORWARD")
       .reduce((s, a) => s + Number(a.amount || 0), 0);
     const recoveredInPayroll = allForSummary
       .filter((a) => a.status === "DEDUCTED" || a.status === "SETTLED")
       .reduce((s, a) => s + Number(a.amount || 0), 0);
     const activeCrewWithAdvances = new Set(
-      allForSummary.filter((a) => a.status === "PENDING_DEDUCTION").map((a) => a.employeeId)
+      allForSummary
+        .filter((a) => a.status === "PENDING_DEDUCTION" || a.status === "CARRY_FORWARD")
+        .map((a) => a.employeeId)
     ).size;
+
+    const perEmployeeSummary: Record<
+      string,
+      {
+        totalGiven: number;
+        totalDeducted: number;
+        pendingBalance: number;
+        carryForwardAmount: number;
+        entryCount: number;
+      }
+    > = {};
+
+    for (const a of allForSummary) {
+      const amt = Number(a.amount || 0);
+      if (!perEmployeeSummary[a.employeeId]) {
+        perEmployeeSummary[a.employeeId] = {
+          totalGiven: 0,
+          totalDeducted: 0,
+          pendingBalance: 0,
+          carryForwardAmount: 0,
+          entryCount: 0,
+        };
+      }
+      const entry = perEmployeeSummary[a.employeeId];
+      entry.totalGiven = Number((entry.totalGiven + amt).toFixed(2));
+      entry.entryCount += 1;
+      if (a.status === "DEDUCTED" || a.status === "SETTLED") {
+        entry.totalDeducted = Number((entry.totalDeducted + amt).toFixed(2));
+      } else if (a.status === "CARRY_FORWARD") {
+        entry.pendingBalance = Number((entry.pendingBalance + amt).toFixed(2));
+        entry.carryForwardAmount = Number((entry.carryForwardAmount + amt).toFixed(2));
+      } else {
+        entry.pendingBalance = Number((entry.pendingBalance + amt).toFixed(2));
+      }
+    }
 
     const advances = allForSummary.filter((a) => {
       if (statusFilter && statusFilter !== "ALL" && a.status !== statusFilter) return false;
@@ -91,6 +128,7 @@ export async function GET(request: Request) {
       success: true,
       advances,
       employees,
+      perEmployeeSummary,
       summary: {
         totalThisMonth,
         pendingRecovery,

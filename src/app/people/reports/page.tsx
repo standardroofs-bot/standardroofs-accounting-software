@@ -50,6 +50,16 @@ function fmtMoney(val: number | null | undefined, canView: boolean): string {
   return `₹${Number(val).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
 
+function fmtPermLabel(hours?: number | null): string {
+  const mins = Math.round(Number(hours || 0) * 60);
+  if (mins <= 0) return "0m";
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h > 0 && m > 0) return `${h}h ${m}m Perm`;
+  if (h > 0) return `${h}h Perm`;
+  return `${m}m Perm`;
+}
+
 function fmtMoneyExport(val: number | null | undefined, canView: boolean): string | number {
   if (!canView || val === null || val === undefined) return "—";
   return Number(val);
@@ -1003,25 +1013,41 @@ export default function WorkforceReportsPage() {
                     </div>
 
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center justify-between gap-2 text-xs">
                         <div className="flex flex-wrap gap-1">
-                          <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[10px]">P:{r.attendance.P || 0}</span>
-                          <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-bold text-[10px]">H:{r.attendance.H || 0}</span>
-                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px]">PL:{r.attendance.PL || 0}</span>
-                          <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 font-bold text-[10px]">A:{r.attendance.A || 0}</span>
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold text-[10px]">L:{r.attendance.L || 0}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[10px]">P:{r.attendance.P || 0}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 font-bold text-[10px]">H:{r.attendance.H || 0}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 border border-cyan-200 font-bold text-[10px]">1H:{r.attendance["1H"] || 0}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-[10px]">PL:{r.attendance.PL || 0}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-200 font-bold text-[10px]">A:{r.attendance.A || 0}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 border border-purple-200 font-bold text-[10px]">L:{r.attendance.L || 0}</span>
                         </div>
-                        <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 font-extrabold text-[11px] tabular-nums">
+                        <span className="shrink-0 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 font-extrabold text-[11px] tabular-nums">
                           {r.payableDays}d Payable
                         </span>
                       </div>
                       {tot > 0 && (
-                        <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden flex">
-                          <div className="bg-emerald-500 h-full" style={{ width: pct(r.attendance.P || 0) }} />
-                          <div className="bg-amber-400 h-full" style={{ width: pct(r.attendance.H || 0) }} />
-                          <div className="bg-indigo-500 h-full" style={{ width: pct(r.attendance.PL || 0) }} />
-                          <div className="bg-rose-500 h-full" style={{ width: pct(r.attendance.A || 0) }} />
-                          <div className="bg-slate-300 h-full" style={{ width: pct(r.attendance.L || 0) }} />
+                        <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden flex">
+                          <div className="bg-emerald-500 h-full" style={{ width: pct(r.attendance.P || 0) }} title={`Present: ${r.attendance.P || 0}`} />
+                          <div className="bg-amber-400 h-full" style={{ width: pct(r.attendance.H || 0) }} title={`Half Day: ${r.attendance.H || 0}`} />
+                          <div className="bg-cyan-500 h-full" style={{ width: pct(r.attendance["1H"] || 0) }} title={`1H: ${r.attendance["1H"] || 0}`} />
+                          <div className="bg-indigo-500 h-full" style={{ width: pct(r.attendance.PL || 0) }} title={`Paid Leave: ${r.attendance.PL || 0}`} />
+                          <div className="bg-purple-400 h-full" style={{ width: pct(r.attendance.L || 0) }} title={`Off/Leave: ${r.attendance.L || 0}`} />
+                          <div className="bg-rose-500 h-full" style={{ width: pct(r.attendance.A || 0) }} title={`Absent: ${r.attendance.A || 0}`} />
+                        </div>
+                      )}
+                      {(Number(r.totalPermHours || 0) > 0 || Number(r.totalOtHours || 0) > 0) && (
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          {Number(r.totalPermHours || 0) > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-200 font-bold text-[10px]">
+                              {fmtPermLabel(r.totalPermHours)}
+                            </span>
+                          )}
+                          {Number(r.totalOtHours || 0) > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 border border-violet-200 font-bold text-[10px]">
+                              OT: {r.totalOtHours}h{r.pendingOtHours > 0 ? ` (${r.pendingOtHours}h pend)` : ""}
+                            </span>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1148,16 +1174,19 @@ export default function WorkforceReportsPage() {
                         {r.kycStatus}
                       </span>
                     </td>
-                    <td className="px-3 py-2 min-w-[200px]">
+                    <td className="px-3 py-2 min-w-[230px]">
                       <div className="flex flex-wrap items-center justify-center gap-1">
-                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[10px]" title="Present">P:{r.attendance.P || 0}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-bold text-[10px]" title="Half Day">H:{r.attendance.H || 0}</span>
-                        {(r.attendance["1H"] || 0) > 0 && (
-                          <span className="px-1.5 py-0.5 rounded bg-cyan-50 text-cyan-700 font-bold text-[10px]" title="1H Permission">1H:{r.attendance["1H"]}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[10px]" title="Present">P:{r.attendance.P || 0}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 font-bold text-[10px]" title="Half Day">H:{r.attendance.H || 0}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 border border-cyan-200 font-bold text-[10px]" title="1-Hour / Short Day">1H:{r.attendance["1H"] || 0}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-[10px]" title="Paid Leave">PL:{r.attendance.PL || 0}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-200 font-bold text-[10px]" title="Absent">A:{r.attendance.A || 0}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 border border-purple-200 font-bold text-[10px]" title="Sunday / Weekly Off">L:{r.attendance.L || 0}</span>
+                        {Number(r.totalPermHours || 0) > 0 && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-200 font-bold text-[10px]" title="Permissions">
+                            {fmtPermLabel(r.totalPermHours)}
+                          </span>
                         )}
-                        <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px]" title="Paid Leave">PL:{r.attendance.PL || 0}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 font-bold text-[10px]" title="Absent">A:{r.attendance.A || 0}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold text-[10px]" title="Off / Leave">L:{r.attendance.L || 0}</span>
                       </div>
                       {(() => {
                         const tot =
@@ -1170,12 +1199,13 @@ export default function WorkforceReportsPage() {
                         if (tot <= 0) return null;
                         const pct = (v: number) => `${Math.round((v / tot) * 100)}%`;
                         return (
-                          <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden flex mt-1">
-                            <div className="bg-emerald-500 h-full" style={{ width: pct(r.attendance.P || 0) }} title="Present" />
-                            <div className="bg-amber-400 h-full" style={{ width: pct(r.attendance.H || 0) }} title="Half Day" />
-                            <div className="bg-indigo-500 h-full" style={{ width: pct(r.attendance.PL || 0) }} title="Paid Leave" />
-                            <div className="bg-rose-500 h-full" style={{ width: pct(r.attendance.A || 0) }} title="Absent" />
-                            <div className="bg-slate-300 h-full" style={{ width: pct(r.attendance.L || 0) }} title="Leave / Off" />
+                          <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden flex mt-1.5">
+                            <div className="bg-emerald-500 h-full" style={{ width: pct(r.attendance.P || 0) }} title={`Present: ${r.attendance.P || 0}`} />
+                            <div className="bg-amber-400 h-full" style={{ width: pct(r.attendance.H || 0) }} title={`Half Day: ${r.attendance.H || 0}`} />
+                            <div className="bg-cyan-500 h-full" style={{ width: pct(r.attendance["1H"] || 0) }} title={`1H: ${r.attendance["1H"] || 0}`} />
+                            <div className="bg-indigo-500 h-full" style={{ width: pct(r.attendance.PL || 0) }} title={`Paid Leave: ${r.attendance.PL || 0}`} />
+                            <div className="bg-purple-400 h-full" style={{ width: pct(r.attendance.L || 0) }} title={`Off / Leave: ${r.attendance.L || 0}`} />
+                            <div className="bg-rose-500 h-full" style={{ width: pct(r.attendance.A || 0) }} title={`Absent: ${r.attendance.A || 0}`} />
                           </div>
                         );
                       })()}
@@ -1187,10 +1217,12 @@ export default function WorkforceReportsPage() {
                       </span>
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">
-                      {r.totalOtHours}h{" "}
-                      {r.pendingOtHours > 0 && (
-                        <span className="text-amber-600 font-semibold">({r.pendingOtHours}h)</span>
-                      )}
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 border border-violet-200 font-bold text-[11px]">
+                        {r.totalOtHours}h
+                        {r.pendingOtHours > 0 && (
+                          <span className="text-amber-700 font-extrabold">({r.pendingOtHours}h pend)</span>
+                        )}
+                      </span>
                     </td>
                     <td className="px-3 py-2 max-w-[180px]">
                       {(r.sitesWorked || []).length > 0 ? (

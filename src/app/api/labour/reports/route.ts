@@ -157,7 +157,7 @@ export async function GET(req: NextRequest) {
     const effectiveEndYmd =
       viewMode === "month" ? fyInfo.endYmd : viewMode === "year" ? "2030-03-31" : endYmd;
     const startDt = toDateOnlyUTC(effectiveStartYmd);
-    const endDt = toDateOnlyUTC(effectiveEndYmd);
+    const endDt = new Date(`${effectiveEndYmd}T23:59:59.999Z`);
     const matchedMonths =
       viewMode === "month" ? fyInfo.months : getOverlappingMonths(effectiveStartYmd, effectiveEndYmd);
     const statusFilter = (searchParams.get("status") || "ALL").toUpperCase();
@@ -377,22 +377,30 @@ export async function GET(req: NextRequest) {
       let countL = 0;
       let totalOtHours = 0;
       let pendingOtHours = 0;
+      let totalPermHours = 0;
+      let pendingPermHours = 0;
       let dailyAdvance = 0;
       const siteSet = new Set<string>();
 
       for (const a of empAtt) {
-        const st = (a.status || "").toUpperCase();
-        if (st === "PRESENT") countP += 1;
-        else if (st === "HALF_DAY") countH += 1;
-        else if (st === "PERMISSION_1H" || st === "1H") count1H += 1;
-        else if (st === "PAID_LEAVE") countPL += 1;
-        else if (st === "ABSENT") countA += 1;
-        else if (st === "WEEKLY_OFF" || st === "HOLIDAY" || st === "LEAVE") countL += 1;
+        const st = (a.status || "").trim().toUpperCase();
+        if (st === "P" || st === "PRESENT") countP += 1;
+        else if (st === "H" || st === "HALF_DAY") countH += 1;
+        else if (st === "1H" || st === "PERMISSION_1H") count1H += 1;
+        else if (st === "PL" || st === "PAID_LEAVE") countPL += 1;
+        else if (st === "A" || st === "ABSENT") countA += 1;
+        else if (st === "L" || st === "WEEKLY_OFF" || st === "HOLIDAY" || st === "LEAVE") countL += 1;
 
         const ot = Number(a.otHours || 0);
         totalOtHours += ot;
         if (ot > 0 && a.otApprovalStatus !== "APPROVED") {
           pendingOtHours += ot;
+        }
+
+        const perm = Number(a.permissionHours || 0);
+        totalPermHours += perm;
+        if (perm > 0 && a.permissionStatus !== "APPROVED") {
+          pendingPermHours += perm;
         }
 
         dailyAdvance += Number(a.dailyAdvance || 0);
@@ -454,7 +462,10 @@ export async function GET(req: NextRequest) {
         workedDays: Number(workedDays.toFixed(2)),
         payableDays: Number(payableDays.toFixed(2)),
         totalOtHours: Number(totalOtHours.toFixed(2)),
+        approvedOtHours: Number(Math.max(0, totalOtHours - pendingOtHours).toFixed(2)),
         pendingOtHours: Number(pendingOtHours.toFixed(2)),
+        totalPermHours: Number(totalPermHours.toFixed(2)),
+        pendingPermHours: Number(pendingPermHours.toFixed(2)),
         sitesWorked: Array.from(siteSet),
         dailyAdvance: canViewAmounts ? Number(dailyAdvance.toFixed(2)) : null,
         employeeAdvance: canViewAmounts ? Number(employeeAdvance.toFixed(2)) : null,
@@ -494,11 +505,22 @@ export async function GET(req: NextRequest) {
         const ym = formatYMD(a.date).slice(0, 7);
         const fy = getFiscalYearFromYm(ym);
         fyYearsSet.add(fy);
-        const st = (a.status || "").toUpperCase();
+        const st = (a.status || "").trim().toUpperCase();
         let dayVal = 0;
-        if (st === "PRESENT" || st === "PERMISSION_1H" || st === "1H" || st === "PAID_LEAVE" || st === "WEEKLY_OFF" || st === "HOLIDAY" || st === "LEAVE") {
+        if (
+          st === "P" ||
+          st === "PRESENT" ||
+          st === "1H" ||
+          st === "PERMISSION_1H" ||
+          st === "PL" ||
+          st === "PAID_LEAVE" ||
+          st === "L" ||
+          st === "WEEKLY_OFF" ||
+          st === "HOLIDAY" ||
+          st === "LEAVE"
+        ) {
           dayVal = 1;
-        } else if (st === "HALF_DAY") {
+        } else if (st === "H" || st === "HALF_DAY") {
           dayVal = 0.5;
         }
         const ot = Number(a.otHours || 0);
@@ -563,6 +585,7 @@ export async function GET(req: NextRequest) {
       payableDays: Number(rows.reduce((s, r) => s + (r.payableDays || 0), 0).toFixed(2)),
       totalOtHours: Number(rows.reduce((s, r) => s + (r.totalOtHours || 0), 0).toFixed(2)),
       pendingOtHours: Number(rows.reduce((s, r) => s + (r.pendingOtHours || 0), 0).toFixed(2)),
+      totalPermHours: Number(rows.reduce((s, r) => s + (r.totalPermHours || 0), 0).toFixed(2)),
       advancesIssued: canViewAmounts
         ? Number(rows.reduce((s, r) => s + (r.dailyAdvance || 0) + (r.employeeAdvance || 0), 0).toFixed(2))
         : null,
