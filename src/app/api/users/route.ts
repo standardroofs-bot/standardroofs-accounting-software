@@ -16,9 +16,10 @@ export async function GET() {
     const whereClause: any = tenant.isGroupSuperAdmin
       ? {}
       : {
-          companyAccess: {
-            some: { companyId: tenant.companyId },
-          },
+          OR: [
+            { companyAccess: { some: { companyId: tenant.companyId } } },
+            { defaultCompanyId: tenant.companyId, companyAccess: { none: {} } },
+          ],
         };
 
     const [users, companies] = await Promise.all([
@@ -192,9 +193,10 @@ export async function PUT(request: Request) {
         });
       }
     } else if (role) {
-      await prisma.userCompanyAccess.updateMany({
-        where: { userId: id, companyId: tenant.companyId },
-        data: { role: role as UserRole },
+      await prisma.userCompanyAccess.upsert({
+        where: { userId_companyId: { userId: id, companyId: tenant.companyId } },
+        update: { role: role as UserRole },
+        create: { userId: id, companyId: tenant.companyId, role: role as UserRole, isDefault: true },
       });
     }
 

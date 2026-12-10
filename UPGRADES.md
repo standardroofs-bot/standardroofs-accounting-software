@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-10 | Ravi `SR-CTO` Owner Code & `/api/users` Company-Access Visibility Fix**
+  Migrated Ravi's code from `SRE-014` to `SR-CTO` across `applyStandardRoofsHierarchyAndBirthdays`, `/people/org-chart`, and local DB so no `SRE-` employee ID appears for Ravi; updated `GET`/`PUT /api/users` to include and upsert `UserCompanyAccess` for users with empty `companyAccess` rows matching `defaultCompanyId`.
+  Files: `src/app/api/labour/org-chart/route.ts`, `src/app/people/org-chart/page.tsx`, `src/app/api/users/route.ts`
+
 - **2026-12-10 | Granular Workspace Permissions & Attendance Approval Flow for 5 Role Logins**
   Configured exact workspace permissions (`Accounts` full on finance/view-only elsewhere, `HR` full on HR&Payroll/view-only elsewhere, `Technical` Super Admin, `Senior Manager` view+approve across modules, `Manager` HR full + view+approve elsewhere), updated `/api/attendance/approval` + `/attendance` UI + `attendanceActivity.ts` notifications so HR submits attendance and Senior Manager/Manager review & approve.
   Files: `src/middleware.ts`, `src/app/api/attendance/approval/route.ts`, `src/lib/attendanceActivity.ts`, `src/app/attendance/page.tsx`

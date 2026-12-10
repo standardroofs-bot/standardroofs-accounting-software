@@ -92,14 +92,14 @@ async function applyStandardRoofsHierarchyAndBirthdays(companyId: string, compan
     where: {
       companyId,
       companyUnit,
-      OR: [{ employeeCode: "SRE-014" }, { name: { equals: "Ravi", mode: "insensitive" } }],
+      OR: [{ employeeCode: "SR-CTO" }, { employeeCode: "SRE-014" }, { name: { equals: "Ravi", mode: "insensitive" } }],
     },
   });
   if (!ravi) {
     ravi = await prisma.employeeOrLabour.create({
       data: {
-        employeeCode: "SRE-014",
-        empCode: "SRE-014",
+        employeeCode: "SR-CTO",
+        empCode: "SR-CTO",
         name: "Ravi",
         designation: "CTO",
         role: "CTO",
@@ -118,6 +118,8 @@ async function applyStandardRoofsHierarchyAndBirthdays(companyId: string, compan
     ravi = await prisma.employeeOrLabour.update({
       where: { id: ravi.id },
       data: {
+        employeeCode: "SR-CTO",
+        empCode: "SR-CTO",
         designation: "CTO",
         role: "CTO",
         category: "OFFICE_STAFF",
@@ -351,11 +353,11 @@ export async function GET() {
         where: {
           companyId: tenant.companyId,
           companyUnit: tenant.companyUnit,
-          employeeCode: { in: ["SR-CEO", "SRE-014", "SRE-001", "SRE-003", "SRE-004", "SRE-006", "SRE-009", "SRE-010"] },
+          employeeCode: { in: ["SR-CEO", "SR-CTO", "SRE-014", "SRE-001", "SRE-003", "SRE-004", "SRE-006", "SRE-009", "SRE-010"] },
         },
         select: { id: true, employeeCode: true, status: true, designation: true, reportingManagerId: true, dob: true },
       });
-      const raviRow = checkRows.find((r) => r.employeeCode === "SRE-014");
+      const raviRow = checkRows.find((r) => r.employeeCode === "SR-CTO") || checkRows.find((r) => r.employeeCode === "SRE-014");
       const ceoRow = checkRows.find((r) => r.employeeCode === "SR-CEO");
       const thiyaguRow = checkRows.find((r) => r.employeeCode === "SRE-001");
       const periyasamyRow = checkRows.find((r) => r.employeeCode === "SRE-003");
@@ -366,6 +368,7 @@ export async function GET() {
       const needsSync =
         !ceoRow ||
         !raviRow ||
+        raviRow.employeeCode !== "SR-CTO" ||
         raviRow.status !== "ACTIVE" ||
         raviRow.reportingManagerId !== null ||
         (thiyaguRow && !thiyaguRow.reportingManagerId) ||

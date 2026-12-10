@@ -88,7 +88,7 @@ function getTierHeaderGradient(node: OrgNode): string {
   if (r === "ceo" || r.includes("chief executive") || node.employeeCode === "SR-CEO") {
     return "from-amber-500 via-amber-600 to-slate-900";
   }
-  if (r === "cto" || r.includes("chief technology") || node.employeeCode === "SRE-014") {
+  if (r === "cto" || r.includes("chief technology") || node.employeeCode === "SR-CTO" || node.employeeCode === "SRE-014") {
     return "from-indigo-600 via-indigo-700 to-blue-800";
   }
   if (r.includes("senior manager")) {
@@ -126,7 +126,7 @@ function getTierBadge(node: OrgNode): { label: string; cls: string } {
   if (r === "ceo" || r.includes("chief executive") || node.employeeCode === "SR-CEO") {
     return { label: "CEO · Owner", cls: "bg-amber-100 text-amber-900 border-amber-300" };
   }
-  if (r === "cto" || r.includes("chief technology") || node.employeeCode === "SRE-014") {
+  if (r === "cto" || r.includes("chief technology") || node.employeeCode === "SR-CTO" || node.employeeCode === "SRE-014") {
     return { label: "CTO · Owner", cls: "bg-indigo-100 text-indigo-800 border-indigo-200" };
   }
   if (r.includes("senior manager")) {
@@ -617,8 +617,8 @@ export default function OrgChartPage() {
     const foundCeo =
       topLevel.find((n) => n.employeeCode === "SR-CEO" || /^ceo$/i.test(n.role)) || null;
     const foundCto =
-      topLevel.find((n) => n.id !== foundCeo?.id && (n.employeeCode === "SRE-014" || /^cto$/i.test(n.role))) ||
-      nodes.find((n) => n.id !== foundCeo?.id && (n.employeeCode === "SRE-014" || /^cto$/i.test(n.role))) ||
+      topLevel.find((n) => n.id !== foundCeo?.id && (n.employeeCode === "SR-CTO" || n.employeeCode === "SRE-014" || /^cto$/i.test(n.role))) ||
+      nodes.find((n) => n.id !== foundCeo?.id && (n.employeeCode === "SR-CTO" || n.employeeCode === "SRE-014" || /^cto$/i.test(n.role))) ||
       null;
     const foundGowri = nodes.find((n) => n.employeeCode === "SRE-009") || null;
 
