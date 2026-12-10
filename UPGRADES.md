@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-10 | Default Payroll Register to Earned Till Today (Live So-Far Pay)**
+  Defaulted `/payroll` `registerMode` to `"accrued"` (`Earned Till Today (Live Accrual)`) so `Earned Gross` shows actual days worked pay (e.g. `9d pay` = `₹5,000` for Adhi) by default, with `Full Month` shown beneath and `So Far (Nd)` shown even in `Payday Projected` mode.
+  Files: `src/app/payroll/page.tsx`
+
 - **2026-12-10 | Pure Payroll So-Far Math (No Unapproved Prev Bal Leak) & Dec 1–10 Attendance Sync**
   Stopped pulling unapproved/DRAFT prior payroll runs into `lastMonthBalance` (`computePreviousCycleBalanceMap`), kept `soFarNet`/`earnedNetToday` 100% pure current-month earned pay with verified prior due shown separately, and added idempotent `scripts/sync-dec-2026-attendance.ts` syncing Dec 1–10 Office Staff, Tamil Labours, Hindi Crew & Contractors into `local-dev`.
   Files: `src/lib/payrollAttendanceSync.ts`, `src/app/api/payroll/route.ts`, `src/app/payroll/page.tsx`, `scripts/sync-dec-2026-attendance.ts`

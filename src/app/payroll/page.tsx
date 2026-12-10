@@ -239,7 +239,7 @@ export default function StandardPayrollPage() {
   const maskMoney = (val: number) => (isSalaryVisible ? formatINR(val) : "₹••••••");
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [registerMode, setRegisterMode] = useState<"projected" | "accrued">("projected");
+  const [registerMode, setRegisterMode] = useState<"projected" | "accrued">("accrued");
   const [showAddModal, setShowAddModal] = useState(false);
   const [showNewCycleModal, setShowNewCycleModal] = useState(false);
   const [newCycleForm, setNewCycleForm] = useState({
@@ -2909,19 +2909,29 @@ function PayrollTableRow({
           {rowMask(displayGross)}
         </div>
         {isAccruedMode ? (
-          <div className="text-[11px] font-medium text-slate-500 mt-0.5 whitespace-nowrap">
-            Accrued ({todayLabel})
-          </div>
+          <>
+            <div className="text-[11px] font-semibold text-indigo-600 mt-0.5 whitespace-nowrap">
+              {actualMarked}d pay ({todayLabel})
+            </div>
+            <div className="text-[11px] font-medium text-slate-400 mt-0.5 whitespace-nowrap">
+              Full Month: {rowMask(item.grossSalary)}
+            </div>
+          </>
         ) : item.category === "OFFICE" ? (
-          lopDays > 0 || lopAmount > 0 ? (
-            <div className="text-[11px] font-semibold text-rose-600 mt-0.5 whitespace-nowrap">
-              −{rowMask(lopAmount)} LOP
+          <>
+            {lopDays > 0 || lopAmount > 0 ? (
+              <div className="text-[11px] font-semibold text-rose-600 mt-0.5 whitespace-nowrap">
+                −{rowMask(lopAmount)} LOP
+              </div>
+            ) : (
+              <div className="text-[11px] font-semibold text-emerald-700 mt-0.5 whitespace-nowrap">
+                Full Pay
+              </div>
+            )}
+            <div className="text-[11px] font-medium text-indigo-600 mt-0.5 whitespace-nowrap">
+              So Far ({actualMarked}d): {rowMask(earnedTillToday)}
             </div>
-          ) : (
-            <div className="text-[11px] font-semibold text-emerald-700 mt-0.5 whitespace-nowrap">
-              Full Pay
-            </div>
-          )
+          </>
         ) : (
           <div className="text-[11px] font-medium text-slate-500 mt-0.5 whitespace-nowrap">
             {item.daysPresent}d × {rowMask(item.baseRate)}/d
