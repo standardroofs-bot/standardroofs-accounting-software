@@ -80,6 +80,7 @@ const WORKSPACE_MODULES = [
     icon: Users2,
     modules: [
       { key: "labour", label: "Staff & Workers Muster, Attendance & Payroll" },
+      { key: "esign", label: "Standard e-Sign Documents & Templates" },
     ],
   },
   {

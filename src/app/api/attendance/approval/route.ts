@@ -1,7 +1,7 @@
 import { requireTrialWriteAccess } from "@/lib/trial";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUserSession } from "@/lib/auth";
+import { getCurrentUserSession, hasModulePermission } from "@/lib/auth";
 import { getActiveTenantContext } from "@/lib/tenant";
 import { recordAttendanceAuditAndNotify } from "@/lib/attendanceActivity";
 import { getTodayISTDateString } from "@/lib/payrollAttendanceSync";
@@ -21,8 +21,15 @@ export async function POST(request: Request) {
     const remarks = body.remarks ? String(body.remarks).trim() : null;
     const targetDate = new Date(`${dateStr}T00:00:00.000Z`);
 
-    const canSubmit = ["SUPER_ADMIN", "MANAGING_DIRECTOR", "HR_MANAGER"].includes(session.role);
-    const canApprove = ["SUPER_ADMIN", "MANAGING_DIRECTOR", "PROJECT_MANAGER"].includes(session.role);
+    const canSubmit =
+      hasModulePermission(session, "labour", "create") ||
+      hasModulePermission(session, "labour", "edit") ||
+      ["SUPER_ADMIN", "MANAGING_DIRECTOR", "HR_MANAGER"].includes(session.role);
+    const canApprove =
+      (hasModulePermission(session, "labour", "approve") ||
+        hasModulePermission(session, "approvals", "approve") ||
+        ["SUPER_ADMIN", "MANAGING_DIRECTOR", "PROJECT_MANAGER"].includes(session.role)) &&
+      session.role !== "HR_MANAGER";
 
     if (action === "submit") {
       if (!canSubmit) {

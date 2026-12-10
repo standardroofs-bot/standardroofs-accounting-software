@@ -10,6 +10,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Authentication required" }, { status: 401 });
     }
 
+    // A forced password reset must not be bypassable by switching company and re-minting the token.
+    if (session.mustChangePassword) {
+      return NextResponse.json(
+        { success: false, error: "Password reset required before switching organization." },
+        { status: 403 }
+      );
+    }
+
     const body = await req.json();
     const requestedCompanyId = String(body.companyId || "").trim();
     if (!requestedCompanyId) {
@@ -48,6 +56,7 @@ export async function POST(req: NextRequest) {
       activeCompanyId: targetAccess.id,
       allowedCompanyIds: allowedCompanies.map((c) => c.id),
       permissions,
+      mustChangePassword: Boolean(user.mustChangePassword),
     });
 
     const response = NextResponse.json({
@@ -56,19 +65,20 @@ export async function POST(req: NextRequest) {
       allowedCompanies,
     });
 
+    // Keep cookie lifetime aligned with the 12h JWT lifetime.
     response.cookies.set(COOKIE_NAME, token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
-      maxAge: 30 * 24 * 60 * 60,
+      maxAge: 12 * 60 * 60,
     });
     response.cookies.set(ACTIVE_COMPANY_COOKIE, targetAccess.id, {
       httpOnly: false,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
-      maxAge: 30 * 24 * 60 * 60,
+      maxAge: 12 * 60 * 60,
     });
 
     return response;

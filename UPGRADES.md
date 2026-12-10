@@ -2,6 +2,14 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-10 | Granular Workspace Permissions & Attendance Approval Flow for 5 Role Logins**
+  Configured exact workspace permissions (`Accounts` full on finance/view-only elsewhere, `HR` full on HR&Payroll/view-only elsewhere, `Technical` Super Admin, `Senior Manager` view+approve across modules, `Manager` HR full + view+approve elsewhere), updated `/api/attendance/approval` + `/attendance` UI + `attendanceActivity.ts` notifications so HR submits attendance and Senior Manager/Manager review & approve.
+  Files: `src/middleware.ts`, `src/app/api/attendance/approval/route.ts`, `src/lib/attendanceActivity.ts`, `src/app/attendance/page.tsx`
+
+- **2026-12-10 | Owner Status for Ravi/CEO, Org Chart Roles & Granular RBAC Permission Enforcement**
+  Marked Ravi (`SRE-014` CTO) and Prabhakaran T (`SR-CEO` CEO) as Owners across Standard People (`isOwnerPerson`, hiding Employment Status toggles and guarding `PATCH /api/labour`); updated Org Chart roles/badges for Sri Manikandan (`Team Lead - Technical Team & AI Project Lead`), Periyasamy (`Project Lead & Accountant`), Adhi & Kavinkumar (`AI Engineer`), Kaviya (`AI Engineer & Inventory Management`), Monika (`HR`), and Sabari (`Digital Marketer`); removed hardcoded `HR_MANAGER` middleware/Sidebar bypasses so `User.permissions` strictly controls route, dashboard, and sidebar visibility.
+  Files: `src/lib/workforceOrg.ts`, `src/app/people/page.tsx`, `src/app/api/labour/route.ts`, `src/app/api/labour/org-chart/route.ts`, `src/app/people/org-chart/page.tsx`, `src/middleware.ts`, `src/components/layout/Sidebar.tsx`, `src/app/page.tsx`, `src/app/users/page.tsx`
+
 - **2026-12-09 | Org Chart Viewport Scroll, Top Clearance, True Scaled Wrapper & Pan Isolation**
   Removed `justify-center` negative-scroll overflow bug on `/people/org-chart`, added `px-24 pt-12 pb-20` + `scroll-mt-24` clearance below the sticky toolbar so `CEO` + `CTO` cards are never clipped, wrapped `treeInnerRef` (`origin-top-left`) in a `ResizeObserver`-measured spacer `div` (`width: w * zoom`, `height: h * zoom`) with `mx-auto` and programmatic `centerCanvas` scroll centering, added `Expand All / Collapse Field Crews` toggle, and standardized card width to `w-[230px]` with background click-and-drag panning.
   Files: `src/app/people/org-chart/page.tsx`

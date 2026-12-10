@@ -168,6 +168,7 @@ export default function AttendancePage() {
   const [showTodayRollCall, setShowTodayRollCall] = useState<boolean>(false);
   const [activeFilter, setActiveFilter] = useState<"active" | "inactive" | "all">("active");
   const [currentUserRole, setCurrentUserRole] = useState<string>("");
+  const [currentUserPermissions, setCurrentUserPermissions] = useState<Record<string, any> | null>(null);
   const [batchApproval, setBatchApproval] = useState<any>(null);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [approvalActionLoading, setApprovalActionLoading] = useState(false);
@@ -388,6 +389,7 @@ export default function AttendancePage() {
         if (d.success) {
           const role = String(d.user?.role || "").toUpperCase();
           setCurrentUserRole(role);
+          setCurrentUserPermissions(d.user?.permissions || null);
           if (role === "SUPER_ADMIN" || role === "MANAGING_DIRECTOR") {
             setCanRevealWages(true);
           }
@@ -1584,7 +1586,8 @@ export default function AttendancePage() {
               <Users2 size={14} className="text-emerald-600" />
               <span>Manage Active / Leave Roster</span>
             </button>
-            {["SUPER_ADMIN", "MANAGING_DIRECTOR", "PROJECT_MANAGER", "HR_MANAGER"].includes(currentUserRole) && (
+            {(["SUPER_ADMIN", "MANAGING_DIRECTOR", "PROJECT_MANAGER", "HR_MANAGER"].includes(currentUserRole) ||
+              Boolean(currentUserPermissions?.labour?.approve || currentUserPermissions?.approvals?.approve)) && (
               <button
                 type="button"
                 onClick={() => setShowChangeLog((v) => !v)}
@@ -2078,7 +2081,8 @@ export default function AttendancePage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {["HR_MANAGER", "SUPER_ADMIN", "SITE_SUPERVISOR"].includes(currentUserRole) &&
+          {(["HR_MANAGER", "SUPER_ADMIN", "SITE_SUPERVISOR"].includes(currentUserRole) ||
+            Boolean(currentUserPermissions?.labour?.create || currentUserPermissions?.labour?.edit)) &&
             (!batchApproval || batchApproval.status === "DRAFT" || batchApproval.status === "CHANGES_REQUESTED") && (
               <button
                 type="button"
@@ -2091,8 +2095,12 @@ export default function AttendancePage() {
               </button>
             )}
 
-          {["MANAGING_DIRECTOR", "PROJECT_MANAGER", "SUPER_ADMIN"].includes(currentUserRole) &&
-            batchApproval?.status !== "APPROVED" && (
+          {((["MANAGING_DIRECTOR", "PROJECT_MANAGER", "SUPER_ADMIN"].includes(currentUserRole) ||
+            Boolean(currentUserPermissions?.labour?.approve || currentUserPermissions?.approvals?.approve)) &&
+            currentUserRole !== "HR_MANAGER") &&
+            batchApproval?.status !== "APPROVED" &&
+            (batchApproval?.status === "PENDING_REVIEW" ||
+              ["SUPER_ADMIN", "MANAGING_DIRECTOR"].includes(currentUserRole) ? (
               <>
                 <button
                   type="button"
@@ -2113,12 +2121,18 @@ export default function AttendancePage() {
                   <span>Request Changes</span>
                 </button>
               </>
-            )}
+            ) : (
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                Awaiting HR submission to approve
+              </span>
+            ))}
         </div>
       </div>
 
       {/* 3.6. EXPANDABLE WHO CHANGED WHAT (ATTENDANCE AUDIT & CHANGE LOG) */}
-      {showChangeLog && ["SUPER_ADMIN", "MANAGING_DIRECTOR", "PROJECT_MANAGER", "HR_MANAGER"].includes(currentUserRole) && (
+      {showChangeLog &&
+        (["SUPER_ADMIN", "MANAGING_DIRECTOR", "PROJECT_MANAGER", "HR_MANAGER"].includes(currentUserRole) ||
+          Boolean(currentUserPermissions?.labour?.approve || currentUserPermissions?.approvals?.approve)) && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border-2 border-blue-200 dark:border-blue-800 p-4 shadow-sm space-y-3 animate-in fade-in slide-in-from-top-2">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
             <div className="flex items-center gap-2">

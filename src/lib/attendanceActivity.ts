@@ -2,9 +2,13 @@ import { prisma } from "@/lib/prisma";
 
 const STAKEHOLDER_EMAILS = [
   "monika@standardroofs.in",
+  "hr@standardroofs.in",
   "gowrishanker.g@standardroofs.in",
+  "seniormanager@standardroofs.in",
   "sivakumar@standardroofs.in",
+  "manager@standardroofs.in",
   "srimanikandan@standardroofs.in",
+  "technical@standardroofs.in",
 ];
 
 export function formatISTTimestamp(date: Date = new Date()): string {

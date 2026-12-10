@@ -14,6 +14,20 @@ export const CONTROLLED_DESIGNATIONS = [
   "Office Staff",
 ] as const;
 
+export function isOwnerPerson(person: {
+  employeeCode?: string | null;
+  code?: string | null;
+  designation?: string | null;
+  role?: string | null;
+}): boolean {
+  const code = String(person.employeeCode || person.code || "").trim().toUpperCase();
+  if (code === "SR-CEO" || code === "SR-CTO" || code === "SRE-014") {
+    return true;
+  }
+  const roleStr = String(person.designation || person.role || "").trim().toLowerCase();
+  return /^(ceo|cto|owner|co-owner|founder|co-founder)$/.test(roleStr);
+}
+
 export async function validateReportingManagerNoCycle(
   db: any,
   employeeId: string | null | undefined,

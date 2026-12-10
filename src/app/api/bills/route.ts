@@ -1,12 +1,24 @@
+import { getActiveTenantContext, STANDARD_ROOFS_COMPANY_ID } from "@/lib/tenant";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { postDoubleEntryTransaction, getNextVoucherNumber } from "@/lib/accounting";
 import { calculateGST, COMPANY_GST_STATE_CODE } from "@/lib/gst";
 import { toDecimal, Decimal } from "@/lib/decimal";
+import { requireAuthorizedSession } from "@/lib/rbac";
 import { VoucherType } from "@prisma/client";
 
 export async function GET(request: Request) {
+  const tenant = await getActiveTenantContext();
+  if (!tenant.session || !tenant.companyId) {
+    return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+  }
+  if (tenant.companyId !== STANDARD_ROOFS_COMPANY_ID) {
+    return NextResponse.json({ success: true, bills: [] });
+  }
   try {
+    const auth = await requireAuthorizedSession("suppliers", "VIEW");
+    if (auth.error) return auth.error;
+
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
 
@@ -34,6 +46,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAuthorizedSession("suppliers", "CREATE");
+    if (auth.error) return auth.error;
+
     const body = await request.json();
     const {
       supplierId,
@@ -52,7 +67,6 @@ export async function POST(request: Request) {
 
     const supplier = await prisma.supplier.findUniqueOrThrow({ where: { id: supplierId } });
     const fy = await prisma.financialYear.findFirstOrThrow({ where: { isCurrent: true } });
-    const defaultUser = await prisma.user.findFirstOrThrow();
 
     // Accounts
     const apAccount = await prisma.account.findUniqueOrThrow({ where: { code: "2010" } }); // Accounts Payable
@@ -179,7 +193,7 @@ export async function POST(request: Request) {
       date: date ? new Date(date) : new Date(),
       narration: `Purchase Bill ${billNumber}: ${supplier.name} - ${vendorInvoiceNumber || ""}`,
       referenceNumber: vendorInvoiceNumber || undefined,
-      createdById: defaultUser.id,
+      createdById: auth.session.userId,
       lines: journalLines,
     });
 

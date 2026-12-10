@@ -65,11 +65,13 @@ const DESIGNATION_OPTIONS = [
   "CTO",
   "Senior Manager",
   "Manager",
-  "Team Lead",
+  "Team Lead - Technical Team & AI Project Lead",
+  "Project Lead & Accountant",
   "AI Engineer",
+  "AI Engineer & Inventory Management",
+  "HR",
+  "Digital Marketer",
   "Supervisor",
-  "Accountant",
-  "HR Coordinator",
   "Site Supervisor",
   "Office Staff",
   "Welder",
@@ -98,8 +100,20 @@ function getTierHeaderGradient(node: OrgNode): string {
   if (r.includes("supervisor")) {
     return "from-violet-600 to-purple-700";
   }
-  if (r.includes("lead") || r.includes("ai engineer") || node.employeeCode === "SRE-006") {
+  if (r.includes("technical team") || r.includes("ai project lead") || node.employeeCode === "SRE-006") {
     return "from-emerald-600 to-teal-700";
+  }
+  if (r.includes("project lead") && r.includes("accountant")) {
+    return "from-sky-600 to-blue-700";
+  }
+  if (r.includes("ai engineer")) {
+    return "from-teal-600 to-emerald-700";
+  }
+  if (r === "hr" || r.includes("human resource")) {
+    return "from-rose-500 to-pink-600";
+  }
+  if (r.includes("digital market")) {
+    return "from-fuchsia-600 to-purple-700";
   }
   return "from-slate-600 to-slate-700";
 }
@@ -110,10 +124,10 @@ function getTierBadge(node: OrgNode): { label: string; cls: string } {
   }
   const r = (node.role || "").toLowerCase();
   if (r === "ceo" || r.includes("chief executive") || node.employeeCode === "SR-CEO") {
-    return { label: "CEO", cls: "bg-amber-100 text-amber-900 border-amber-300" };
+    return { label: "CEO · Owner", cls: "bg-amber-100 text-amber-900 border-amber-300" };
   }
   if (r === "cto" || r.includes("chief technology") || node.employeeCode === "SRE-014") {
-    return { label: "CTO", cls: "bg-indigo-100 text-indigo-800 border-indigo-200" };
+    return { label: "CTO · Owner", cls: "bg-indigo-100 text-indigo-800 border-indigo-200" };
   }
   if (r.includes("senior manager")) {
     return { label: "Senior Manager", cls: "bg-blue-100 text-blue-800 border-blue-200" };
@@ -124,8 +138,23 @@ function getTierBadge(node: OrgNode): { label: string; cls: string } {
   if (r.includes("supervisor")) {
     return { label: "Supervisor", cls: "bg-violet-100 text-violet-800 border-violet-200" };
   }
-  if (r.includes("lead") || r.includes("ai engineer") || node.employeeCode === "SRE-006") {
-    return { label: "Team Lead / AI Eng", cls: "bg-emerald-100 text-emerald-800 border-emerald-200" };
+  if (r.includes("technical team") || r.includes("ai project lead") || node.employeeCode === "SRE-006") {
+    return { label: "Technical & AI Lead", cls: "bg-emerald-100 text-emerald-800 border-emerald-200" };
+  }
+  if (r.includes("project lead") && r.includes("accountant")) {
+    return { label: "Project Lead & Accounts", cls: "bg-sky-100 text-sky-800 border-sky-200" };
+  }
+  if (r.includes("inventory")) {
+    return { label: "AI Eng & Inventory", cls: "bg-teal-100 text-teal-800 border-teal-200" };
+  }
+  if (r.includes("ai engineer")) {
+    return { label: "AI Engineer", cls: "bg-emerald-50 text-emerald-800 border-emerald-200" };
+  }
+  if (r === "hr" || r.includes("human resource")) {
+    return { label: "HR", cls: "bg-rose-100 text-rose-800 border-rose-200" };
+  }
+  if (r.includes("digital market")) {
+    return { label: "Digital Marketer", cls: "bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200" };
   }
   if (node.category === "TAMIL_LABOUR") {
     return { label: "Tamil Labour", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" };

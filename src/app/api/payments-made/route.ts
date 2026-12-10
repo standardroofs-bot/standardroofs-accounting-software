@@ -2,10 +2,14 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { postDoubleEntryTransaction, getNextVoucherNumber } from "@/lib/accounting";
 import { toDecimal, Decimal } from "@/lib/decimal";
+import { requireAuthorizedSession } from "@/lib/rbac";
 import { VoucherType } from "@prisma/client";
 
 export async function GET(request: Request) {
   try {
+    const auth = await requireAuthorizedSession("suppliers", "VIEW");
+    if (auth.error) return auth.error;
+
     const { searchParams } = new URL(request.url);
     const supplierId = searchParams.get("supplierId");
 
@@ -37,6 +41,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAuthorizedSession("suppliers", "CREATE");
+    if (auth.error) return auth.error;
+
     const body = await request.json();
     const {
       purchaseBillId,
@@ -65,7 +72,6 @@ export async function POST(request: Request) {
     });
 
     const fy = await prisma.financialYear.findFirstOrThrow({ where: { isCurrent: true } });
-    const defaultUser = await prisma.user.findFirstOrThrow();
 
     // Accounts
     const apAccount = await prisma.account.findUniqueOrThrow({ where: { code: "2010" } }); // Accounts Payable
@@ -135,7 +141,7 @@ export async function POST(request: Request) {
       date: paymentDate ? new Date(paymentDate) : new Date(),
       narration: `Vendor Payout ${paymentNumber} for Bill ${bill.billNumber}: ${bill.supplier.name}`,
       referenceNumber: referenceNumber || undefined,
-      createdById: defaultUser.id,
+      createdById: auth.session.userId,
       lines: journalLines,
     });
 

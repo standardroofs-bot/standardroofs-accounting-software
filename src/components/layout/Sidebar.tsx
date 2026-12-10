@@ -362,13 +362,6 @@ export function Sidebar() {
 
   // Automatic Workspace Detection based on route
   useEffect(() => {
-    if (currentUser?.role === "HR_MANAGER") {
-      if (currentWorkspace !== "hr_payroll") {
-        setCurrentWorkspace("hr_payroll");
-      }
-      return;
-    }
-
     if (
       pathname.startsWith("/projects") ||
       pathname.startsWith("/machines") ||
@@ -401,42 +394,48 @@ export function Sidebar() {
     setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const isModuleAllowed = (item: NavItem) => {
-    if (!currentUser) return true;
-    const role = currentUser.role;
-    if (role === "SUPER_ADMIN" || role === "MANAGING_DIRECTOR") return true;
-
-    if (role === "HR_MANAGER") {
-      return ["labour", "attendance", "payroll", "advances", "recycle_bin", "esign"].includes(item.moduleKey);
+  const resolvePermissionKey = (moduleKey: string): string => {
+    if (moduleKey === "attendance" || moduleKey === "payroll" || moduleKey === "recycle_bin") {
+      return "labour";
     }
-    if (role === "EMPLOYEE") {
-      return false;
-    }
-
-    if (currentUser.permissions && currentUser.permissions[item.moduleKey] !== undefined) {
-      return !!currentUser.permissions[item.moduleKey]?.view;
-    }
-
-    if (role === "SITE_SUPERVISOR") {
-      return ["expenses", "machines", "fleet"].includes(item.moduleKey);
-    }
-    if (role === "ACCOUNTANT") {
-      return item.moduleKey !== "users" && item.moduleKey !== "settings";
-    }
-
-    return true;
+    return moduleKey;
   };
 
-  const isHr = currentUser?.role === "HR_MANAGER";
-  const accessibleWorkspaces = isHr
-    ? WORKSPACES.filter((w) => w.id === "hr_payroll")
+  const isModuleAllowed = (item: NavItem) => {
+    if (!currentUser) return false;
+    const role = currentUser.role;
+    if (role === "SUPER_ADMIN" || role === "MANAGING_DIRECTOR") return true;
+    if (role === "EMPLOYEE") return false;
+
+    const permKey = resolvePermissionKey(item.moduleKey);
+    if (currentUser.permissions) {
+      return !!currentUser.permissions[permKey]?.view;
+    }
+
+    if (role === "HR_MANAGER") {
+      return ["labour", "advances", "expenses", "machines", "approvals", "esign"].includes(permKey);
+    }
+    if (role === "SITE_SUPERVISOR") {
+      return ["expenses", "machines", "fleet"].includes(permKey);
+    }
+    if (role === "ACCOUNTANT") {
+      return permKey !== "users" && permKey !== "settings";
+    }
+
+    return false;
+  };
+
+  const accessibleWorkspaces = currentUser
+    ? WORKSPACES.filter((w) => w.groups.some((g) => g.items.some((item) => isModuleAllowed(item))))
     : WORKSPACES;
 
+  const isSingleWorkspaceOnly = accessibleWorkspaces.length <= 1;
+
   const activeWsConfig =
-    accessibleWorkspaces.find((w) => w.id === currentWorkspace) || accessibleWorkspaces[0];
+    accessibleWorkspaces.find((w) => w.id === currentWorkspace) || accessibleWorkspaces[0] || WORKSPACES[0];
 
   const displayedGroups =
-    !isHr && currentWorkspace === "all"
+    !isSingleWorkspaceOnly && currentWorkspace === "all"
       ? accessibleWorkspaces.flatMap((w) => w.groups)
       : activeWsConfig.groups;
 
@@ -593,7 +592,7 @@ export function Sidebar() {
                   );
                 })}
 
-                {!isHr && (
+                {!isSingleWorkspaceOnly && (
                   <div className="border-t border-slate-100 my-1 pt-1">
                     <button
                       onClick={() => handleSwitchWorkspace("all")}

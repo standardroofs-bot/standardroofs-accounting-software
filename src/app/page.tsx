@@ -4,6 +4,7 @@ import { toDecimal } from "@/lib/decimal";
 import { AccountType } from "@prisma/client";
 import { HomeVisualDashboard } from "@/components/dashboard/HomeVisualDashboard";
 import { getActiveTenantContext, STANDARD_ROOFS_COMPANY_ID } from "@/lib/tenant";
+import { hasModulePermission } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,15 @@ export default async function DashboardPage() {
   const tenant = await getActiveTenantContext();
   if (!tenant.session || !tenant.companyId) {
     redirect("/login");
+  }
+
+  if (!hasModulePermission(tenant.session, "dashboard", "view")) {
+    if (tenant.session.role === "EMPLOYEE") redirect("/my-attendance");
+    if (hasModulePermission(tenant.session, "labour", "view")) redirect("/attendance");
+    if (hasModulePermission(tenant.session, "projects", "view")) redirect("/projects");
+    if (hasModulePermission(tenant.session, "expenses", "view")) redirect("/expenses");
+    if (hasModulePermission(tenant.session, "invoices", "view")) redirect("/invoices");
+    redirect("/my-attendance");
   }
 
   const companyRecord = await prisma.company.findUnique({

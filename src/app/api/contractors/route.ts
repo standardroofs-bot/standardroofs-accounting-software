@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireAuthorizedSession } from "@/lib/rbac";
 
 export async function GET() {
   try {
+    const auth = await requireAuthorizedSession("projects", "VIEW");
+    if (auth.error) return auth.error;
+
     const teams = await prisma.subContractor.findMany({
       include: {
         entries: {
@@ -42,6 +46,9 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireAuthorizedSession("projects", "CREATE");
+    if (auth.error) return auth.error;
+
     const body = await request.json();
     const {
       name,

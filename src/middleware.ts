@@ -89,6 +89,8 @@ const ROUTE_MODULE_MAP: Record<string, ModuleKey> = {
   "/api/payroll": "labour",
   "/attendance": "labour",
   "/api/attendance": "labour",
+  "/recycle-bin": "labour",
+  "/api/recycle-bin": "labour",
   "/vouchers": "vouchers",
   "/api/vouchers": "vouchers",
   "/accounts": "accounts",
@@ -342,53 +344,10 @@ export async function middleware(request: NextRequest) {
     return applyGatewayHeaders(NextResponse.next(), requestId, startTime, rateLimitInfo);
   }
 
-  // 5.2 Strict Role Isolation for HR_MANAGER (Tier 2: HR, Attendance & Payroll Workspace Only)
-  if (session.role === "HR_MANAGER") {
-    const isHrAllowed =
-      pathname === "/attendance" ||
-      pathname.startsWith("/attendance/") ||
-      pathname === "/people" ||
-      pathname.startsWith("/people/") ||
-      pathname === "/labour" ||
-      pathname.startsWith("/labour/") ||
-      pathname === "/payroll" ||
-      pathname.startsWith("/payroll/") ||
-      pathname === "/recycle-bin" ||
-      pathname.startsWith("/recycle-bin/") ||
-      pathname === "/my-attendance" ||
-      pathname.startsWith("/my-attendance/") ||
-      pathname.startsWith("/api/attendance") ||
-      pathname.startsWith("/api/labour") ||
-      pathname.startsWith("/api/upload") ||
-      pathname.startsWith("/api/leave-requests") ||
-      pathname.startsWith("/api/recycle-bin") ||
-      pathname.startsWith("/api/users/password") ||
-      pathname.startsWith("/api/payroll") ||
-      pathname.startsWith("/api/notifications") ||
-      pathname === "/api/auth/me" ||
-      pathname === "/api/auth/logout" ||
-      pathname === "/api/health";
-
-    if (!isHrAllowed) {
-      if (pathname.startsWith("/api/")) {
-        return applyGatewayHeaders(
-          NextResponse.json(
-            { success: false, error: "Access Denied: HR Department accounts are restricted to HR, Attendance & Payroll." },
-            { status: 403 }
-          ),
-          requestId,
-          startTime,
-          rateLimitInfo
-        );
-      }
-      return applyGatewayHeaders(NextResponse.redirect(publicUrl("/attendance", request)), requestId, startTime);
-    }
-    return applyGatewayHeaders(NextResponse.next(), requestId, startTime, rateLimitInfo);
-  }
-
-  // 5.3 Allow Project Manager & Site Supervisor access to Attendance & Notifications
+  // 5.2 Allow Project Manager & Site Supervisor access to Attendance unless explicitly revoked in custom permissions
   if (
     (session.role === "PROJECT_MANAGER" || session.role === "SITE_SUPERVISOR") &&
+    session.permissions?.labour?.view !== false &&
     (pathname === "/attendance" ||
       pathname.startsWith("/attendance/") ||
       pathname.startsWith("/api/attendance") ||
@@ -398,6 +357,25 @@ export async function middleware(request: NextRequest) {
   }
 
   // 6. Granular Action-Level Module Permission Enforcement
+  if (pathname === "/api/attendance/approval" && method === "POST") {
+    const canTouchApproval =
+      hasModulePermission(session, "labour", "create") ||
+      hasModulePermission(session, "labour", "approve") ||
+      hasModulePermission(session, "approvals", "approve");
+    if (!canTouchApproval) {
+      return applyGatewayHeaders(
+        NextResponse.json(
+          { success: false, error: "Access Denied: You do not have permission for attendance approvals." },
+          { status: 403 }
+        ),
+        requestId,
+        startTime,
+        rateLimitInfo
+      );
+    }
+    return withIdleRefresh(NextResponse.next());
+  }
+
   const requiredAction: "view" | "create" | "edit" | "approve" =
     method === "POST"
       ? pathname.includes("/approve") || pathname.includes("/reverse") || pathname.includes("/fy-lock") || pathname.includes("/backup")
@@ -425,11 +403,20 @@ export async function middleware(request: NextRequest) {
             rateLimitInfo
           );
         }
-        // Redirect unauthorized page access to allowed landing page
-        if (session.role === "SITE_SUPERVISOR") {
-          return applyGatewayHeaders(NextResponse.redirect(publicUrl("/expenses", request)), requestId, startTime);
-        }
-        return applyGatewayHeaders(NextResponse.redirect(publicUrl("/", request)), requestId, startTime);
+        // Redirect unauthorized page access to an allowed landing page
+        const fallbackPath =
+          session.role === "SITE_SUPERVISOR"
+            ? "/expenses"
+            : hasModulePermission(session, "dashboard", "view")
+            ? "/"
+            : hasModulePermission(session, "labour", "view")
+            ? "/attendance"
+            : hasModulePermission(session, "projects", "view")
+            ? "/projects"
+            : hasModulePermission(session, "expenses", "view")
+            ? "/expenses"
+            : "/my-attendance";
+        return applyGatewayHeaders(NextResponse.redirect(publicUrl(fallbackPath, request)), requestId, startTime);
       }
       break;
     }

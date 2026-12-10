@@ -55,6 +55,7 @@ import QuickEmployeeAdvanceModal from "@/components/advances/QuickEmployeeAdvanc
 import { exportToExcel } from "@/lib/exportUtils";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
 import { InitialsAvatar } from "@/components/ui/ErpPrimitives";
+import { isOwnerPerson } from "@/lib/workforceOrg";
 import {
   toTitleCase,
   getTwoLetterInitials,
@@ -1430,8 +1431,13 @@ export default function LabourWorkforceMasterPage() {
                                 </div>
 
                                 <div className="min-w-0">
-                                  <div className="font-semibold text-[14px] text-slate-900 dark:text-slate-100 group-hover:text-indigo-700 transition truncate">
-                                    {displayName}
+                                  <div className="flex items-center gap-1.5 font-semibold text-[14px] text-slate-900 dark:text-slate-100 group-hover:text-indigo-700 transition truncate">
+                                    <span className="truncate">{displayName}</span>
+                                    {isOwnerPerson(w) && (
+                                      <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-300 text-[9.5px] font-extrabold uppercase tracking-wider">
+                                        Owner
+                                      </span>
+                                    )}
                                   </div>
                                   <div className="text-[11.5px] text-slate-500 font-medium truncate max-w-[220px] mt-0.5">
                                     <span className="font-mono text-slate-600">{w.employeeCode || w.code || "—"}</span>
@@ -1805,8 +1811,23 @@ export default function LabourWorkforceMasterPage() {
                         </div>
                       </div>
 
-                      {/* Employment Status: Active | On Leave (Inactive) | Relieved */}
+                      {/* Employment Status: hidden for Owners (CEO / CTO), shown for employees */}
                       {!isContractor && (
+                        isOwnerPerson(sw) ? (
+                          <div className="p-3 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex items-center justify-between gap-2">
+                            <div>
+                              <div className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                                Co-Owner / Executive Partner
+                              </div>
+                              <div className="text-[11px] text-amber-700 dark:text-amber-300">
+                                Owner profile (not an employee)
+                              </div>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-extrabold uppercase tracking-wider">
+                              Owner
+                            </span>
+                          </div>
+                        ) : (
                         <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
                           <div className="flex items-center justify-between gap-2">
                             <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
@@ -1870,6 +1891,7 @@ export default function LabourWorkforceMasterPage() {
                             })}
                           </div>
                         </div>
+                        )
                       )}
 
                       {/* Current Month Attendance Summary */}
@@ -2043,13 +2065,20 @@ export default function LabourWorkforceMasterPage() {
                             </button>
 
                             <div className="min-w-0">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedWorkerForKyc(w)}
-                                className="font-semibold text-slate-900 dark:text-slate-100 hover:text-indigo-600 transition text-left cursor-pointer text-[14.5px] truncate block max-w-[175px]"
-                              >
-                                {displayName}
-                              </button>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedWorkerForKyc(w)}
+                                  className="font-semibold text-slate-900 dark:text-slate-100 hover:text-indigo-600 transition text-left cursor-pointer text-[14.5px] truncate block max-w-[140px]"
+                                >
+                                  {displayName}
+                                </button>
+                                {isOwnerPerson(w) && (
+                                  <span className="shrink-0 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-extrabold uppercase">
+                                    Owner
+                                  </span>
+                                )}
+                              </div>
                               <div className="flex items-center gap-1.5 mt-0.5">
                                 <span className="font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10.5px]">
                                   {w.employeeCode || w.code || "—"}
@@ -2555,20 +2584,25 @@ export default function LabourWorkforceMasterPage() {
                         </select>
                       </div>
 
-                      <div>
-                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                          Employment Status
-                        </label>
-                        <select
-                          value={formData.employmentStatus}
-                          onChange={(e) => setFormData({ ...formData, employmentStatus: e.target.value })}
-                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold outline-none focus:border-blue-500"
-                        >
-                          <option value="ACTIVE">ACTIVE</option>
-                          <option value="INACTIVE">INACTIVE (On Leave)</option>
-                          <option value="RELIEVED">RELIEVED</option>
-                        </select>
-                      </div>
+                      {!isOwnerPerson({
+                        employeeCode: formData.employeeCode,
+                        designation: formData.designation,
+                      }) && (
+                        <div>
+                          <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                            Employment Status
+                          </label>
+                          <select
+                            value={formData.employmentStatus}
+                            onChange={(e) => setFormData({ ...formData, employmentStatus: e.target.value })}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold outline-none focus:border-blue-500"
+                          >
+                            <option value="ACTIVE">ACTIVE</option>
+                            <option value="INACTIVE">INACTIVE (On Leave)</option>
+                            <option value="RELIEVED">RELIEVED</option>
+                          </select>
+                        </div>
+                      )}
 
                       {formData.category === "OFFICE_STAFF" ? (
                         <div>

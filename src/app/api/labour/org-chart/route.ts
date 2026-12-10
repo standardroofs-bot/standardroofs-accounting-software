@@ -203,15 +203,44 @@ async function applyStandardRoofsHierarchyAndBirthdays(companyId: string, compan
     );
   }
 
-  for (const rep of [periyasamy, monika, sabari]) {
-    if (rep && sivakumar) {
-      updates.push(
-        prisma.employeeOrLabour.update({
-          where: { id: rep.id },
-          data: { reportingManagerId: sivakumar.id, secondaryManagerId: null },
-        })
-      );
-    }
+  if (periyasamy && sivakumar) {
+    updates.push(
+      prisma.employeeOrLabour.update({
+        where: { id: periyasamy.id },
+        data: {
+          reportingManagerId: sivakumar.id,
+          secondaryManagerId: null,
+          designation: "Project Lead & Accountant",
+          role: "Project Lead & Accountant",
+        },
+      })
+    );
+  }
+  if (monika && sivakumar) {
+    updates.push(
+      prisma.employeeOrLabour.update({
+        where: { id: monika.id },
+        data: {
+          reportingManagerId: sivakumar.id,
+          secondaryManagerId: null,
+          designation: "HR",
+          role: "HR",
+        },
+      })
+    );
+  }
+  if (sabari && sivakumar) {
+    updates.push(
+      prisma.employeeOrLabour.update({
+        where: { id: sabari.id },
+        data: {
+          reportingManagerId: sivakumar.id,
+          secondaryManagerId: null,
+          designation: "Digital Marketer",
+          role: "Digital Marketer",
+        },
+      })
+    );
   }
 
   if (sriMani) {
@@ -221,22 +250,52 @@ async function applyStandardRoofsHierarchyAndBirthdays(companyId: string, compan
         data: {
           reportingManagerId: ceo.id,
           secondaryManagerId: null,
-          designation: "AI Engineer / Team Lead",
-          role: "AI Engineer / Team Lead",
+          designation: "Team Lead - Technical Team & AI Project Lead",
+          role: "Team Lead - Technical Team & AI Project Lead",
         },
       })
     );
   }
 
-  for (const rep of [kaviya, adhi, kavin]) {
-    if (rep && sriMani) {
-      updates.push(
-        prisma.employeeOrLabour.update({
-          where: { id: rep.id },
-          data: { reportingManagerId: sriMani.id, secondaryManagerId: null },
-        })
-      );
-    }
+  if (adhi && sriMani) {
+    updates.push(
+      prisma.employeeOrLabour.update({
+        where: { id: adhi.id },
+        data: {
+          reportingManagerId: sriMani.id,
+          secondaryManagerId: null,
+          designation: "AI Engineer",
+          role: "AI Engineer",
+        },
+      })
+    );
+  }
+  if (kavin && sriMani) {
+    updates.push(
+      prisma.employeeOrLabour.update({
+        where: { id: kavin.id },
+        data: {
+          reportingManagerId: sriMani.id,
+          secondaryManagerId: null,
+          designation: "AI Engineer",
+          role: "AI Engineer",
+        },
+      })
+    );
+  }
+  if (kaviya && sriMani) {
+    updates.push(
+      prisma.employeeOrLabour.update({
+        where: { id: kaviya.id },
+        data: {
+          name: "Kaviya",
+          reportingManagerId: sriMani.id,
+          secondaryManagerId: null,
+          designation: "AI Engineer & Inventory Management",
+          role: "AI Engineer & Inventory Management",
+        },
+      })
+    );
   }
 
   const fieldWorkers = all.filter((e) => e.category === "TAMIL_LABOUR" || e.category === "HINDI_LABOUR");
@@ -292,22 +351,28 @@ export async function GET() {
         where: {
           companyId: tenant.companyId,
           companyUnit: tenant.companyUnit,
-          employeeCode: { in: ["SR-CEO", "SRE-014", "SRE-001", "SRE-006", "SRE-009"] },
+          employeeCode: { in: ["SR-CEO", "SRE-014", "SRE-001", "SRE-003", "SRE-004", "SRE-006", "SRE-009", "SRE-010"] },
         },
-        select: { id: true, employeeCode: true, status: true, reportingManagerId: true, dob: true },
+        select: { id: true, employeeCode: true, status: true, designation: true, reportingManagerId: true, dob: true },
       });
       const raviRow = checkRows.find((r) => r.employeeCode === "SRE-014");
       const ceoRow = checkRows.find((r) => r.employeeCode === "SR-CEO");
       const thiyaguRow = checkRows.find((r) => r.employeeCode === "SRE-001");
+      const periyasamyRow = checkRows.find((r) => r.employeeCode === "SRE-003");
+      const sabariRow = checkRows.find((r) => r.employeeCode === "SRE-004");
       const sriManiRow = checkRows.find((r) => r.employeeCode === "SRE-006");
       const gowriRow = checkRows.find((r) => r.employeeCode === "SRE-009");
+      const kaviyaRow = checkRows.find((r) => r.employeeCode === "SRE-010");
       const needsSync =
         !ceoRow ||
         !raviRow ||
         raviRow.status !== "ACTIVE" ||
         raviRow.reportingManagerId !== null ||
         (thiyaguRow && !thiyaguRow.reportingManagerId) ||
-        (sriManiRow && ceoRow && sriManiRow.reportingManagerId !== ceoRow.id) ||
+        (sriManiRow && ceoRow && (sriManiRow.reportingManagerId !== ceoRow.id || sriManiRow.designation !== "Team Lead - Technical Team & AI Project Lead")) ||
+        (periyasamyRow && periyasamyRow.designation !== "Project Lead & Accountant") ||
+        (sabariRow && sabariRow.designation !== "Digital Marketer") ||
+        (kaviyaRow && kaviyaRow.designation !== "AI Engineer & Inventory Management") ||
         (gowriRow && !gowriRow.dob);
       if (needsSync) {
         await applyStandardRoofsHierarchyAndBirthdays(tenant.companyId, tenant.companyUnit);

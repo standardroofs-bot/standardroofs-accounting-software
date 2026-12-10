@@ -1,4 +1,5 @@
 import { requireTrialWriteAccess } from "@/lib/trial";
+import { isOwnerPerson } from "@/lib/workforceOrg";
 async function nextFreeEmployeeCode(db: any, requested: string | null | undefined, prefix: string): Promise<string> {
   const clean = typeof requested === "string" ? requested.trim() : "";
   if (clean) {
@@ -974,6 +975,9 @@ export async function PATCH(request: Request) {
       if (!existingEmp) {
         return NextResponse.json({ success: false, error: "Worker not found in active organization." }, { status: 404 });
       }
+      if (isOwnerPerson(existingEmp)) {
+        return NextResponse.json({ success: false, error: "Owners do not have an employment status to modify." }, { status: 400 });
+      }
       const nextStatus = String(employmentStatus) as "ACTIVE" | "INACTIVE" | "RELIEVED";
       const nextIsActive = nextStatus === "ACTIVE";
       const updatedEmp = await prisma.employeeOrLabour.update({
@@ -1011,6 +1015,9 @@ export async function PATCH(request: Request) {
       });
       if (!existingEmp) {
         return NextResponse.json({ success: false, error: "Worker not found in active organization." }, { status: 404 });
+      }
+      if (isOwnerPerson(existingEmp)) {
+        return NextResponse.json({ success: false, error: "Owners do not have an employment status to modify." }, { status: 400 });
       }
       const updatedEmp = await prisma.employeeOrLabour.update({
         where: { id },
