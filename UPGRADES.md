@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-10 | Payroll Auto-Unmask, MD & HR Cash Readiness, 5-Year Months, Separate Monthly Reports & People Advance Search**
+  Auto-unmasked `/payroll` salaries by default for `SUPER_ADMIN`/`MANAGING_DIRECTOR`/`ADMIN`/`HR_MANAGER`, displayed side-by-side `So Far Pay` (live attendance accrual) & `Total Projected Pay`, added the **MD & HR Payroll Cash Readiness (So Far Till Today)** banner + `combinedSummary`/`officeReportItems`/`labourReportItems` in `/api/payroll`, defaulted month to current IST month with +60 months (5 years) grouped by year, upgraded Monthly Summary Sheet into separate Office Team & Labours/Crew reports with Excel/Print export, and fixed `₹₹` double-rupee typo + added search/filter pills/totals in `/people` Advance Ledger.
+  Files: `src/app/people/page.tsx`, `src/app/api/payroll/route.ts`, `src/app/payroll/page.tsx`
+
 - **2026-12-10 | People Advance Ledger & Carry-Forward, Live Workforce Reports Sync & Color-Coded Activity Logs**
   Added Advance Management & Carry-Forward Ledger view + Spotlight date-wise history & Carry-Forward toggle in `/people` (supporting `CARRY_FORWARD` in `/api/advances` & `/api/advances/[id]`); fixed `/api/labour/reports` to match short (`P`/`H`/`1H`/`PL`/`A`/`L`) and long attendance codes plus `totalPermHours` & `approvedOtHours`, upgraded `/people/reports` with vibrant color-coded chips, Perm/OT pills, and multi-segment progress bars; color-coded `/attendance` Recent Activity & Who Changed What logs by actor palette and action type.
   Files: `src/app/api/advances/route.ts`, `src/app/api/advances/[id]/route.ts`, `src/app/people/page.tsx`, `src/app/api/labour/reports/route.ts`, `src/app/people/reports/page.tsx`, `src/app/attendance/page.tsx`

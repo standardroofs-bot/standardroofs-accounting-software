@@ -104,12 +104,34 @@ interface AvailableRunSummary {
   _count: { items: number };
 }
 
-const MONTHS_LIST = [
-  "2027-03", "2027-02", "2027-01",
-  "2026-12", "2026-11", "2026-10", "2026-09", "2026-08", "2026-07",
-  "2026-06", "2026-05", "2026-04", "2026-03", "2026-02", "2026-01",
-  "2025-12", "2025-11",
-];
+function getCurrentISTMonth(): string {
+  const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+  const y = istNow.getUTCFullYear();
+  const m = String(istNow.getUTCMonth() + 1).padStart(2, "0");
+  return `${y}-${m}`;
+}
+
+function buildPayrollMonthsList(): string[] {
+  const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+  const curY = istNow.getUTCFullYear();
+  const curM = istNow.getUTCMonth(); // 0-indexed
+  const list: string[] = [];
+  // Past 18 months through +60 months (5 full years ahead)
+  for (let offset = 60; offset >= -18; offset--) {
+    const d = new Date(Date.UTC(curY, curM + offset, 1));
+    const ym = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+    list.push(ym);
+  }
+  return list;
+}
+
+const MONTHS_LIST = buildPayrollMonthsList();
+const MONTHS_BY_YEAR = MONTHS_LIST.reduce<Record<string, string[]>>((acc, ym) => {
+  const yr = ym.slice(0, 4);
+  if (!acc[yr]) acc[yr] = [];
+  acc[yr].push(ym);
+  return acc;
+}, {});
 
 function formatINR(val: number): string {
   return new Intl.NumberFormat("en-IN", {
@@ -127,12 +149,27 @@ function formatMonthLabel(ym: string): string {
 
 export default function StandardPayrollPage() {
   const [cycleType, setCycleType] = useState<"MONTHLY_OFFICE" | "BI_MONTHLY_TAMIL" | "BI_MONTHLY_HINDI">("MONTHLY_OFFICE");
-  const [month, setMonth] = useState("2026-11");
+  const [month, setMonth] = useState(() => getCurrentISTMonth());
   const [halfPeriod, setHalfPeriod] = useState<"FULL" | "FIRST_HALF" | "SECOND_HALF">("FULL");
   const [companyFilter, setCompanyFilter] = useState<"ALL" | "STANDARD_ROOFS" | "INVI_CREATION">("ALL");
   const [activeCompany, setActiveCompany] = useState<{ id: string; code: string; name: string } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [viewTab, setViewTab] = useState<"register" | "summary">("register");
+  const [summaryReportTab, setSummaryReportTab] = useState<"BOTH" | "OFFICE" | "LABOUR">("BOTH");
+  const [combinedSummary, setCombinedSummary] = useState<{
+    officeSoFar: number;
+    officeProjected: number;
+    officePaid: number;
+    labourSoFar: number;
+    labourProjected: number;
+    labourPaid: number;
+    totalSoFar: number;
+    totalProjected: number;
+    totalPaid: number;
+    remainingToArrange: number;
+  } | null>(null);
+  const [officeReportItems, setOfficeReportItems] = useState<any[]>([]);
+  const [labourReportItems, setLabourReportItems] = useState<any[]>([]);
 
   const [run, setRun] = useState<PayrollRun | null>(null);
   const [availableRuns, setAvailableRuns] = useState<AvailableRunSummary[]>([]);
@@ -184,8 +221,14 @@ export default function StandardPayrollPage() {
       .then((d) => {
         if (d.success) {
           const role = String(d.user?.role || "").toUpperCase();
-          if (role === "SUPER_ADMIN" || role === "MANAGING_DIRECTOR") {
+          if (
+            role === "SUPER_ADMIN" ||
+            role === "MANAGING_DIRECTOR" ||
+            role === "ADMIN" ||
+            role === "HR_MANAGER"
+          ) {
             setCanRevealSalaries(true);
+            setShowSalaries(true);
           }
         }
       })
@@ -200,7 +243,7 @@ export default function StandardPayrollPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showNewCycleModal, setShowNewCycleModal] = useState(false);
   const [newCycleForm, setNewCycleForm] = useState({
-    month: "2026-11",
+    month: getCurrentISTMonth(),
     cycleType: "MONTHLY_OFFICE" as "MONTHLY_OFFICE" | "BI_MONTHLY_TAMIL" | "BI_MONTHLY_HINDI",
     halfPeriod: "FULL" as "FULL" | "FIRST_HALF" | "SECOND_HALF",
     workingDays: 26,
@@ -258,6 +301,9 @@ export default function StandardPayrollPage() {
         }
         setRun(data.run);
         setAvailableRuns(data.availableRuns || []);
+        setCombinedSummary(data.combinedSummary || null);
+        setOfficeReportItems(data.officeReportItems || []);
+        setLabourReportItems(data.labourReportItems || []);
         if (!silent) setSelectedIds([]);
       }
     } catch {
@@ -613,7 +659,51 @@ export default function StandardPayrollPage() {
     }
   };
 
+  const handleExportCombinedReports = () => {
+    if (officeReportItems.length > 0) {
+      const officeRows = officeReportItems.map((it) => ({
+        "Employee Code": it.employeeCode,
+        Name: it.employeeName,
+        Designation: it.designation,
+        "Working Days": it.totalWorkingDays,
+        "Present / Paid Days": it.daysPresent,
+        "OT Hours": it.otHours,
+        "Base Salary": it.baseRate,
+        "Earned Gross": it.earnedGross,
+        "Advance Deducted": it.advanceDeducted,
+        "Net Payable": it.netSalary,
+        "Paid Amount": it.paidAmount,
+        "Balance Due": it.balanceDue,
+        Status: it.paymentStatus,
+      }));
+      exportToExcel(officeRows, `SR_Office_Salary_Report_${month}`, "Office Salary Report");
+    }
+    if (labourReportItems.length > 0) {
+      const labourRows = labourReportItems.map((it) => ({
+        "Worker Code": it.employeeCode,
+        Name: it.employeeName,
+        Category: it.category === "TAMIL_LABOUR" ? "Tamil Labour" : "Hindi Crew",
+        Trade: it.designation,
+        Site: it.site,
+        "Half Period": it.halfPeriod,
+        "Days Worked": it.daysPresent,
+        "OT Hours": it.otHours,
+        "Daily Rate": it.baseRate,
+        "Earned Wages": it.grossSalary,
+        "Advances Deducted": it.advanceDeducted,
+        "Net Payable": it.netSalary,
+        "Paid Amount": it.paidAmount,
+        "Balance Due": it.balanceDue,
+      }));
+      exportToExcel(labourRows, `SR_Labours_Salary_Report_${month}`, "Labours Salary Report");
+    }
+  };
+
   const handleExportExcel = () => {
+    if (viewTab === "summary" && (officeReportItems.length > 0 || labourReportItems.length > 0)) {
+      handleExportCombinedReports();
+      return;
+    }
     if (!run || visibleItems.length === 0) return;
     const rows = visibleItems.map((it) => {
       const otLastInc =
@@ -676,6 +766,22 @@ export default function StandardPayrollPage() {
     (s, it) => s + (typeof it.earnedTillDate === "number" ? it.earnedTillDate : it.grossSalary),
     0
   );
+  const displayEarnedNetToday = visibleItems.reduce((s, it) => {
+    const grossToday = typeof it.earnedTillDate === "number" ? it.earnedTillDate : it.grossSalary;
+    const adj =
+      it.otAndIncentive +
+      (it.performanceIncentive || 0) +
+      it.nightDutyAmount +
+      (it.vehicleAllowance || 0) +
+      it.lastMonthBalance -
+      (it.advanceDeduction + it.expenseBalanceDeduction);
+    return s + Math.round(grossToday + adj);
+  }, 0);
+  const activeModeGross = registerMode === "accrued" && cycleType === "MONTHLY_OFFICE" ? displayEarnedTillDate : displayGross;
+  const activeModeNet = registerMode === "accrued" && cycleType === "MONTHLY_OFFICE" ? displayEarnedNetToday : displayNetForCalc(visibleItems);
+  function displayNetForCalc(items: PayrollItem[]) {
+    return items.reduce((s, it) => s + it.netSalary, 0);
+  }
   const displayDeductions = visibleItems.reduce((s, it) => s + it.advanceDeduction + it.expenseBalanceDeduction, 0);
   const displayNet = visibleItems.reduce((s, it) => s + it.netSalary, 0);
   const displayCash = visibleItems.reduce((s, it) => s + (it.paidCash || 0), 0);
@@ -817,6 +923,59 @@ export default function StandardPayrollPage() {
         </div>
       )}
 
+      {/* 1.5 MD & HR COMBINED CASH-PREPARATION BANNER (OFFICE TEAM + LABOURS SO FAR TILL TODAY) */}
+      {combinedSummary && (
+        <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl p-4 shadow-md border border-indigo-800/60">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+              <h2 className="text-xs sm:text-sm font-extrabold tracking-wide uppercase text-indigo-100">
+                MD &amp; HR Payroll Cash Readiness (So Far Till Today) — {formatMonthLabel(month)}
+              </h2>
+            </div>
+            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white/10 text-indigo-100 border border-white/15">
+              {activeCompany?.name || "Standard Roofs"} • Live Attendance Accrual
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="p-3 rounded-xl bg-white/10 border border-white/10">
+              <div className="text-[11px] font-bold text-indigo-200 uppercase">Office Team So-Far Salary</div>
+              <div className="text-xl font-black mt-0.5 tabular-nums text-white">
+                {maskMoney(combinedSummary.officeSoFar)}
+              </div>
+              <div className="text-[11px] text-indigo-200/90 mt-0.5 tabular-nums">
+                Full Month Projected: <strong className="text-white">{maskMoney(combinedSummary.officeProjected)}</strong>
+                {" • "}Paid: {maskMoney(combinedSummary.officePaid)}
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-white/10 border border-white/10">
+              <div className="text-[11px] font-bold text-amber-200 uppercase">Labours &amp; Crew So-Far Wages</div>
+              <div className="text-xl font-black mt-0.5 tabular-nums text-white">
+                {maskMoney(combinedSummary.labourSoFar)}
+              </div>
+              <div className="text-[11px] text-amber-100/90 mt-0.5 tabular-nums">
+                Full Month Projected: <strong className="text-white">{maskMoney(combinedSummary.labourProjected)}</strong>
+                {" • "}Paid: {maskMoney(combinedSummary.labourPaid)}
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-emerald-500/20 border border-emerald-400/40">
+              <div className="text-[11px] font-bold text-emerald-200 uppercase">
+                Total Money to Prepare (Office + Labours)
+              </div>
+              <div className="text-xl font-black mt-0.5 tabular-nums text-emerald-300">
+                {maskMoney(combinedSummary.totalSoFar)}
+              </div>
+              <div className="text-[11px] text-emerald-100 mt-0.5 tabular-nums">
+                Projected Month: <strong>{maskMoney(combinedSummary.totalProjected)}</strong>
+                {" • "}Remaining to Arrange: <strong className="text-amber-300">{maskMoney(combinedSummary.remainingToArrange)}</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 2. 3 ELEVATED SEGMENTED TABS + PERIOD & COMPANY CONTROLS */}
       <div className="bg-white border border-slate-200/90 rounded-2xl shadow-[0_2px_10px_rgba(15,23,42,0.04)] p-3.5 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-slate-200/75 rounded-xl border border-slate-200">
@@ -874,9 +1033,17 @@ export default function StandardPayrollPage() {
               onChange={(e) => setMonth(e.target.value)}
               className="bg-transparent font-semibold text-slate-800 focus:outline-none cursor-pointer"
             >
-              {MONTHS_LIST.map((m) => (
-                <option key={m} value={m}>{formatMonthLabel(m)}</option>
-              ))}
+              {Object.keys(MONTHS_BY_YEAR)
+                .sort((a, b) => Number(b) - Number(a))
+                .map((yr) => (
+                  <optgroup key={yr} label={`Year ${yr}`}>
+                    {MONTHS_BY_YEAR[yr].map((m) => (
+                      <option key={m} value={m}>
+                        {formatMonthLabel(m)}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
             </select>
           </div>
 
@@ -931,9 +1098,13 @@ export default function StandardPayrollPage() {
       {/* 3. 4 TACTILE EXECUTIVE KPI CARDS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <TactileKpiCard
-          label="Total Gross Payroll"
-          value={maskMoney(displayGross)}
-          subtext="Earned base wages before deductions"
+          label={registerMode === "accrued" && cycleType === "MONTHLY_OFFICE" ? "So Far Gross (Live)" : "Total Gross Payroll"}
+          value={maskMoney(activeModeGross)}
+          subtext={
+            isSalaryVisible
+              ? `So Far: ${formatINR(displayEarnedTillDate)} • Full Month: ${formatINR(displayGross)}`
+              : "Earned base wages before deductions"
+          }
           accent="indigo"
           icon={<Users size={16} />}
           badge={
@@ -954,9 +1125,13 @@ export default function StandardPayrollPage() {
         />
 
         <TactileKpiCard
-          label="Net Payable"
-          value={maskMoney(displayNet)}
-          subtext={`${formatMonthLabel(month)} • Includes OT, Vehicle & Prev Bal`}
+          label={registerMode === "accrued" && cycleType === "MONTHLY_OFFICE" ? "So Far Net Pay (Live)" : "Net Payable (Projected)"}
+          value={maskMoney(activeModeNet)}
+          subtext={
+            isSalaryVisible
+              ? `So Far Pay: ${formatINR(displayEarnedNetToday)} • Projected: ${formatINR(displayNet)}`
+              : `${formatMonthLabel(month)} • Includes OT, Vehicle & Prev Bal`
+          }
           accent="emerald"
           icon={<Coins size={16} />}
           progressPercent={displayNet > 0 ? Math.min(100, ((displayCash + displayBank) / displayNet) * 100) : 0}
@@ -1119,74 +1294,190 @@ export default function StandardPayrollPage() {
             )}
           </div>
         ) : viewTab === "summary" ? (
-          <div className="overflow-x-auto">
-            <div className="px-4 py-2.5 bg-indigo-950 text-white text-xs font-extrabold tracking-wide uppercase">
-              Salary details for the Month of {formatMonthLabel(month)}
+          <div className="space-y-6 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  Per-Month Separate Salary Report — {formatMonthLabel(month)}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Separate Office Team &amp; Labours/Crew monthly sheets with category subtotals and combined grand total
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center p-0.5 rounded-lg bg-slate-200/80 border border-slate-200 text-xs">
+                  {(
+                    [
+                      { key: "BOTH", label: "Both Reports" },
+                      { key: "OFFICE", label: "Office Team" },
+                      { key: "LABOUR", label: "Labours & Crew" },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.key}
+                      type="button"
+                      onClick={() => setSummaryReportTab(t.key)}
+                      className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
+                        summaryReportTab === t.key ? "bg-white text-indigo-700 shadow-2xs" : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold cursor-pointer"
+                >
+                  <Printer size={13} />
+                  <span>Print / PDF</span>
+                </button>
+              </div>
             </div>
-            <table className="w-full text-xs text-left border-collapse">
-              <thead className="bg-slate-100 border-b border-slate-200 text-[10.5px] uppercase tracking-wider text-slate-700 font-extrabold">
-                <tr>
-                  <th className="py-3 px-3">Name</th>
-                  <th className="py-3 px-2 text-right">Total Working Days</th>
-                  <th className="py-3 px-2 text-right">Number of Days Present</th>
-                  <th className="py-3 px-2 text-right">Salary per Month</th>
-                  <th className="py-3 px-2 text-right">Gross Salary</th>
-                  <th className="py-3 px-2 text-right">Expenses Amount Balance</th>
-                  <th className="py-3 px-2 text-right">Advance</th>
-                  <th className="py-3 px-2 text-right">OT + Last Bal + Inc</th>
-                  <th className="py-3 px-2 text-right text-indigo-700">Net Salary</th>
-                  <th className="py-3 px-2 text-right">Cash</th>
-                  <th className="py-3 px-2 text-right">ICICI / Bank</th>
-                  <th className="py-3 px-2 text-right">Balance</th>
-                  <th className="py-3 px-3">Notes</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {visibleItems.map((it) => {
-                  const otLastInc =
-                    it.otAndIncentive +
-                    (it.performanceIncentive || 0) +
-                    it.nightDutyAmount +
-                    (it.vehicleAllowance || 0) +
-                    it.lastMonthBalance;
-                  const bankTotal = (it.paidBankOrGpay || 0) + (it.paidGpay || 0);
-                  return (
-                    <tr key={it.id} className="hover:bg-slate-50/80">
-                      <td className="py-2.5 px-3 font-bold text-slate-900">{it.employeeName}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums">{it.totalWorkingDays}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums font-semibold">{it.daysPresent}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums">{maskMoney(it.baseRate)}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums font-semibold">{maskMoney(it.grossSalary)}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums">{maskMoney(it.expenseBalanceDeduction || 0)}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums text-rose-700">{maskMoney(it.advanceDeduction || 0)}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums text-emerald-700">{maskMoney(otLastInc)}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums font-extrabold text-indigo-700">{maskMoney(it.netSalary)}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums">{maskMoney(it.paidCash || 0)}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums">{maskMoney(bankTotal)}</td>
-                      <td className="py-2.5 px-2 text-right tabular-nums font-bold">{maskMoney(it.carryForwardBalance || 0)}</td>
-                      <td className="py-2.5 px-3 text-slate-500 max-w-[160px] truncate">{it.notes || "—"}</td>
-                    </tr>
-                  );
-                })}
-                <tr className="bg-slate-100 border-t-2 border-slate-300 font-extrabold text-slate-900">
-                  <td className="py-3 px-3">Total Salary</td>
-                  <td className="py-3 px-2 text-right tabular-nums">{visibleItems.reduce((s, it) => s + it.totalWorkingDays, 0)}</td>
-                  <td className="py-3 px-2 text-right tabular-nums">{visibleItems.reduce((s, it) => s + it.daysPresent, 0)}</td>
-                  <td className="py-3 px-2 text-right tabular-nums">{maskMoney(visibleItems.reduce((s, it) => s + it.baseRate, 0))}</td>
-                  <td className="py-3 px-2 text-right tabular-nums">{maskMoney(displayGross)}</td>
-                  <td className="py-3 px-2 text-right tabular-nums">{maskMoney(visibleItems.reduce((s, it) => s + (it.expenseBalanceDeduction || 0), 0))}</td>
-                  <td className="py-3 px-2 text-right tabular-nums text-rose-700">{maskMoney(visibleItems.reduce((s, it) => s + (it.advanceDeduction || 0), 0))}</td>
-                  <td className="py-3 px-2 text-right tabular-nums text-emerald-700">
-                    {maskMoney(visibleItems.reduce((s, it) => s + it.otAndIncentive + (it.performanceIncentive || 0) + it.nightDutyAmount + (it.vehicleAllowance || 0) + it.lastMonthBalance, 0))}
-                  </td>
-                  <td className="py-3 px-2 text-right tabular-nums text-indigo-700">{maskMoney(displayNet)}</td>
-                  <td className="py-3 px-2 text-right tabular-nums">{maskMoney(displayCash)}</td>
-                  <td className="py-3 px-2 text-right tabular-nums">{maskMoney(visibleItems.reduce((s, it) => s + (it.paidBankOrGpay || 0) + (it.paidGpay || 0), 0))}</td>
-                  <td className="py-3 px-2 text-right tabular-nums">{maskMoney(displayCarryForward)}</td>
-                  <td className="py-3 px-3"></td>
-                </tr>
-              </tbody>
-            </table>
+
+            {/* 1. OFFICE TEAM MONTHLY SALARY REPORT */}
+            {(summaryReportTab === "BOTH" || summaryReportTab === "OFFICE") && (
+              <div className="border border-slate-200 rounded-xl overflow-hidden">
+                <div className="px-4 py-2.5 bg-indigo-950 text-white text-xs font-extrabold tracking-wide uppercase flex items-center justify-between">
+                  <span>1. Office Team Monthly Salary Report ({month})</span>
+                  <span>{officeReportItems.length} Staff</span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="bg-slate-100 border-b border-slate-200 text-[10.5px] uppercase tracking-wider text-slate-700 font-extrabold">
+                      <tr>
+                        <th className="py-2.5 px-3">Code</th>
+                        <th className="py-2.5 px-3">Name</th>
+                        <th className="py-2.5 px-3">Designation</th>
+                        <th className="py-2.5 px-2 text-right">Work Days</th>
+                        <th className="py-2.5 px-2 text-right">Present/Paid</th>
+                        <th className="py-2.5 px-2 text-right">OT Hrs</th>
+                        <th className="py-2.5 px-2 text-right">Base Salary</th>
+                        <th className="py-2.5 px-2 text-right">Earned Gross</th>
+                        <th className="py-2.5 px-2 text-right">Adv Ded</th>
+                        <th className="py-2.5 px-2 text-right text-indigo-700">Net Payable</th>
+                        <th className="py-2.5 px-2 text-right">Paid</th>
+                        <th className="py-2.5 px-2 text-right">Balance Due</th>
+                        <th className="py-2.5 px-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {officeReportItems.map((it) => (
+                        <tr key={it.id} className="hover:bg-slate-50/80">
+                          <td className="py-2 px-3 font-mono text-slate-600">{it.employeeCode}</td>
+                          <td className="py-2 px-3 font-bold text-slate-900">{it.employeeName}</td>
+                          <td className="py-2 px-3 text-slate-600">{it.designation}</td>
+                          <td className="py-2 px-2 text-right tabular-nums">{it.totalWorkingDays}</td>
+                          <td className="py-2 px-2 text-right tabular-nums font-semibold">{it.daysPresent}</td>
+                          <td className="py-2 px-2 text-right tabular-nums">{it.otHours}h</td>
+                          <td className="py-2 px-2 text-right tabular-nums">{maskMoney(it.baseRate)}</td>
+                          <td className="py-2 px-2 text-right tabular-nums font-semibold">{maskMoney(it.earnedGross)}</td>
+                          <td className="py-2 px-2 text-right tabular-nums text-rose-700">{maskMoney(it.advanceDeducted)}</td>
+                          <td className="py-2 px-2 text-right tabular-nums font-extrabold text-indigo-700">{maskMoney(it.netSalary)}</td>
+                          <td className="py-2 px-2 text-right tabular-nums text-emerald-700">{maskMoney(it.paidAmount)}</td>
+                          <td className="py-2 px-2 text-right tabular-nums font-bold">{maskMoney(it.balanceDue)}</td>
+                          <td className="py-2 px-3">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${it.paymentStatus === "PAID" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                              {it.paymentStatus}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                      <tr className="bg-indigo-50/80 border-t-2 border-indigo-200 font-extrabold text-slate-900">
+                        <td colSpan={6} className="py-2.5 px-3">Office Team Subtotal</td>
+                        <td className="py-2.5 px-2 text-right tabular-nums">{maskMoney(officeReportItems.reduce((s, i) => s + Number(i.baseRate || 0), 0))}</td>
+                        <td className="py-2.5 px-2 text-right tabular-nums">{maskMoney(officeReportItems.reduce((s, i) => s + Number(i.earnedGross || 0), 0))}</td>
+                        <td className="py-2.5 px-2 text-right tabular-nums text-rose-700">{maskMoney(officeReportItems.reduce((s, i) => s + Number(i.advanceDeducted || 0), 0))}</td>
+                        <td className="py-2.5 px-2 text-right tabular-nums text-indigo-700">{maskMoney(officeReportItems.reduce((s, i) => s + Number(i.netSalary || 0), 0))}</td>
+                        <td className="py-2.5 px-2 text-right tabular-nums text-emerald-700">{maskMoney(officeReportItems.reduce((s, i) => s + Number(i.paidAmount || 0), 0))}</td>
+                        <td className="py-2.5 px-2 text-right tabular-nums">{maskMoney(officeReportItems.reduce((s, i) => s + Number(i.balanceDue || 0), 0))}</td>
+                        <td />
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* 2. LABOURS & CREW MONTHLY SALARY REPORT */}
+            {(summaryReportTab === "BOTH" || summaryReportTab === "LABOUR") && (() => {
+              const tamilRows = labourReportItems.filter((i) => i.category === "TAMIL_LABOUR");
+              const hindiRows = labourReportItems.filter((i) => i.category !== "TAMIL_LABOUR");
+              const tamilNet = tamilRows.reduce((s, i) => s + Number(i.netSalary || 0), 0);
+              const hindiNet = hindiRows.reduce((s, i) => s + Number(i.netSalary || 0), 0);
+              const officeNet = officeReportItems.reduce((s, i) => s + Number(i.netSalary || 0), 0);
+              return (
+                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                  <div className="px-4 py-2.5 bg-amber-900 text-white text-xs font-extrabold tracking-wide uppercase flex items-center justify-between">
+                    <span>2. Labours &amp; Crew Monthly Salary Report ({month} — Tamil Labours &amp; Hindi Crew)</span>
+                    <span>{labourReportItems.length} Workers</span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left border-collapse">
+                      <thead className="bg-slate-100 border-b border-slate-200 text-[10.5px] uppercase tracking-wider text-slate-700 font-extrabold">
+                        <tr>
+                          <th className="py-2.5 px-3">Code</th>
+                          <th className="py-2.5 px-3">Name</th>
+                          <th className="py-2.5 px-3">Category / Trade</th>
+                          <th className="py-2.5 px-3">Site</th>
+                          <th className="py-2.5 px-2 text-right">Days Worked</th>
+                          <th className="py-2.5 px-2 text-right">OT Hrs</th>
+                          <th className="py-2.5 px-2 text-right">Daily Rate</th>
+                          <th className="py-2.5 px-2 text-right">Earned Wages</th>
+                          <th className="py-2.5 px-2 text-right">Adv Ded</th>
+                          <th className="py-2.5 px-2 text-right text-amber-800">Net Payable</th>
+                          <th className="py-2.5 px-2 text-right">Paid</th>
+                          <th className="py-2.5 px-2 text-right">Balance Due</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {labourReportItems.map((it) => (
+                          <tr key={it.id} className="hover:bg-slate-50/80">
+                            <td className="py-2 px-3 font-mono text-slate-600">{it.employeeCode}</td>
+                            <td className="py-2 px-3 font-bold text-slate-900">{it.employeeName}</td>
+                            <td className="py-2 px-3 text-slate-600">
+                              {it.category === "TAMIL_LABOUR" ? "Tamil Labour" : "Hindi Crew"} • {it.designation}
+                            </td>
+                            <td className="py-2 px-3 text-slate-600">{it.site}</td>
+                            <td className="py-2 px-2 text-right tabular-nums font-semibold">{it.daysPresent}</td>
+                            <td className="py-2 px-2 text-right tabular-nums">{it.otHours}h</td>
+                            <td className="py-2 px-2 text-right tabular-nums">{maskMoney(it.baseRate)}</td>
+                            <td className="py-2 px-2 text-right tabular-nums font-semibold">{maskMoney(it.grossSalary)}</td>
+                            <td className="py-2 px-2 text-right tabular-nums text-rose-700">{maskMoney(it.advanceDeducted)}</td>
+                            <td className="py-2 px-2 text-right tabular-nums font-extrabold text-amber-800">{maskMoney(it.netSalary)}</td>
+                            <td className="py-2 px-2 text-right tabular-nums text-emerald-700">{maskMoney(it.paidAmount)}</td>
+                            <td className="py-2 px-2 text-right tabular-nums font-bold">{maskMoney(it.balanceDue)}</td>
+                          </tr>
+                        ))}
+                        <tr className="bg-amber-50/70 border-t border-amber-200 font-bold text-slate-800">
+                          <td colSpan={7} className="py-2 px-3">Tamil Labours Subtotal ({tamilRows.length})</td>
+                          <td className="py-2 px-2 text-right tabular-nums">{maskMoney(tamilRows.reduce((s, i) => s + Number(i.grossSalary || 0), 0))}</td>
+                          <td className="py-2 px-2 text-right tabular-nums text-rose-700">{maskMoney(tamilRows.reduce((s, i) => s + Number(i.advanceDeducted || 0), 0))}</td>
+                          <td className="py-2 px-2 text-right tabular-nums text-amber-800">{maskMoney(tamilNet)}</td>
+                          <td className="py-2 px-2 text-right tabular-nums text-emerald-700">{maskMoney(tamilRows.reduce((s, i) => s + Number(i.paidAmount || 0), 0))}</td>
+                          <td className="py-2 px-2 text-right tabular-nums">{maskMoney(tamilRows.reduce((s, i) => s + Number(i.balanceDue || 0), 0))}</td>
+                        </tr>
+                        <tr className="bg-amber-50/70 border-t border-amber-200 font-bold text-slate-800">
+                          <td colSpan={7} className="py-2 px-3">Hindi Crew Subtotal ({hindiRows.length})</td>
+                          <td className="py-2 px-2 text-right tabular-nums">{maskMoney(hindiRows.reduce((s, i) => s + Number(i.grossSalary || 0), 0))}</td>
+                          <td className="py-2 px-2 text-right tabular-nums text-rose-700">{maskMoney(hindiRows.reduce((s, i) => s + Number(i.advanceDeducted || 0), 0))}</td>
+                          <td className="py-2 px-2 text-right tabular-nums text-amber-800">{maskMoney(hindiNet)}</td>
+                          <td className="py-2 px-2 text-right tabular-nums text-emerald-700">{maskMoney(hindiRows.reduce((s, i) => s + Number(i.paidAmount || 0), 0))}</td>
+                          <td className="py-2 px-2 text-right tabular-nums">{maskMoney(hindiRows.reduce((s, i) => s + Number(i.balanceDue || 0), 0))}</td>
+                        </tr>
+                        <tr className="bg-slate-900 text-white font-extrabold">
+                          <td colSpan={9} className="py-2.5 px-3">Combined Grand Total (Office Team + Labours &amp; Crew)</td>
+                          <td className="py-2.5 px-2 text-right tabular-nums text-emerald-300">{maskMoney(officeNet + tamilNet + hindiNet)}</td>
+                          <td className="py-2.5 px-2 text-right tabular-nums">{maskMoney(officeReportItems.reduce((s, i) => s + Number(i.paidAmount || 0), 0) + labourReportItems.reduce((s, i) => s + Number(i.paidAmount || 0), 0))}</td>
+                          <td className="py-2.5 px-2 text-right tabular-nums text-amber-300">{maskMoney(officeReportItems.reduce((s, i) => s + Number(i.balanceDue || 0), 0) + labourReportItems.reduce((s, i) => s + Number(i.balanceDue || 0), 0))}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -2716,6 +3007,13 @@ function PayrollTableRow({
             <div className="text-[16px] font-extrabold text-slate-950 whitespace-nowrap">
               {rowMask(displayNet)}
             </div>
+            {item.category === "OFFICE" && (
+              <div className="text-[10.5px] font-semibold text-indigo-700 whitespace-nowrap">
+                {isAccruedMode
+                  ? `Full Month Proj: ${rowMask(item.netSalary)}`
+                  : `So Far (${todayLabel}): ${rowMask(earnedNetToday)}`}
+              </div>
+            )}
             {isPaidInFull ? (
               <div
                 className="text-[10.5px] font-medium text-slate-600 max-w-[140px] truncate ml-auto"

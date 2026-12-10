@@ -324,6 +324,140 @@ export async function GET(req: NextRequest) {
       };
     });
 
+    // Combined Office + Labours summary & separate monthly report items (non-EMPLOYEE only)
+    let combinedSummary: {
+      officeSoFar: number;
+      officeProjected: number;
+      officePaid: number;
+      labourSoFar: number;
+      labourProjected: number;
+      labourPaid: number;
+      totalSoFar: number;
+      totalProjected: number;
+      totalPaid: number;
+      remainingToArrange: number;
+    } | null = null;
+    let officeReportItems: any[] = [];
+    let labourReportItems: any[] = [];
+
+    if (!isSelfEmployeeOnly) {
+      const monthRuns = await prisma.payrollRun.findMany({
+        where: { companyId: tenant.companyId, month: run.month },
+        include: { items: { orderBy: { employeeName: "asc" } } },
+      });
+
+      const allMonthEmpIds = Array.from(
+        new Set(monthRuns.flatMap((r) => r.items.map((it) => it.employeeId).filter(Boolean)))
+      );
+      const [allAttMap, allEmpRows] = await Promise.all([
+        allMonthEmpIds.length > 0
+          ? computeAttendanceBreakdownMap(allMonthEmpIds, run.month, "FULL", tenant.companyId)
+          : Promise.resolve(new Map()),
+        allMonthEmpIds.length > 0
+          ? prisma.employeeOrLabour.findMany({
+              where: { id: { in: allMonthEmpIds } },
+              select: { id: true, designation: true, category: true, location: true },
+            })
+          : Promise.resolve([]),
+      ]);
+      const empMetaMap = new Map(allEmpRows.map((e) => [e.id, e]));
+
+      let officeSoFar = 0;
+      let officeProjected = 0;
+      let officePaid = 0;
+      let labourSoFar = 0;
+      let labourProjected = 0;
+      let labourPaid = 0;
+
+      for (const mr of monthRuns) {
+        for (const it of mr.items) {
+          const att = allAttMap.get(it.employeeId);
+          const meta = empMetaMap.get(it.employeeId);
+          const paidAmt = Number(it.paidCash || 0) + Number(it.paidBankOrGpay || 0) + Number(it.paidGpay || 0);
+          const advDed = Number(it.advanceDeduction || 0) + Number(it.expenseBalanceDeduction || 0);
+          const otHours = Number(att?.otHours || 0);
+
+          if (it.category === "OFFICE") {
+            const hasAtt = Boolean(att && att.totalRecords > 0);
+            const markedSoFar = hasAtt
+              ? Math.min(it.totalWorkingDays, att!.markedPayableSoFar)
+              : it.daysPresent;
+            const earnedGross = computeGrossForCycle(true, it.baseRate, markedSoFar, it.totalWorkingDays);
+            const soFarNet = Math.round(
+              earnedGross +
+                Number(it.otAndIncentive || 0) +
+                Number(it.performanceIncentive || 0) +
+                Number(it.nightDutyAmount || 0) +
+                Number(it.vehicleAllowance || 0) +
+                Number(it.lastMonthBalance || 0) -
+                advDed
+            );
+            officeSoFar += soFarNet;
+            officeProjected += Number(it.netSalary || 0);
+            officePaid += paidAmt;
+            officeReportItems.push({
+              id: it.id,
+              employeeCode: it.employeeCode,
+              employeeName: it.employeeName,
+              designation: it.designation || meta?.designation || "Office Staff",
+              totalWorkingDays: it.totalWorkingDays,
+              daysPresent: it.daysPresent,
+              markedSoFar,
+              otHours,
+              baseRate: it.baseRate,
+              grossSalary: it.grossSalary,
+              earnedGross,
+              advanceDeducted: advDed,
+              netSalary: it.netSalary,
+              soFarNet,
+              paidAmount: paidAmt,
+              balanceDue: Math.max(0, Math.round(Number(it.netSalary || 0) - paidAmt)),
+              paymentStatus: it.paymentStatus,
+            });
+          } else {
+            const net = Number(it.netSalary || 0);
+            labourSoFar += net;
+            labourProjected += net;
+            labourPaid += paidAmt;
+            labourReportItems.push({
+              id: it.id,
+              employeeCode: it.employeeCode,
+              employeeName: it.employeeName,
+              category: it.category,
+              halfPeriod: mr.halfPeriod,
+              designation: it.designation || meta?.designation || "Site Crew",
+              site: meta?.location || "—",
+              daysPresent: it.daysPresent,
+              otHours,
+              baseRate: it.baseRate,
+              grossSalary: it.grossSalary,
+              advanceDeducted: advDed,
+              netSalary: net,
+              paidAmount: paidAmt,
+              balanceDue: Math.max(0, Math.round(net - paidAmt)),
+              paymentStatus: it.paymentStatus,
+            });
+          }
+        }
+      }
+
+      const totalSoFar = Math.round(officeSoFar + labourSoFar);
+      const totalProjected = Math.round(officeProjected + labourProjected);
+      const totalPaid = Math.round(officePaid + labourPaid);
+      combinedSummary = {
+        officeSoFar: Math.round(officeSoFar),
+        officeProjected: Math.round(officeProjected),
+        officePaid: Math.round(officePaid),
+        labourSoFar: Math.round(labourSoFar),
+        labourProjected: Math.round(labourProjected),
+        labourPaid: Math.round(labourPaid),
+        totalSoFar,
+        totalProjected,
+        totalPaid,
+        remainingToArrange: Math.max(0, totalSoFar - totalPaid),
+      };
+    }
+
     return NextResponse.json({
       success: true,
       run: {
@@ -331,6 +465,9 @@ export async function GET(req: NextRequest) {
         items: enrichedItems,
       },
       availableRuns,
+      combinedSummary,
+      officeReportItems,
+      labourReportItems,
       activeCompany: {
         id: tenant.companyId,
         code: tenant.companyCode,

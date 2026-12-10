@@ -271,6 +271,8 @@ export default function LabourWorkforceMasterPage() {
   >({});
   const [allAdvanceRows, setAllAdvanceRows] = useState<any[]>([]);
   const [togglingAdvanceId, setTogglingAdvanceId] = useState<string | null>(null);
+  const [advSearch, setAdvSearch] = useState("");
+  const [advFilter, setAdvFilter] = useState<"ALL" | "CARRY_FORWARD" | "SETTLED" | "HAS_HISTORY">("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -1406,26 +1408,132 @@ export default function LabourWorkforceMasterPage() {
           ? displayedWorkers.findIndex((w) => w.id === spotlightWorker.id)
           : 0;
 
-        return viewMode === "advances" && activeSegment !== "CONTRACTOR" ? (
+        return viewMode === "advances" && activeSegment !== "CONTRACTOR" ? (() => {
+          const getAdvSum = (w: any) =>
+            advanceSummaryMap[w.id] || {
+              totalGiven: 0,
+              totalDeducted: 0,
+              pendingBalance: Number(w.cashAdvanceBalance || 0),
+              carryForwardAmount: 0,
+              entryCount: 0,
+            };
+
+          const searchFiltered = displayedWorkers.filter((w) => {
+            if (!advSearch.trim()) return true;
+            const q = advSearch.toLowerCase();
+            const workerAdvs = allAdvanceRows.filter((a) => a.employeeId === w.id);
+            const matchesAdv = workerAdvs.some(
+              (a) =>
+                String(a.notes || "").toLowerCase().includes(q) ||
+                String(a.advanceDate || "").slice(0, 10).includes(q) ||
+                String(a.paymentMode || "").toLowerCase().includes(q)
+            );
+            return (
+              w.name.toLowerCase().includes(q) ||
+              (w.employeeCode || "").toLowerCase().includes(q) ||
+              (w.designation || w.role || "").toLowerCase().includes(q) ||
+              matchesAdv
+            );
+          });
+
+          const countAll = searchFiltered.length;
+          const countCarry = searchFiltered.filter((w) => getAdvSum(w).pendingBalance > 0).length;
+          const countSettled = searchFiltered.filter((w) => getAdvSum(w).pendingBalance <= 0).length;
+          const countHasHistory = searchFiltered.filter((w) => getAdvSum(w).entryCount > 0).length;
+
+          const advRows = searchFiltered.filter((w) => {
+            const s = getAdvSum(w);
+            if (advFilter === "CARRY_FORWARD") return s.pendingBalance > 0;
+            if (advFilter === "SETTLED") return s.pendingBalance <= 0;
+            if (advFilter === "HAS_HISTORY") return s.entryCount > 0;
+            return true;
+          });
+
+          const sumGiven = advRows.reduce((acc, w) => acc + getAdvSum(w).totalGiven, 0);
+          const sumDeducted = advRows.reduce((acc, w) => acc + getAdvSum(w).totalDeducted, 0);
+          const sumPending = advRows.reduce((acc, w) => acc + getAdvSum(w).pendingBalance, 0);
+
+          return (
           <div className="bg-white/95 dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)]">
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-amber-50/50 dark:bg-amber-950/20 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <Wallet className="w-4 h-4 text-amber-600" />
-                  Advance Management &amp; Carry-Forward Ledger
-                </h3>
-                <p className="text-[11px] text-slate-500">
-                  Cumulative advances given, payroll deductions, pending balances &amp; carry-forward status across{" "}
-                  {activeSegment === "SR_OFFICE"
-                    ? "Standard Roofs Office"
-                    : activeSegment === "TAMIL"
-                    ? "Tamil Site Labours"
-                    : "Hindi Helpers & Crew"}
-                </p>
+            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-amber-50/50 dark:bg-amber-950/20 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    <Wallet className="w-4 h-4 text-amber-600" />
+                    Advance Management &amp; Carry-Forward Ledger
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Cumulative advances given, payroll deductions, pending balances &amp; carry-forward status across{" "}
+                    {activeSegment === "SR_OFFICE"
+                      ? "Standard Roofs Office"
+                      : activeSegment === "TAMIL"
+                      ? "Tamil Site Labours"
+                      : "Hindi Helpers & Crew"}
+                  </p>
+                </div>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                  <input
+                    type="text"
+                    value={advSearch}
+                    onChange={(e) => setAdvSearch(e.target.value)}
+                    placeholder="Search worker, code, note, date..."
+                    className="pl-8 pr-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs w-60 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                  />
+                </div>
               </div>
-              <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                {displayedWorkers.length} people
-              </span>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { key: "ALL", label: "All", count: countAll },
+                      { key: "CARRY_FORWARD", label: "Carry Forward / Pending Balance", count: countCarry },
+                      { key: "SETTLED", label: "Settled (₹0)", count: countSettled },
+                      { key: "HAS_HISTORY", label: "Has Advance History", count: countHasHistory },
+                    ] as const
+                  ).map((pill) => (
+                    <button
+                      key={pill.key}
+                      type="button"
+                      onClick={() => setAdvFilter(pill.key)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                        advFilter === pill.key
+                          ? "bg-amber-600 text-white border-amber-700 shadow-2xs"
+                          : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-amber-50"
+                      }`}
+                    >
+                      <span>{pill.label}</span>
+                      <span
+                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
+                          advFilter === pill.key
+                            ? "bg-white/20 text-white"
+                            : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                        }`}
+                      >
+                        {pill.count}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 text-[11px] bg-white dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-amber-200/80 dark:border-amber-800/50">
+                  <div>
+                    <span className="text-slate-500 font-semibold">Total Given: </span>
+                    <span className="font-extrabold text-slate-900 dark:text-slate-100">{formatINR(sumGiven)}</span>
+                  </div>
+                  <span className="text-slate-300">|</span>
+                  <div>
+                    <span className="text-slate-500 font-semibold">Deducted: </span>
+                    <span className="font-extrabold text-emerald-700">{formatINR(sumDeducted)}</span>
+                  </div>
+                  <span className="text-slate-300">|</span>
+                  <div>
+                    <span className="text-slate-500 font-semibold">Pending Carry-Forward: </span>
+                    <span className="font-extrabold text-rose-600">{formatINR(sumPending)}</span>
+                  </div>
+                </div>
+              </div>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[780px] text-left text-xs border-collapse">
@@ -1440,82 +1548,85 @@ export default function LabourWorkforceMasterPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {displayedWorkers.map((w) => {
-                    const advSum = advanceSummaryMap[w.id] || {
-                      totalGiven: 0,
-                      totalDeducted: 0,
-                      pendingBalance: Number(w.cashAdvanceBalance || 0),
-                      carryForwardAmount: 0,
-                      entryCount: 0,
-                    };
-                    return (
-                      <tr key={w.id} className="hover:bg-slate-50/90 dark:hover:bg-slate-800/60">
-                        <td className="py-3 px-4">
-                          <div className="font-bold text-slate-900 dark:text-slate-100">{toTitleCase(w.name)}</div>
-                          <div className="text-[11px] text-slate-500 font-mono">
-                            {w.employeeCode || "—"} • {toTitleCase(w.designation || w.role || "Staff")}
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 text-right font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                          ₹{formatINR(advSum.totalGiven)}
-                          <span className="block text-[10px] font-normal text-slate-400">
-                            {advSum.entryCount} {advSum.entryCount === 1 ? "entry" : "entries"}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 text-right font-bold tabular-nums text-emerald-700">
-                          ₹{formatINR(advSum.totalDeducted)}
-                        </td>
-                        <td className="py-3 px-3 text-right font-extrabold tabular-nums text-rose-600">
-                          ₹{formatINR(advSum.pendingBalance)}
-                        </td>
-                        <td className="py-3 px-3">
-                          {advSum.pendingBalance > 0 ? (
-                            <span
-                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
-                                advSum.carryForwardAmount > 0
-                                  ? "bg-rose-100 text-rose-800 border-rose-200"
-                                  : "bg-amber-100 text-amber-800 border-amber-200"
-                              }`}
-                            >
-                              {advSum.carryForwardAmount > 0
-                                ? `Carried Forward: ₹${formatINR(advSum.carryForwardAmount)}`
-                                : `Pending: ₹${formatINR(advSum.pendingBalance)}`}
+                  {advRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-10 text-center text-slate-400">
+                        No workers match the current Advance Ledger search/filter.
+                      </td>
+                    </tr>
+                  ) : (
+                    advRows.map((w) => {
+                      const advSum = getAdvSum(w);
+                      return (
+                        <tr key={w.id} className="hover:bg-slate-50/90 dark:hover:bg-slate-800/60">
+                          <td className="py-3 px-4">
+                            <div className="font-bold text-slate-900 dark:text-slate-100">{toTitleCase(w.name)}</div>
+                            <div className="text-[11px] text-slate-500 font-mono">
+                              {w.employeeCode || "—"} • {toTitleCase(w.designation || w.role || "Staff")}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 text-right font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                            {formatINR(advSum.totalGiven)}
+                            <span className="block text-[10px] font-normal text-slate-400">
+                              {advSum.entryCount} {advSum.entryCount === 1 ? "entry" : "entries"}
                             </span>
-                          ) : (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                              Settled ₹0
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setAdvanceModalWorker(w)}
-                              className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold cursor-pointer transition"
-                            >
-                              + Give Advance
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSpotlightWorkerId(w.id);
-                                setViewMode("table");
-                              }}
-                              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-[11px] font-bold cursor-pointer transition"
-                            >
-                              Date Log
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                          </td>
+                          <td className="py-3 px-3 text-right font-bold tabular-nums text-emerald-700">
+                            {formatINR(advSum.totalDeducted)}
+                          </td>
+                          <td className="py-3 px-3 text-right font-extrabold tabular-nums text-rose-600">
+                            {formatINR(advSum.pendingBalance)}
+                          </td>
+                          <td className="py-3 px-3">
+                            {advSum.pendingBalance > 0 ? (
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
+                                  advSum.carryForwardAmount > 0
+                                    ? "bg-rose-100 text-rose-800 border-rose-200"
+                                    : "bg-amber-100 text-amber-800 border-amber-200"
+                                }`}
+                              >
+                                {advSum.carryForwardAmount > 0
+                                  ? `Carried Forward: ${formatINR(advSum.carryForwardAmount)}`
+                                  : `Pending: ${formatINR(advSum.pendingBalance)}`}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                Settled ₹0
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setAdvanceModalWorker(w)}
+                                className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold cursor-pointer transition"
+                              >
+                                + Give Advance
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSpotlightWorkerId(w.id);
+                                  setViewMode("table");
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-[11px] font-bold cursor-pointer transition"
+                              >
+                                Date Log
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
-        ) : viewMode === "table" ? (
+          );
+        })() : viewMode === "table" ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* LEFT PANE (8 cols): Clean 4-Column Executive Directory */}
             <div className="lg:col-span-8 min-w-0 bg-white/95 dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)]">
@@ -2120,8 +2231,8 @@ export default function LabourWorkforceMasterPage() {
                               {advSum.pendingBalance > 0 ? (
                                 <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-extrabold">
                                   {advSum.carryForwardAmount > 0
-                                    ? `Carried Forward: ₹${formatINR(advSum.carryForwardAmount)}`
-                                    : `Pending: ₹${formatINR(advSum.pendingBalance)}`}
+                                    ? `Carried Forward: ${formatINR(advSum.carryForwardAmount)}`
+                                    : `Pending: ${formatINR(advSum.pendingBalance)}`}
                                 </span>
                               ) : (
                                 <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-extrabold">
@@ -2134,19 +2245,19 @@ export default function LabourWorkforceMasterPage() {
                               <div className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-700">
                                 <div className="text-[9.5px] font-semibold text-slate-500">Given</div>
                                 <div className="text-xs font-extrabold text-slate-900 dark:text-slate-100">
-                                  ₹{formatINR(advSum.totalGiven)}
+                                  {formatINR(advSum.totalGiven)}
                                 </div>
                               </div>
                               <div className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-700">
                                 <div className="text-[9.5px] font-semibold text-slate-500">Deducted</div>
                                 <div className="text-xs font-extrabold text-emerald-700">
-                                  ₹{formatINR(advSum.totalDeducted)}
+                                  {formatINR(advSum.totalDeducted)}
                                 </div>
                               </div>
                               <div className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-700">
                                 <div className="text-[9.5px] font-semibold text-slate-500">Pending</div>
                                 <div className="text-xs font-extrabold text-rose-600">
-                                  ₹{formatINR(advSum.pendingBalance)}
+                                  {formatINR(advSum.pendingBalance)}
                                 </div>
                               </div>
                             </div>
@@ -2163,7 +2274,7 @@ export default function LabourWorkforceMasterPage() {
                                     >
                                       <div className="min-w-0">
                                         <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-100">
-                                          <span>₹{formatINR(Number(adv.amount || 0))}</span>
+                                          <span>{formatINR(Number(adv.amount || 0))}</span>
                                           <span className="text-slate-400 font-normal">•</span>
                                           <span className="text-slate-500 font-mono">
                                             {String(adv.advanceDate || "").slice(0, 10)}
