@@ -48,3 +48,8 @@ backups/
 .env*
 
 .temp-staff-credentials.local.txt
+
+# Ad-hoc credential/env dumps (never commit)
+docs/*.txt
+docs/*.env*
+

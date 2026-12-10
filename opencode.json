@@ -1,0 +1,36 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permission": {
+    "read": {
+      "*": "allow",
+      "*.env": "deny",
+      "*.env.*": "deny",
+      "*.env.example": "allow"
+    },
+    "edit": {
+      "*": "allow",
+      "*.env": "deny",
+      "*.env.*": "deny",
+      "*.env.example": "allow",
+      ".gitignore": "deny",
+      "GEMINI.md": "deny",
+      ".antigravityignore": "deny",
+      "public/active-tunnel.*": "deny",
+      "src/app/api/esign/sign/[token]/route.ts": "deny"
+    },
+    "bash": {
+      "*": "allow",
+      "git add .*": "deny",
+      "git add -A*": "deny",
+      "git add --all*": "deny",
+      "git push*": "allow",
+      "ssh *": "ask",
+      "scp *": "deny",
+      "sftp *": "deny",
+      "npx prisma db push*": "deny",
+      "prisma db push*": "deny",
+      "npx prisma migrate deploy*": "deny"
+    },
+    "external_directory": "deny"
+  }
+}

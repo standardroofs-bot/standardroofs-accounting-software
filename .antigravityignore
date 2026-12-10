@@ -1,0 +1,15 @@
+.next/
+.pgdata/
+node_modules/
+assets/
+public/
+backups/
+*.png
+*.jpg
+*.jpeg
+*.svg
+*.webp
+*.pdf
+*.xlsx
+*.log
+package-lock.json

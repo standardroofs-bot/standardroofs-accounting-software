@@ -1,0 +1,14 @@
+node -e '
+const fs = require("fs");
+const p = "/opt/sr-books/.env";
+const dbUrl = "postgresql://neondb_owner:npg_mnwLRN9IpT4x@ep-green-mud-aonyrg5h-pooler.c-2.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require";
+const directUrl = "postgresql://neondb_owner:npg_mnwLRN9IpT4x@ep-green-mud-aonyrg5h.c-2.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require";
+const lines = fs.readFileSync(p, "utf8").split(/\r?\n/).filter(
+  (l) => l && !l.startsWith("DATABASE_URL=") && !l.startsWith("DIRECT_URL=")
+);
+lines.unshift(`DIRECT_URL="${directUrl}"`);
+lines.unshift(`DATABASE_URL="${dbUrl}"`);
+fs.writeFileSync(p, lines.join("\n") + "\n");
+'
+chmod 600 /opt/sr-books/.env
+grep -E '^(DATABASE_URL|DIRECT_URL)=' /opt/sr-books/.env | sed -E 's#(postgresql://[^:]+:)[^@]+@#\1***@#'
