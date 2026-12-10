@@ -388,8 +388,7 @@ export async function GET(req: NextRequest) {
                 Number(it.otAndIncentive || 0) +
                 Number(it.performanceIncentive || 0) +
                 Number(it.nightDutyAmount || 0) +
-                Number(it.vehicleAllowance || 0) +
-                Number(it.lastMonthBalance || 0) -
+                Number(it.vehicleAllowance || 0) -
                 advDed
             );
             officeSoFar += soFarNet;

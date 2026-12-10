@@ -75,13 +75,17 @@ export async function computePreviousCycleBalanceMap(
     },
     include: { items: true },
   });
-  if (!prevRun) return balMap;
+  if (!prevRun || !["APPROVED", "POSTED", "PAID"].includes(prevRun.status)) {
+    return balMap;
+  }
 
   for (const prevItem of prevRun.items) {
     const prevPaid = (prevItem.paidCash || 0) + (prevItem.paidBankOrGpay || 0) + (prevItem.paidGpay || 0);
     const prevMonthUnpaidBalance = Math.round(prevItem.netSalary - prevPaid);
-    if (prevItem.employeeId) balMap.set(prevItem.employeeId, prevMonthUnpaidBalance);
-    if (prevItem.employeeCode) balMap.set(`CODE:${prevItem.employeeCode}`, prevMonthUnpaidBalance);
+    if (prevMonthUnpaidBalance > 0) {
+      if (prevItem.employeeId) balMap.set(prevItem.employeeId, prevMonthUnpaidBalance);
+      if (prevItem.employeeCode) balMap.set(`CODE:${prevItem.employeeCode}`, prevMonthUnpaidBalance);
+    }
   }
   return balMap;
 }

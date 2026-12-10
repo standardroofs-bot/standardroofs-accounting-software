@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-10 | Pure Payroll So-Far Math (No Unapproved Prev Bal Leak) & Dec 1–10 Attendance Sync**
+  Stopped pulling unapproved/DRAFT prior payroll runs into `lastMonthBalance` (`computePreviousCycleBalanceMap`), kept `soFarNet`/`earnedNetToday` 100% pure current-month earned pay with verified prior due shown separately, and added idempotent `scripts/sync-dec-2026-attendance.ts` syncing Dec 1–10 Office Staff, Tamil Labours, Hindi Crew & Contractors into `local-dev`.
+  Files: `src/lib/payrollAttendanceSync.ts`, `src/app/api/payroll/route.ts`, `src/app/payroll/page.tsx`, `scripts/sync-dec-2026-attendance.ts`
+
 - **2026-12-10 | Payroll Auto-Unmask, MD & HR Cash Readiness, 5-Year Months, Separate Monthly Reports & People Advance Search**
   Auto-unmasked `/payroll` salaries by default for `SUPER_ADMIN`/`MANAGING_DIRECTOR`/`ADMIN`/`HR_MANAGER`, displayed side-by-side `So Far Pay` (live attendance accrual) & `Total Projected Pay`, added the **MD & HR Payroll Cash Readiness (So Far Till Today)** banner + `combinedSummary`/`officeReportItems`/`labourReportItems` in `/api/payroll`, defaulted month to current IST month with +60 months (5 years) grouped by year, upgraded Monthly Summary Sheet into separate Office Team & Labours/Crew reports with Excel/Print export, and fixed `₹₹` double-rupee typo + added search/filter pills/totals in `/people` Advance Ledger.
   Files: `src/app/people/page.tsx`, `src/app/api/payroll/route.ts`, `src/app/payroll/page.tsx`

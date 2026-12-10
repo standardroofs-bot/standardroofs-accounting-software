@@ -772,8 +772,7 @@ export default function StandardPayrollPage() {
       it.otAndIncentive +
       (it.performanceIncentive || 0) +
       it.nightDutyAmount +
-      (it.vehicleAllowance || 0) +
-      it.lastMonthBalance -
+      (it.vehicleAllowance || 0) -
       (it.advanceDeduction + it.expenseBalanceDeduction);
     return s + Math.round(grossToday + adj);
   }, 0);
@@ -2810,8 +2809,7 @@ function PayrollTableRow({
       item.otAndIncentive +
       (item.performanceIncentive || 0) +
       item.nightDutyAmount +
-      (item.vehicleAllowance || 0) +
-      item.lastMonthBalance -
+      (item.vehicleAllowance || 0) -
       totalAdvDed
   );
   const lopDays =
@@ -3012,6 +3010,11 @@ function PayrollTableRow({
                 {isAccruedMode
                   ? `Full Month Proj: ${rowMask(item.netSalary)}`
                   : `So Far (${todayLabel}): ${rowMask(earnedNetToday)}`}
+              </div>
+            )}
+            {item.lastMonthBalance > 0 && (
+              <div className="text-[10px] font-bold text-amber-700 whitespace-nowrap">
+                + Prev Approved Due: {rowMask(item.lastMonthBalance)}
               </div>
             )}
             {isPaidInFull ? (
