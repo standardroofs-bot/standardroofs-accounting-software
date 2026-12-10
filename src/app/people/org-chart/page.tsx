@@ -582,11 +582,11 @@ export default function OrgChartPage() {
       setZoom(0.85);
       return;
     }
-    const availableW = Math.max(300, outer.clientWidth - 96);
+    const availableW = Math.max(300, outer.clientWidth - 192);
     const naturalW = inner.scrollWidth || treeSize.w || availableW;
-    const nextZoom = Math.min(1, Math.max(0.55, Number((availableW / naturalW).toFixed(2))));
+    const nextZoom = Math.min(1, Math.max(0.45, Number((availableW / naturalW).toFixed(2))));
     setZoom(nextZoom);
-    setTimeout(() => centerCanvas(nextZoom), 80);
+    requestAnimationFrame(() => centerCanvas(nextZoom));
   };
 
   useEffect(() => {
@@ -1179,7 +1179,7 @@ export default function OrgChartPage() {
             >
               <div
                 ref={treeInnerRef}
-                className="relative inline-flex flex-col items-center gap-12 origin-top-left transition-transform duration-200 pb-8"
+                className="relative inline-flex flex-col items-center gap-12 origin-top-left pb-8"
                 style={{
                   width: "max-content",
                   transform: `scale(${zoom})`,
