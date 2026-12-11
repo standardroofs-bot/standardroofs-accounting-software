@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-11 | Per-Day Office Staff Pay (Gowri SRE-009 ₹1,000/day) & Contractor Team Day-by-Day Dossier**
+  Added `Pay Basis / Salary Type` (`MONTHLY` vs `DAILY`) to Office Staff add/edit in `/people` & `/api/labour`, implemented `isDailyRateEmployee` across `payrollAttendanceSync.ts`, `/api/payroll`, and `/payroll` so per-day office staff calculate `dailyWage × payableDays` (`Gowri SRE-009 = ₹1,000/day`), and populated `dailyRecords`, `present`, `absent`, `payableDays`, and `crewLabel` for Contractor Teams in `/api/attendance/history` and `EmployeeMultiYearDossierModal.tsx`.
+  Files: `src/lib/payrollAttendanceSync.ts`, `src/app/api/payroll/route.ts`, `src/app/payroll/page.tsx`, `src/app/api/labour/route.ts`, `src/app/people/page.tsx`, `src/app/api/attendance/history/route.ts`, `src/components/attendance/EmployeeMultiYearDossierModal.tsx`
+
 - **2026-12-11 | Split-Site Persistence & Full Cross-Module Attendance/Reports Sync Audit**
   Fixed split-site (`morningSite`/`eveningSite`) persistence & clearing in `POST /api/attendance` and `src/app/attendance/page.tsx` optimistic state; added `morningSite`, `eveningSite`, `isSplitDay`, `permissionMinutes`, and `payableDays` to `/api/attendance/history` and rendered `Morning → Evening` with `cache: "no-store"` in `EmployeeMultiYearDossierModal.tsx`; aligned `/api/labour/reports` `permissionMinutes`, split-site deduplication, and `payableDays` (`L = 0.0`, `PL = 1.0`, `H = 0.5`, `P/1H = 1.0`) with Payroll; added `→` fallback splitting in `/api/attendance/site-report`.
   Files: `src/app/api/attendance/route.ts`, `src/app/attendance/page.tsx`, `src/app/api/attendance/history/route.ts`, `src/components/attendance/EmployeeMultiYearDossierModal.tsx`, `src/app/api/labour/reports/route.ts`, `src/app/api/attendance/site-report/route.ts`

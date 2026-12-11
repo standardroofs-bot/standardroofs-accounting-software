@@ -52,15 +52,41 @@ export async function GET(request: Request) {
         if (!yearlyMap[year]) {
           yearlyMap[year] = {
             year,
-            totals: { headcount: 0, logsCount: 0, otHours: 0, sites: [] },
-            months: Array.from({ length: 12 }, (_, i) => ({
-              monthIndex: i,
-              monthName: new Date(2026, i, 1).toLocaleString("en-US", { month: "short" }),
+            totals: {
+              present: 0,
+              halfDay: 0,
+              permission: 0,
+              permissionMorning: 0,
+              permissionEvening: 0,
+              paidLeave: 0,
+              unpaidLeave: 0,
+              absent: 0,
+              leave: 0,
               headcount: 0,
               logsCount: 0,
               otHours: 0,
+              payableDays: 0,
+              sites: [],
+            },
+            months: Array.from({ length: 12 }, (_, i) => ({
+              monthIndex: i,
+              monthName: new Date(2026, i, 1).toLocaleString("en-US", { month: "short" }),
+              present: 0,
+              halfDay: 0,
+              permission: 0,
+              permissionMorning: 0,
+              permissionEvening: 0,
+              paidLeave: 0,
+              unpaidLeave: 0,
+              absent: 0,
+              leave: 0,
+              headcount: 0,
+              logsCount: 0,
+              otHours: 0,
+              payableDays: 0,
               sites: new Set<string>(),
               records: [] as any[],
+              dailyRecords: [] as any[],
             })),
           };
         }
@@ -68,29 +94,90 @@ export async function GET(request: Request) {
         const yData = yearlyMap[year];
         const mData = yData.months[month];
         yData.totals.headcount += log.headcount;
+        yData.totals.payableDays += log.headcount;
         yData.totals.logsCount++;
         yData.totals.otHours = (yData.totals.otHours || 0) + ot;
         mData.headcount += log.headcount;
+        mData.payableDays += log.headcount;
         mData.logsCount++;
         mData.otHours = (mData.otHours || 0) + ot;
-        if (log.siteName) mData.sites.add(log.siteName.trim());
+        if (log.headcount > 0) {
+          yData.totals.present++;
+          mData.present++;
+        } else {
+          yData.totals.absent++;
+          mData.absent++;
+        }
+        if (log.siteName) {
+          log.siteName
+            .split("→")
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .forEach((s) => mData.sites.add(s));
+        }
         mData.records.push(log);
+        const arrowParts =
+          log.siteName && log.siteName.includes("→")
+            ? log.siteName.split("→").map((p) => p.trim()).filter(Boolean)
+            : null;
+        mData.dailyRecords.push({
+          date: log.date.toISOString().split("T")[0],
+          status: log.headcount > 0 ? "P" : "A",
+          headcount: log.headcount,
+          crewLabel: `${log.headcount} Labour${log.headcount === 1 ? "" : "s"}`,
+          inTime: null,
+          outTime: null,
+          siteName: log.siteName || null,
+          morningSite: arrowParts ? arrowParts[0] : log.siteName || null,
+          eveningSite: arrowParts ? arrowParts[1] || arrowParts[0] : log.siteName || null,
+          isSplitDay: Boolean(arrowParts && arrowParts.length > 1 && arrowParts[0] !== arrowParts[1]),
+          otHours: ot,
+          otTimeRange: (log as any).otTimeRange || null,
+          otReason: (log as any).otReason || null,
+          workNotes: [log.siteWorkStatus, log.workerBreakdown, log.remarks].filter(Boolean).join(" • ") || null,
+        });
       });
 
-      const yearsList = ["2025", "2026", "2027", "2028", "2029", "2030"];
+      const yearsList = ["2024", "2025", "2026", "2027", "2028", "2029", "2030"];
       yearsList.forEach((y) => {
         if (!yearlyMap[y]) {
           yearlyMap[y] = {
             year: y,
-            totals: { headcount: 0, logsCount: 0, otHours: 0, sites: [] },
-            months: Array.from({ length: 12 }, (_, i) => ({
-              monthIndex: i,
-              monthName: new Date(2026, i, 1).toLocaleString("en-US", { month: "short" }),
+            totals: {
+              present: 0,
+              halfDay: 0,
+              permission: 0,
+              permissionMorning: 0,
+              permissionEvening: 0,
+              paidLeave: 0,
+              unpaidLeave: 0,
+              absent: 0,
+              leave: 0,
               headcount: 0,
               logsCount: 0,
               otHours: 0,
+              payableDays: 0,
+              sites: [],
+            },
+            months: Array.from({ length: 12 }, (_, i) => ({
+              monthIndex: i,
+              monthName: new Date(2026, i, 1).toLocaleString("en-US", { month: "short" }),
+              present: 0,
+              halfDay: 0,
+              permission: 0,
+              permissionMorning: 0,
+              permissionEvening: 0,
+              paidLeave: 0,
+              unpaidLeave: 0,
+              absent: 0,
+              leave: 0,
+              headcount: 0,
+              logsCount: 0,
+              otHours: 0,
+              payableDays: 0,
               sites: [],
               records: [],
+              dailyRecords: [],
             })),
           };
         } else {

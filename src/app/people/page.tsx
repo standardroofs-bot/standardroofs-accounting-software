@@ -387,6 +387,7 @@ export default function LabourWorkforceMasterPage() {
     designation: "",
     monthlySalary: 15000,
     dailyWage: 850,
+    payCycle: "MONTHLY",
     baseWage: 0,
     tradeSpecialty: "",
     contractorLeadName: "",
@@ -641,6 +642,7 @@ export default function LabourWorkforceMasterPage() {
       designation: desig,
       monthlySalary: mSal,
       dailyWage: dWage,
+      payCycle: cat === "OFFICE_STAFF" ? "MONTHLY" : "DAILY",
       baseWage: 0,
       tradeSpecialty: "",
       contractorLeadName: "",
@@ -698,6 +700,10 @@ export default function LabourWorkforceMasterPage() {
       designation: w.designation || w.role || "",
       monthlySalary: w.monthlySalary ? Number(w.monthlySalary) : 0,
       dailyWage: w.dailyWage ? Number(w.dailyWage) : w.dailyRate ? Number(w.dailyRate) : 850,
+      payCycle:
+        w.payCycle === "DAILY" || (Number(w.dailyWage || w.dailyRate || 0) > 0 && Number(w.monthlySalary || 0) === 0)
+          ? "DAILY"
+          : "MONTHLY",
       baseWage: w.baseWage ? Number(w.baseWage) : 0,
       tradeSpecialty: w.tradeSpecialty || w.specialty || "",
       contractorLeadName: w.contractorLeadName || w.fatherName || "",
@@ -3036,18 +3042,64 @@ export default function LabourWorkforceMasterPage() {
                       )}
 
                       {formData.category === "OFFICE_STAFF" ? (
-                        <div>
-                          <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                            Fixed Monthly Salary (₹)
-                          </label>
-                          <input
-                            type="number"
-                            value={formData.monthlySalary}
-                            onChange={(e) =>
-                              setFormData({ ...formData, monthlySalary: Number(e.target.value) || 0 })
-                            }
-                            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold outline-none focus:border-blue-500"
-                          />
+                        <div className="space-y-3 sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                              Pay Basis / Salary Type
+                            </label>
+                            <select
+                              value={formData.payCycle || "MONTHLY"}
+                              onChange={(e) => {
+                                const nextCycle = e.target.value;
+                                setFormData({
+                                  ...formData,
+                                  payCycle: nextCycle,
+                                  monthlySalary: nextCycle === "DAILY" ? 0 : formData.monthlySalary || 15000,
+                                  dailyWage: nextCycle === "DAILY" ? formData.dailyWage || 1000 : formData.dailyWage,
+                                });
+                              }}
+                              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold outline-none focus:border-blue-500"
+                            >
+                              <option value="MONTHLY">Fixed Monthly Salary</option>
+                              <option value="DAILY">Per Day Wage (₹ / day)</option>
+                            </select>
+                          </div>
+                          {formData.payCycle === "DAILY" ? (
+                            <div>
+                              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                Daily Wage / Rate (₹)
+                              </label>
+                              <input
+                                type="number"
+                                value={formData.dailyWage}
+                                onChange={(e) =>
+                                  setFormData({
+                                    ...formData,
+                                    dailyWage: Number(e.target.value) || 0,
+                                    monthlySalary: 0,
+                                  })
+                                }
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold outline-none focus:border-blue-500"
+                              />
+                            </div>
+                          ) : (
+                            <div>
+                              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                Fixed Monthly Salary (₹)
+                              </label>
+                              <input
+                                type="number"
+                                value={formData.monthlySalary}
+                                onChange={(e) =>
+                                  setFormData({
+                                    ...formData,
+                                    monthlySalary: Number(e.target.value) || 0,
+                                  })
+                                }
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold outline-none focus:border-blue-500"
+                              />
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <div>

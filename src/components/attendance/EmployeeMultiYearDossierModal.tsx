@@ -1053,7 +1053,7 @@ export default function EmployeeMultiYearDossierModal({
                                   {rec.date}
                                 </td>
                                 <td className="py-2 px-3 text-center">
-                                  <div className="relative inline-flex items-center justify-center">
+                                  <div className="relative inline-flex items-center justify-center gap-1.5">
                                     <span
                                       className={`px-2 py-0.5 rounded-md font-black text-[10px] ${
                                         rec.status === "P" || rec.status === "1H"
@@ -1071,6 +1071,11 @@ export default function EmployeeMultiYearDossierModal({
                                     >
                                       {rec.status === "1H" ? "P" : rec.status}
                                     </span>
+                                    {rec.crewLabel && (
+                                      <span className="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800 font-bold text-[10px]">
+                                        {rec.crewLabel}
+                                      </span>
+                                    )}
                                     {rec.status === "1H" && (
                                       <span
                                         className="absolute -top-1.5 -right-1 h-[13px] px-1 text-[8.5px] font-extrabold leading-none rounded-[4px] tracking-tighter shadow-xs ring-1 ring-white dark:ring-slate-900 bg-rose-600 text-white z-10 whitespace-nowrap flex items-center justify-center"

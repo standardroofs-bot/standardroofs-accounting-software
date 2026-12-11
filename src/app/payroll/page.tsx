@@ -44,6 +44,8 @@ interface PayrollItem extends BrandedPayslipItem {
   actualMarkedDays?: number;
   remainingWorkingDays?: number;
   earnedTillDate?: number;
+  isDailyRate?: boolean;
+  payCycle?: string;
   advanceBreakdown?: Array<{
     id: string;
     amount: number;
@@ -2786,11 +2788,12 @@ function PayrollTableRow({
     ((totalPaid >= item.netSalary && (item.netSalary > 0 || totalPaid > 0)) ||
       (item.paymentStatus === "PAID" && balanceDue === 0));
   const isPartial = !isHold && !isPaidInFull && totalPaid > 0;
+  const isDaily = Boolean(item.isDailyRate || item.payCycle === "DAILY");
   const rateLabel = salaryVisible
-    ? item.category === "OFFICE"
+    ? item.category === "OFFICE" && !isDaily
       ? `${formatINR(item.baseRate)} / mo`
       : `${formatINR(item.baseRate)} / day`
-    : item.category === "OFFICE"
+    : item.category === "OFFICE" && !isDaily
     ? "₹•••••• / mo"
     : "₹•••••• / day";
   const rowMask = (val: number) => (salaryVisible ? formatINR(val) : "₹••••••");
@@ -2799,6 +2802,8 @@ function PayrollTableRow({
   const earnedTillToday =
     typeof item.earnedTillDate === "number"
       ? item.earnedTillDate
+      : item.category === "OFFICE" && isDaily
+      ? Math.round(item.baseRate * actualMarked)
       : item.category === "OFFICE" && item.totalWorkingDays > 0 && actualMarked < item.totalWorkingDays
       ? Math.round((item.baseRate / item.totalWorkingDays) * actualMarked)
       : item.grossSalary;
@@ -2914,7 +2919,7 @@ function PayrollTableRow({
               {actualMarked}d pay ({todayLabel})
             </div>
             <div className="text-[11px] font-medium text-slate-400 mt-0.5 whitespace-nowrap">
-              Full Month: {rowMask(item.grossSalary)}
+              {isDaily ? `${item.daysPresent}d × ${rowMask(item.baseRate)}/d` : `Full Month: ${rowMask(item.grossSalary)}`}
             </div>
           </>
         ) : item.category === "OFFICE" ? (

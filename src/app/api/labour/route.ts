@@ -728,9 +728,23 @@ export async function POST(request: Request) {
         category,
         companyUnit: targetUnit,
         companyId: tenant.companyId,
-        dailyWage: toDecimal(dailyWage || (baseWage ? Number(baseWage) / 15 : category === "OFFICE_STAFF" ? 0 : 850)).toFixed(2),
-        monthlySalary: toDecimal(monthlySalary || (category === "OFFICE_STAFF" ? 15000 : 0)).toFixed(2),
-        baseWage: toDecimal(baseWage || (dailyWage ? Number(dailyWage) * 15 : category === "OFFICE_STAFF" ? 15000 : 12750)).toFixed(2),
+        payCycle:
+          body.payCycle === "DAILY" || (category !== "OFFICE_STAFF" && body.payCycle !== "MONTHLY")
+            ? "DAILY"
+            : "MONTHLY",
+        dailyWage: toDecimal(
+          body.payCycle === "DAILY"
+            ? dailyWage || 1000
+            : dailyWage || (baseWage ? Number(baseWage) / 15 : category === "OFFICE_STAFF" ? 0 : 850)
+        ).toFixed(2),
+        monthlySalary: toDecimal(
+          body.payCycle === "DAILY" ? 0 : monthlySalary || (category === "OFFICE_STAFF" ? 15000 : 0)
+        ).toFixed(2),
+        baseWage: toDecimal(
+          body.payCycle === "DAILY"
+            ? dailyWage || 1000
+            : baseWage || (dailyWage ? Number(dailyWage) * 15 : category === "OFFICE_STAFF" ? 15000 : 12750)
+        ).toFixed(2),
         dateOfJoining: dateOfJoining ? new Date(dateOfJoining) : new Date(),
         tenthDetails: tenthDetails || null,
         twelfthDetails: twelfthDetails || null,
@@ -931,6 +945,7 @@ export async function PUT(request: Request) {
         role: role !== undefined ? role : designation !== undefined ? designation : undefined,
         category: category || undefined,
         companyUnit: tenant.companyUnit,
+        payCycle: body.payCycle === "DAILY" ? "DAILY" : body.payCycle === "MONTHLY" ? "MONTHLY" : undefined,
         dailyWage: dailyWage !== undefined ? toDecimal(dailyWage).toFixed(2) : undefined,
         monthlySalary: monthlySalary !== undefined ? toDecimal(monthlySalary).toFixed(2) : undefined,
         baseWage: baseWage !== undefined ? toDecimal(baseWage).toFixed(2) : undefined,

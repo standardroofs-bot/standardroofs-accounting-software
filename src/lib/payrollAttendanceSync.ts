@@ -8,6 +8,18 @@ export function getTodayISTDateString(): string {
   return new Date(istMs).toISOString().slice(0, 10);
 }
 
+export function isDailyRateEmployee(emp?: {
+  payCycle?: string | null;
+  dailyWage?: any;
+  monthlySalary?: any;
+} | null): boolean {
+  if (!emp) return false;
+  return (
+    emp.payCycle === "DAILY" ||
+    (Number(emp.dailyWage || 0) > 0 && Number(emp.monthlySalary || 0) === 0)
+  );
+}
+
 export function computeGrossForCycle(
   isOffice: boolean,
   rate: number,
@@ -497,14 +509,27 @@ export async function syncOpenDraftPayrollRunsForMonth(month: string, targetComp
     for (const run of draftRuns) {
       const empIds = Array.from(new Set(run.items.map((it) => it.employeeId).filter(Boolean)));
       const isOfficeCycle = run.cycleType === "MONTHLY_OFFICE";
-      const [attMap, monthInfo, prevBalMap] = await Promise.all([
+      const [attMap, monthInfo, prevBalMap, empPayRows] = await Promise.all([
         computeAttendanceBreakdownMap(empIds, run.month, run.halfPeriod, run.companyId),
         isOfficeCycle ? computeMonthWorkingDaysInfo(run.month, run.halfPeriod, run.companyId) : Promise.resolve(null),
         computePreviousCycleBalanceMap(run.companyId, run.cycleType, run.month, run.halfPeriod),
+        empIds.length > 0
+          ? prisma.employeeOrLabour.findMany({
+              where: { id: { in: empIds } },
+              select: { id: true, payCycle: true, dailyWage: true, monthlySalary: true, baseWage: true },
+            })
+          : Promise.resolve([]),
       ]);
+      const empPayMap = new Map(empPayRows.map((e) => [e.id, e]));
 
       for (const item of run.items) {
         const summary = attMap.get(item.employeeId);
+        const empMeta = empPayMap.get(item.employeeId);
+        const isDaily = isDailyRateEmployee(empMeta);
+        const effectiveIsOffice = isOfficeCycle && !isDaily;
+        const effectiveRate = isDaily
+          ? Number(empMeta?.dailyWage || empMeta?.baseWage || item.baseRate || 0)
+          : item.baseRate;
         const hasRecords = Boolean(summary && summary.totalRecords > 0);
         if (!hasRecords && !isOfficeCycle) continue;
 
@@ -517,9 +542,9 @@ export async function syncOpenDraftPayrollRunsForMonth(month: string, targetComp
             : summary!.markedPayableSoFar
           : Math.min(totalWorkingDays, item.daysPresent || totalWorkingDays);
         const leaveDays = Math.max(0, Math.round((totalWorkingDays - daysPresent) * 100) / 100);
-        const grossSalary = computeGrossForCycle(isOfficeCycle, item.baseRate, daysPresent, totalWorkingDays);
+        const grossSalary = computeGrossForCycle(effectiveIsOffice, effectiveRate, daysPresent, totalWorkingDays);
         const otAndIncentive = hasRecords
-          ? computeHourlyOtAmount(isOfficeCycle, item.baseRate, summary!.otHours, totalWorkingDays)
+          ? computeHourlyOtAmount(effectiveIsOffice, effectiveRate, summary!.otHours, totalWorkingDays)
           : item.otAndIncentive;
         const lastMonthBalance =
           prevBalMap.get(item.employeeId) ??
@@ -550,6 +575,7 @@ export async function syncOpenDraftPayrollRunsForMonth(month: string, targetComp
         await prisma.payrollItem.update({
           where: { id: item.id },
           data: {
+            baseRate: effectiveRate,
             totalWorkingDays,
             daysPresent,
             leaveDays,
