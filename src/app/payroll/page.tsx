@@ -223,11 +223,21 @@ export default function StandardPayrollPage() {
       .then((d) => {
         if (d.success) {
           const role = String(d.user?.role || "").toUpperCase();
+          const email = String(d.user?.email || "").trim().toLowerCase();
+          const isInternalFull = [
+            "superadmin@standardroofs.in",
+            "accounts@standardroofs.in",
+            "hr@standardroofs.in",
+            "technical@standardroofs.in",
+            "seniormanager@standardroofs.in",
+            "manager@standardroofs.in",
+          ].includes(email);
           if (
             role === "SUPER_ADMIN" ||
             role === "MANAGING_DIRECTOR" ||
             role === "ADMIN" ||
-            role === "HR_MANAGER"
+            role === "HR_MANAGER" ||
+            isInternalFull
           ) {
             setCanRevealSalaries(true);
             setShowSalaries(true);

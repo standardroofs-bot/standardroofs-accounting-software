@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toDecimal } from "@/lib/decimal";
 import { syncEmployeeToOpenDraftRuns } from "@/lib/payrollAttendanceSync";
+import { isInternalWorkforceFullAccessEmail } from "@/lib/auth";
 import { getActiveTenantContext } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +43,9 @@ export async function GET(
       return NextResponse.json({ success: false, error: "Worker not found in active organization" }, { status: 404 });
     }
 
-    const masked = tenant.isSuperAdmin
+    const canAccessSalaries =
+      tenant.isSuperAdmin || isInternalWorkforceFullAccessEmail(tenant.session?.email);
+    const masked = canAccessSalaries
       ? { ...labourer, salaryMasked: false }
       : {
           ...labourer,
@@ -53,7 +56,10 @@ export async function GET(
           salaryMasked: true,
         };
 
-    return NextResponse.json({ success: true, labourer: masked });
+    return NextResponse.json(
+      { success: true, labourer: masked },
+      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+    );
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
@@ -156,8 +162,14 @@ export async function PUT(
         role: role || designation || undefined,
         category: category || undefined,
         companyUnit: tenant.companyUnit,
+        payCycle: body.payCycle === "DAILY" ? "DAILY" : body.payCycle === "MONTHLY" ? "MONTHLY" : undefined,
         dailyWage: dailyWage !== undefined ? toDecimal(dailyWage).toFixed(2) : undefined,
         monthlySalary: monthlySalary !== undefined ? toDecimal(monthlySalary).toFixed(2) : undefined,
+        baseWage: body.baseWage !== undefined ? toDecimal(body.baseWage).toFixed(2) : undefined,
+        dob: body.dob !== undefined ? body.dob || null : undefined,
+        reportingManagerId: body.reportingManagerId !== undefined ? body.reportingManagerId || null : undefined,
+        secondaryManagerId: body.secondaryManagerId !== undefined ? body.secondaryManagerId || null : undefined,
+        employmentStatus: body.employmentStatus !== undefined ? body.employmentStatus : undefined,
         dateOfJoining: dateOfJoining ? new Date(dateOfJoining) : undefined,
         location: body.location !== undefined ? String(body.location || "ERODE").toUpperCase() : undefined,
         state: body.state !== undefined ? String(body.state || "TAMIL NADU").toUpperCase() : undefined,
@@ -168,10 +180,15 @@ export async function PUT(
     });
 
     await syncEmployeeToOpenDraftRuns(tenant.companyId);
-    const safeLabourer = tenant.isSuperAdmin
+    const canAccessSalaries =
+      tenant.isSuperAdmin || isInternalWorkforceFullAccessEmail(tenant.session?.email);
+    const safeLabourer = canAccessSalaries
       ? { ...labourer, salaryMasked: false }
       : { ...labourer, monthlySalary: null, dailyWage: null, baseWage: null, defaultVehicleAllowance: 0, salaryMasked: true };
-    return NextResponse.json({ success: true, labourer: safeLabourer });
+    return NextResponse.json(
+      { success: true, labourer: safeLabourer },
+      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+    );
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }

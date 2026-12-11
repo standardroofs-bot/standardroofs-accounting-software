@@ -59,6 +59,7 @@ export default function SettingsPage() {
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [activeSettingsTab, setActiveSettingsTab] = useState<"company" | "hr-master">("company");
+  const [isSuperAdminUser, setIsSuperAdminUser] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -68,6 +69,16 @@ export default function SettingsPage() {
         setActiveSettingsTab("hr-master");
       }
     } catch {}
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && d.user) {
+          const isSuper = String(d.user.role || "").toUpperCase() === "SUPER_ADMIN";
+          setIsSuperAdminUser(isSuper);
+          if (!isSuper) setActiveSettingsTab("hr-master");
+        }
+      })
+      .catch(() => {});
     fetchSettings();
     fetchFinancialYears();
     fetchHealth();
@@ -272,17 +283,19 @@ export default function SettingsPage() {
       />
 
       <div className="flex items-center gap-2 border-b border-border pb-2">
-        <button
-          type="button"
-          onClick={() => setActiveSettingsTab("company")}
-          className={`px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
-            activeSettingsTab === "company"
-              ? "bg-indigo-600 text-white shadow-xs"
-              : "bg-card text-muted-foreground border border-border hover:bg-muted/40"
-          }`}
-        >
-          Company &amp; GST Settings
-        </button>
+        {isSuperAdminUser && (
+          <button
+            type="button"
+            onClick={() => setActiveSettingsTab("company")}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+              activeSettingsTab === "company"
+                ? "bg-indigo-600 text-white shadow-xs"
+                : "bg-card text-muted-foreground border border-border hover:bg-muted/40"
+            }`}
+          >
+            Company &amp; GST Settings
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setActiveSettingsTab("hr-master")}

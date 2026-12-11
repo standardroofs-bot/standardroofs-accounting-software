@@ -342,7 +342,18 @@ export default function LabourWorkforceMasterPage() {
       .then((d) => {
         if (d.success) {
           const role = String(d.user?.role || "").toUpperCase();
-          if (role === "SUPER_ADMIN" || role === "MANAGING_DIRECTOR") setIsSuperAdmin(true);
+          const email = String(d.user?.email || "").trim().toLowerCase();
+          const isInternalFull = [
+            "superadmin@standardroofs.in",
+            "accounts@standardroofs.in",
+            "hr@standardroofs.in",
+            "technical@standardroofs.in",
+            "seniormanager@standardroofs.in",
+            "manager@standardroofs.in",
+          ].includes(email);
+          if (role === "SUPER_ADMIN" || role === "MANAGING_DIRECTOR" || isInternalFull) {
+            setIsSuperAdmin(true);
+          }
         }
       })
       .catch(() => {});
@@ -698,8 +709,8 @@ export default function LabourWorkforceMasterPage() {
       category: w.category || (activeSegment === "CONTRACTOR" ? "CONTRACTOR_TEAM" : "OFFICE_STAFF"),
       companyUnit: w.companyUnit || "STANDARD_ROOFS",
       designation: w.designation || w.role || "",
-      monthlySalary: w.monthlySalary ? Number(w.monthlySalary) : 0,
-      dailyWage: w.dailyWage ? Number(w.dailyWage) : w.dailyRate ? Number(w.dailyRate) : 850,
+      monthlySalary: w.monthlySalary !== null && w.monthlySalary !== undefined ? Number(w.monthlySalary) : 0,
+      dailyWage: w.dailyWage !== null && w.dailyWage !== undefined ? Number(w.dailyWage) : w.dailyRate ? Number(w.dailyRate) : 0,
       payCycle:
         w.payCycle === "DAILY" || (Number(w.dailyWage || w.dailyRate || 0) > 0 && Number(w.monthlySalary || 0) === 0)
           ? "DAILY"

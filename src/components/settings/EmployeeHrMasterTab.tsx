@@ -26,6 +26,7 @@ interface WorkerRecord {
 
 export default function EmployeeHrMasterTab() {
   const [workers, setWorkers] = useState<WorkerRecord[]>([]);
+  const [activeCategoryTab, setActiveCategoryTab] = useState<"OFFICE_STAFF" | "TAMIL_LABOUR" | "HINDI_LABOUR">("OFFICE_STAFF");
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState("");
@@ -136,7 +137,18 @@ export default function EmployeeHrMasterTab() {
     }
   };
 
-  const filteredWorkers = workers.filter((w) => {
+  const officeWorkers = workers.filter((w) => w.category === "OFFICE_STAFF");
+  const tamilWorkers = workers.filter((w) => w.category === "TAMIL_LABOUR");
+  const hindiWorkers = workers.filter((w) => w.category === "HINDI_LABOUR");
+
+  const tabWorkers =
+    activeCategoryTab === "OFFICE_STAFF"
+      ? officeWorkers
+      : activeCategoryTab === "TAMIL_LABOUR"
+      ? tamilWorkers
+      : hindiWorkers;
+
+  const filteredWorkers = tabWorkers.filter((w) => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -180,6 +192,39 @@ export default function EmployeeHrMasterTab() {
           <span>{msg.text}</span>
         </div>
       )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { key: "OFFICE_STAFF" as const, label: "Office Staff", count: officeWorkers.length },
+          { key: "TAMIL_LABOUR" as const, label: "Tamil Labours", count: tamilWorkers.length },
+          { key: "HINDI_LABOUR" as const, label: "Hindi Labours", count: hindiWorkers.length },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => {
+              setActiveCategoryTab(tab.key);
+              setSearch("");
+              const firstInTab = workers.find((w) => w.category === tab.key);
+              if (firstInTab) selectWorker(firstInTab);
+            }}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center gap-2 ${
+              activeCategoryTab === tab.key
+                ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50"
+            }`}
+          >
+            <span>{tab.label}</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                activeCategoryTab === tab.key ? "bg-white/20 text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              {tab.count}
+            </span>
+          </button>
+        ))}
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left: Employee Selector */}

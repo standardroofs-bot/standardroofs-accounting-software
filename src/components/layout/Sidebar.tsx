@@ -373,7 +373,14 @@ export function Sidebar() {
       if (currentWorkspace !== "site_fleet" && currentWorkspace !== "all") {
         setCurrentWorkspace("site_fleet");
       }
-    } else if (pathname.startsWith("/people") || pathname.startsWith("/labour") || pathname.startsWith("/attendance") || pathname.startsWith("/payroll") || pathname.startsWith("/e-sign")) {
+    } else if (
+      pathname.startsWith("/people") ||
+      pathname.startsWith("/labour") ||
+      pathname.startsWith("/attendance") ||
+      pathname.startsWith("/payroll") ||
+      pathname.startsWith("/e-sign") ||
+      (pathname.startsWith("/settings") && typeof window !== "undefined" && window.location.search.includes("tab=hr-master"))
+    ) {
       if (currentWorkspace !== "hr_payroll" && currentWorkspace !== "all") {
         setCurrentWorkspace("hr_payroll");
       }

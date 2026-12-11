@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-11 | Full Workforce/Salary/HR-Master Access for All 6 Internal Accounts & 3-Tab HR Master Settings**
+  Added `isInternalWorkforceFullAccessEmail` in `src/lib/auth.ts` granting all 6 `@standardroofs.in` accounts full permissions for `labour`, `advances`, `reports`, `approvals`, `esign`, and `settings.view` (`/settings?tab=hr-master`); unmasked `dailyWage`/`monthlySalary` in `/api/labour`, `/api/labour/[id]`, `/people`, and `/payroll` so Edit pre-fills real DB wages; restricted `Company & GST Settings` tab to `SUPER_ADMIN`, kept `/settings?tab=hr-master` in the `hr_payroll` Sidebar workspace, and split `EmployeeHrMasterTab.tsx` into Office Staff, Tamil Labours, and Hindi Labours tabs.
+  Files: `src/lib/auth.ts`, `src/app/api/labour/route.ts`, `src/app/api/labour/[id]/route.ts`, `src/app/people/page.tsx`, `src/app/payroll/page.tsx`, `src/app/settings/page.tsx`, `src/components/settings/EmployeeHrMasterTab.tsx`, `src/components/layout/Sidebar.tsx`
+
 - **2026-12-11 | Dynamic Canonical Company Resolution & `ensureStandardRoofsUsersUnified` Sync**
   Added `resolveCanonicalStandardRoofsCompanyId` and `ensureStandardRoofsUsersUnified` in `src/lib/tenant.ts` and wired them into `/api/auth/login`, `/api/auth/me`, and `getActiveTenantContext` so all 6 `@standardroofs.in` internal accounts (`superadmin`, `accounts`, `hr`, `technical`, `seniormanager`, `manager`) automatically unify onto Super Admin's exact canonical `Company` row and overwrite stale `sr_active_company` cookies.
   Files: `src/lib/tenant.ts`, `src/app/api/auth/login/route.ts`, `src/app/api/auth/me/route.ts`

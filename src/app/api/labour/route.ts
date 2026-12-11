@@ -30,6 +30,7 @@ import {
   computeMonthWorkingDaysInfo,
   getTodayISTDateString,
 } from "@/lib/payrollAttendanceSync";
+import { isInternalWorkforceFullAccessEmail } from "@/lib/auth";
 import { getActiveTenantContext } from "@/lib/tenant";
 import { recordAttendanceAuditAndNotify } from "@/lib/attendanceActivity";
 
@@ -448,6 +449,9 @@ export async function GET(request: Request) {
       computeMonthWorkingDaysInfo(currentMonthIST, "FULL", tenant.companyId),
     ]);
 
+    const canAccessSalaries =
+      isSuperAdmin || isInternalWorkforceFullAccessEmail(tenant.session?.email);
+
     const labourers = rawLabourers.map((w) => {
       const att = attMap.get(w.id);
       const totalDays = att?.scheduledWorkingDays || monthInfo.scheduledWorkingDays || 24;
@@ -471,7 +475,7 @@ export async function GET(request: Request) {
         hasBank: Boolean((w.bankAccountNo || w.bankAccountNumber) && (w.bankIfsc || w.ifscCode)),
         attendanceRate,
       };
-      return isSuperAdmin
+      return canAccessSalaries
         ? { ...sanitized, salaryMasked: false }
         : {
             ...sanitized,
@@ -500,7 +504,7 @@ export async function GET(request: Request) {
         success: true,
         labourers: dedupedLabourers,
         isContractor: false,
-        canRevealSalaries: isSuperAdmin,
+        canRevealSalaries: canAccessSalaries,
         activeCompany: {
           id: tenant.companyId,
           code: tenant.companyCode,

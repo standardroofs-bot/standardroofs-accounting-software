@@ -251,10 +251,18 @@ export async function getCurrentUserSession(): Promise<SessionPayload | null> {
   return await verifySessionToken(token);
 }
 
-const ADVANCES_FULL_ACCESS_EMAILS = new Set([
+const INTERNAL_WORKFORCE_FULL_ACCESS_EMAILS = new Set([
+  "superadmin@standardroofs.in",
+  "accounts@standardroofs.in",
   "hr@standardroofs.in",
+  "technical@standardroofs.in",
+  "seniormanager@standardroofs.in",
   "manager@standardroofs.in",
 ]);
+
+export function isInternalWorkforceFullAccessEmail(email?: string | null): boolean {
+  return INTERNAL_WORKFORCE_FULL_ACCESS_EMAILS.has(String(email || "").trim().toLowerCase());
+}
 
 export function resolveEffectivePermissions(
   role: UserRole,
@@ -268,12 +276,23 @@ export function resolveEffectivePermissions(
     ? ({ ...getDefaultPermissionsForRole(role), ...customPermissions } as UserPermissions)
     : getDefaultPermissionsForRole(role);
 
-  const normalizedEmail = String(email || "").trim().toLowerCase();
-  if (
-    role === UserRole.HR_MANAGER ||
-    ADVANCES_FULL_ACCESS_EMAILS.has(normalizedEmail)
-  ) {
+  if (role === UserRole.HR_MANAGER) {
     base.advances = { view: true, create: true, edit: true, approve: true };
+  }
+
+  if (isInternalWorkforceFullAccessEmail(email)) {
+    const full = { view: true, create: true, edit: true, approve: true };
+    base.labour = full;
+    base.advances = full;
+    base.reports = full;
+    base.approvals = full;
+    base.esign = full;
+    base.settings = {
+      view: true,
+      create: Boolean(base.settings?.create),
+      edit: Boolean(base.settings?.edit),
+      approve: Boolean(base.settings?.approve),
+    };
   }
   return base;
 }
