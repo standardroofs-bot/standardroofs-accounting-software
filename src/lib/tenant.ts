@@ -7,17 +7,74 @@ export const STANDARD_ROOFS_COMPANY_ID = "standard-roofs";
 export const INVI_CREATION_COMPANY_ID = "invi-creation";
 export const ACTIVE_COMPANY_COOKIE = "sr_active_company";
 
+const INTERNAL_STANDARD_ROOFS_EMAILS = [
+  "superadmin@standardroofs.in",
+  "accounts@standardroofs.in",
+  "hr@standardroofs.in",
+  "technical@standardroofs.in",
+  "seniormanager@standardroofs.in",
+  "manager@standardroofs.in",
+];
+
+let lastUnifiedSyncAt = 0;
+let cachedCanonicalCompanyId: string | null = null;
+
 export function isInternalStandardRoofsEmail(email?: string | null): boolean {
   return String(email || "").trim().toLowerCase().endsWith("@standardroofs.in");
 }
 
+export async function resolveCanonicalStandardRoofsCompanyId(forceRefresh = false): Promise<string> {
+  if (!forceRefresh && cachedCanonicalCompanyId && Date.now() - lastUnifiedSyncAt < 60_000) {
+    return cachedCanonicalCompanyId;
+  }
+  try {
+    const superAdmin = await prisma.user.findFirst({
+      where: { email: { equals: "superadmin@standardroofs.in", mode: "insensitive" } },
+      select: { defaultCompanyId: true },
+    });
+    if (superAdmin?.defaultCompanyId) {
+      const co = await prisma.company.findUnique({
+        where: { id: superAdmin.defaultCompanyId },
+        select: { id: true, isActive: true },
+      });
+      if (co && co.isActive !== false) {
+        cachedCanonicalCompanyId = co.id;
+        return co.id;
+      }
+    }
+
+    const srl1 = await prisma.employeeOrLabour.findFirst({
+      where: { employeeCode: "SRL-001" },
+      orderBy: { dailyWage: "desc" },
+      select: { companyId: true },
+    });
+    if (srl1?.companyId) {
+      cachedCanonicalCompanyId = srl1.companyId;
+      return srl1.companyId;
+    }
+
+    const stdCo = await prisma.company.findFirst({
+      where: { OR: [{ id: STANDARD_ROOFS_COMPANY_ID }, { code: "STANDARD_ROOFS" }] },
+      select: { id: true },
+    });
+    if (stdCo?.id) {
+      cachedCanonicalCompanyId = stdCo.id;
+      return stdCo.id;
+    }
+  } catch (err) {
+    console.warn("[resolveCanonicalStandardRoofsCompanyId] Warning:", err);
+  }
+  return STANDARD_ROOFS_COMPANY_ID;
+}
+
 export async function ensureCanonicalStandardRoofsAccess(userId: string, fallbackRole: UserRole) {
   try {
+    const canonicalId = await resolveCanonicalStandardRoofsCompanyId();
     await prisma.company.upsert({
-      where: { id: STANDARD_ROOFS_COMPANY_ID },
+      where: { id: canonicalId },
       update: { planStatus: "ACTIVE", tenantDbUrl: null, isActive: true },
       create: {
-        id: STANDARD_ROOFS_COMPANY_ID,
+        id: canonicalId,
         code: "STANDARD_ROOFS",
         name: "Standard Roofs",
         tagline: "Construction & Roofing • Erode",
@@ -28,11 +85,11 @@ export async function ensureCanonicalStandardRoofsAccess(userId: string, fallbac
       },
     });
     await prisma.userCompanyAccess.upsert({
-      where: { userId_companyId: { userId, companyId: STANDARD_ROOFS_COMPANY_ID } },
+      where: { userId_companyId: { userId, companyId: canonicalId } },
       update: { isDefault: true },
       create: {
         userId,
-        companyId: STANDARD_ROOFS_COMPANY_ID,
+        companyId: canonicalId,
         role: fallbackRole,
         isDefault: true,
       },
@@ -40,17 +97,52 @@ export async function ensureCanonicalStandardRoofsAccess(userId: string, fallbac
     await prisma.userCompanyAccess.updateMany({
       where: {
         userId,
-        companyId: { notIn: [STANDARD_ROOFS_COMPANY_ID, INVI_CREATION_COMPANY_ID] },
+        companyId: { notIn: [canonicalId, INVI_CREATION_COMPANY_ID] },
       },
       data: { isDefault: false },
     });
     await prisma.user.update({
       where: { id: userId },
-      data: { defaultCompanyId: STANDARD_ROOFS_COMPANY_ID },
+      data: { defaultCompanyId: canonicalId },
     });
   } catch (err) {
     console.warn("[ensureCanonicalStandardRoofsAccess] Warning:", err);
   }
+}
+
+export async function ensureStandardRoofsUsersUnified(force = false): Promise<string> {
+  const canonicalId = await resolveCanonicalStandardRoofsCompanyId(force);
+  if (!force && Date.now() - lastUnifiedSyncAt < 60_000) {
+    return canonicalId;
+  }
+  lastUnifiedSyncAt = Date.now();
+  try {
+    const users = await prisma.user.findMany({
+      where: {
+        OR: INTERNAL_STANDARD_ROOFS_EMAILS.map((email) => ({
+          email: { equals: email, mode: "insensitive" as const },
+        })),
+      },
+      select: {
+        id: true,
+        role: true,
+        defaultCompanyId: true,
+        companyAccess: { select: { companyId: true, isDefault: true } },
+      },
+    });
+
+    for (const u of users) {
+      const hasCanonicalDefault =
+        u.defaultCompanyId === canonicalId &&
+        u.companyAccess.some((ca) => ca.companyId === canonicalId && ca.isDefault);
+      if (!hasCanonicalDefault) {
+        await ensureCanonicalStandardRoofsAccess(u.id, u.role);
+      }
+    }
+  } catch (err) {
+    console.warn("[ensureStandardRoofsUsersUnified] Warning:", err);
+  }
+  return canonicalId;
 }
 
 export interface TenantCompanySummary {
@@ -217,12 +309,11 @@ export async function getActiveTenantContext(): Promise<TenantContext> {
   }
 
   let requestedId = cookieCompanyId || session.activeCompanyId;
-  if (
-    isInternalStandardRoofsEmail(session.email) &&
-    requestedId !== STANDARD_ROOFS_COMPANY_ID &&
-    requestedId !== INVI_CREATION_COMPANY_ID
-  ) {
-    requestedId = STANDARD_ROOFS_COMPANY_ID;
+  if (isInternalStandardRoofsEmail(session.email)) {
+    const canonicalId = await resolveCanonicalStandardRoofsCompanyId();
+    if (requestedId !== canonicalId && requestedId !== INVI_CREATION_COMPANY_ID) {
+      requestedId = canonicalId;
+    }
   }
   const activeEntry =
     allowedCompanies.find((c) => c.id === requestedId) ||

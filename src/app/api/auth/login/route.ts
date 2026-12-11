@@ -10,6 +10,7 @@ import {
 import {
   ACTIVE_COMPANY_COOKIE,
   ensureCanonicalStandardRoofsAccess,
+  ensureStandardRoofsUsersUnified,
   getUserAllowedCompanies,
   isInternalStandardRoofsEmail,
   STANDARD_ROOFS_COMPANY_ID,
@@ -104,6 +105,7 @@ export async function POST(request: Request) {
     clearFailedLoginAttempts(clientIp, cleanInput);
 
     if (isInternalStandardRoofsEmail(user.email)) {
+      await ensureStandardRoofsUsersUnified(true);
       await ensureCanonicalStandardRoofsAccess(user.id, user.role);
     }
 

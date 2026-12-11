@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-11 | Dynamic Canonical Company Resolution & `ensureStandardRoofsUsersUnified` Sync**
+  Added `resolveCanonicalStandardRoofsCompanyId` and `ensureStandardRoofsUsersUnified` in `src/lib/tenant.ts` and wired them into `/api/auth/login`, `/api/auth/me`, and `getActiveTenantContext` so all 6 `@standardroofs.in` internal accounts (`superadmin`, `accounts`, `hr`, `technical`, `seniormanager`, `manager`) automatically unify onto Super Admin's exact canonical `Company` row and overwrite stale `sr_active_company` cookies.
+  Files: `src/lib/tenant.ts`, `src/app/api/auth/login/route.ts`, `src/app/api/auth/me/route.ts`
+
 - **2026-12-11 | Canonical Standard Roofs Unification, Split-Site Spend Badges & Zero-Cache Workforce APIs**
   Added `isInternalStandardRoofsEmail` and `ensureCanonicalStandardRoofsAccess` across `tenant.ts`, `/api/auth/login`, `/api/auth/google/callback`, and `/api/auth/me` so all `@standardroofs.in` accounts resolve to the single canonical `standard-roofs` company; deduplicated `GET /api/labour` by `employeeCode`; added `Split Day (AM → PM)` and `0.5d AM` / `0.5d PM` badges in `SiteSpendReportModal.tsx`; enforced `Cache-Control: no-store, no-cache, must-revalidate` on `/api/labour`, `/api/attendance`, `/api/labour/reports`, and `/api/payroll`.
   Files: `src/lib/tenant.ts`, `src/app/api/auth/login/route.ts`, `src/app/api/auth/google/callback/route.ts`, `src/app/api/auth/me/route.ts`, `src/app/api/labour/route.ts`, `src/app/api/attendance/route.ts`, `src/app/api/labour/reports/route.ts`, `src/app/api/payroll/route.ts`, `src/components/attendance/SiteSpendReportModal.tsx`

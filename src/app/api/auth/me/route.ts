@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { getCurrentUserSession, resolveEffectivePermissions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
+  ACTIVE_COMPANY_COOKIE,
   ensureCanonicalStandardRoofsAccess,
+  ensureStandardRoofsUsersUnified,
   getActiveTenantContext,
   isInternalStandardRoofsEmail,
   STANDARD_ROOFS_COMPANY_ID,
@@ -36,10 +38,11 @@ export async function GET() {
     }
 
     if (isInternalStandardRoofsEmail(user.email)) {
-      const needsFix =
-        user.defaultCompanyId !== STANDARD_ROOFS_COMPANY_ID &&
-        user.defaultCompanyId !== INVI_CREATION_COMPANY_ID;
-      if (needsFix) {
+      const canonicalId = await ensureStandardRoofsUsersUnified();
+      if (
+        user.defaultCompanyId !== canonicalId &&
+        user.defaultCompanyId !== INVI_CREATION_COMPANY_ID
+      ) {
         await ensureCanonicalStandardRoofsAccess(user.id, user.role);
       }
     }
@@ -58,7 +61,7 @@ export async function GET() {
       .filter(([, perm]) => Boolean(perm?.view))
       .map(([mod]) => mod);
 
-    return NextResponse.json({
+    const res = NextResponse.json({
       success: true,
       user: {
         ...user,
@@ -77,6 +80,16 @@ export async function GET() {
         isGroupSuperAdmin: tenant.isGroupSuperAdmin,
       },
     });
+    if (isInternalStandardRoofsEmail(user.email)) {
+      res.cookies.set(ACTIVE_COMPANY_COOKIE, tenant.companyId, {
+        httpOnly: false,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: 12 * 60 * 60,
+      });
+    }
+    return res;
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
