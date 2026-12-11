@@ -5,7 +5,7 @@ import {
   createSessionToken,
   COOKIE_NAME,
   LAST_ACTIVE_COOKIE,
-  getDefaultPermissionsForRole,
+  resolveEffectivePermissions,
 } from "@/lib/auth";
 import { ACTIVE_COMPANY_COOKIE, getUserAllowedCompanies, STANDARD_ROOFS_COMPANY_ID } from "@/lib/tenant";
 import {
@@ -106,8 +106,11 @@ export async function POST(request: Request) {
     const activeCompanyId = defaultCompany.id;
     const effectiveRole = defaultCompany.role || user.role;
 
-    const permissions =
-      (user.permissions as any) || getDefaultPermissionsForRole(effectiveRole);
+    const permissions = resolveEffectivePermissions(
+      effectiveRole,
+      user.permissions as any,
+      user.email
+    );
 
     const token = await createSessionToken({
       userId: user.id,

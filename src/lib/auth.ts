@@ -251,6 +251,33 @@ export async function getCurrentUserSession(): Promise<SessionPayload | null> {
   return await verifySessionToken(token);
 }
 
+const ADVANCES_FULL_ACCESS_EMAILS = new Set([
+  "hr@standardroofs.in",
+  "manager@standardroofs.in",
+]);
+
+export function resolveEffectivePermissions(
+  role: UserRole,
+  customPermissions?: Partial<UserPermissions> | null,
+  email?: string | null
+): UserPermissions {
+  if (role === UserRole.SUPER_ADMIN || role === UserRole.MANAGING_DIRECTOR) {
+    return getFullPermissions();
+  }
+  const base: UserPermissions = customPermissions
+    ? ({ ...getDefaultPermissionsForRole(role), ...customPermissions } as UserPermissions)
+    : getDefaultPermissionsForRole(role);
+
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+  if (
+    role === UserRole.HR_MANAGER ||
+    ADVANCES_FULL_ACCESS_EMAILS.has(normalizedEmail)
+  ) {
+    base.advances = { view: true, create: true, edit: true, approve: true };
+  }
+  return base;
+}
+
 export function hasModulePermission(
   user: SessionPayload,
   module: ModuleKey,
@@ -259,7 +286,7 @@ export function hasModulePermission(
   if (user.role === UserRole.SUPER_ADMIN || user.role === UserRole.MANAGING_DIRECTOR) {
     return true;
   }
-  const perms = user.permissions || getDefaultPermissionsForRole(user.role);
+  const perms = resolveEffectivePermissions(user.role, user.permissions, user.email);
   return !!perms[module]?.[action];
 }
 

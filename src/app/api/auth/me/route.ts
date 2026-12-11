@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentUserSession, getDefaultPermissionsForRole } from "@/lib/auth";
+import { getCurrentUserSession, resolveEffectivePermissions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
 
@@ -34,15 +34,22 @@ export async function GET() {
       return NextResponse.json({ success: false, error: "Forbidden: No active company workspace." }, { status: 403 });
     }
 
+    const effectivePermissions = resolveEffectivePermissions(
+      tenant.role,
+      user.permissions as any,
+      user.email
+    );
+    const allowedModules = Object.entries(effectivePermissions)
+      .filter(([, perm]) => Boolean(perm?.view))
+      .map(([mod]) => mod);
+
     return NextResponse.json({
       success: true,
       user: {
         ...user,
         role: tenant.role,
-        permissions:
-          tenant.role === "SUPER_ADMIN" || tenant.role === "MANAGING_DIRECTOR"
-            ? getDefaultPermissionsForRole(tenant.role)
-            : user.permissions || getDefaultPermissionsForRole(tenant.role),
+        permissions: effectivePermissions,
+        modules: allowedModules,
         activeCompanyId: tenant.companyId,
         activeCompany: {
           id: tenant.companyId,

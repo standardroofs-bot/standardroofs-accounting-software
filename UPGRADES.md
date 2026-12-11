@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-11 | RBAC Full Advances Module Access for HR Manager & Manager**
+  Added `resolveEffectivePermissions` in `src/lib/auth.ts` and wired it into `hasModulePermission`, `/api/auth/me`, and `/api/auth/login` so `HR_MANAGER` plus `hr@standardroofs.in` and `manager@standardroofs.in` always receive full `advances` (`view`, `create`, `edit`, `approve`) permissions in both session/middleware checks and `/api/auth/me` (`permissions` & `modules`).
+  Files: `src/lib/auth.ts`, `src/app/api/auth/me/route.ts`, `src/app/api/auth/login/route.ts`
+
 - **2026-12-11 | Extended Attendance Years & FY Selector, Leadership-Only Manager Filter, Compact People Layout & Live Attendance Analytics**
   Expanded `/attendance` year selector to `2024–2036`, added `2027-28` through `2031-32` in `Header.tsx` FY selector, filtered Reporting Manager dropdowns in `/people` (`Senior Manager`, `Manager`, `Supervisor` for field/contractor segments; leadership-only for Office), tightened `/people` vertical spacing, and replaced hardcoded `Show Analytics` mock data in `/attendance` with live DB-computed attendance rate, pending/unmarked counts, OT/permissions, workforce strength, and category comparison bars.
   Files: `src/app/attendance/page.tsx`, `src/components/layout/Header.tsx`, `src/app/people/page.tsx`
