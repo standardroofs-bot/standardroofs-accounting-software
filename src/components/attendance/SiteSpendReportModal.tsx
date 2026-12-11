@@ -542,9 +542,19 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
                             <td className="py-2 px-3 text-[11px]">{l.morningSite}</td>
                             <td className="py-2 px-3 text-[11px]">{l.eveningSite}</td>
                             <td className="py-2 px-3">
-                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 font-bold">
-                                {l.sessionsWorked}
-                              </span>
+                              {site === "ALL" && l.morningSite !== l.eveningSite ? (
+                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800 font-bold">
+                                  Split Day ({l.morningSite} → {l.eveningSite})
+                                </span>
+                              ) : site !== "ALL" && (l.sessionsWorked === "Morning Only" || l.sessionsWorked === "Evening Only") ? (
+                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800 font-bold">
+                                  {l.sessionsWorked === "Morning Only" ? "0.5d AM" : "0.5d PM"} • {l.sessionsWorked}
+                                </span>
+                              ) : (
+                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 font-bold">
+                                  {l.sessionsWorked}
+                                </span>
+                              )}
                             </td>
                             <td className="py-2 px-3 text-right font-bold tabular-nums">{l.manDays}</td>
                             <td className="py-2 px-3 text-right tabular-nums text-slate-500">{formatINR(l.dailyWage)}</td>

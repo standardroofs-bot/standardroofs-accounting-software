@@ -7,6 +7,52 @@ export const STANDARD_ROOFS_COMPANY_ID = "standard-roofs";
 export const INVI_CREATION_COMPANY_ID = "invi-creation";
 export const ACTIVE_COMPANY_COOKIE = "sr_active_company";
 
+export function isInternalStandardRoofsEmail(email?: string | null): boolean {
+  return String(email || "").trim().toLowerCase().endsWith("@standardroofs.in");
+}
+
+export async function ensureCanonicalStandardRoofsAccess(userId: string, fallbackRole: UserRole) {
+  try {
+    await prisma.company.upsert({
+      where: { id: STANDARD_ROOFS_COMPANY_ID },
+      update: { planStatus: "ACTIVE", tenantDbUrl: null, isActive: true },
+      create: {
+        id: STANDARD_ROOFS_COMPANY_ID,
+        code: "STANDARD_ROOFS",
+        name: "Standard Roofs",
+        tagline: "Construction & Roofing • Erode",
+        gstin: "33AEWFS5187G1ZD",
+        planStatus: "ACTIVE",
+        tenantDbUrl: null,
+        isActive: true,
+      },
+    });
+    await prisma.userCompanyAccess.upsert({
+      where: { userId_companyId: { userId, companyId: STANDARD_ROOFS_COMPANY_ID } },
+      update: { isDefault: true },
+      create: {
+        userId,
+        companyId: STANDARD_ROOFS_COMPANY_ID,
+        role: fallbackRole,
+        isDefault: true,
+      },
+    });
+    await prisma.userCompanyAccess.updateMany({
+      where: {
+        userId,
+        companyId: { notIn: [STANDARD_ROOFS_COMPANY_ID, INVI_CREATION_COMPANY_ID] },
+      },
+      data: { isDefault: false },
+    });
+    await prisma.user.update({
+      where: { id: userId },
+      data: { defaultCompanyId: STANDARD_ROOFS_COMPANY_ID },
+    });
+  } catch (err) {
+    console.warn("[ensureCanonicalStandardRoofsAccess] Warning:", err);
+  }
+}
+
 export interface TenantCompanySummary {
   id: string;
   code: string;
@@ -170,7 +216,14 @@ export async function getActiveTenantContext(): Promise<TenantContext> {
     };
   }
 
-  const requestedId = cookieCompanyId || session.activeCompanyId;
+  let requestedId = cookieCompanyId || session.activeCompanyId;
+  if (
+    isInternalStandardRoofsEmail(session.email) &&
+    requestedId !== STANDARD_ROOFS_COMPANY_ID &&
+    requestedId !== INVI_CREATION_COMPANY_ID
+  ) {
+    requestedId = STANDARD_ROOFS_COMPANY_ID;
+  }
   const activeEntry =
     allowedCompanies.find((c) => c.id === requestedId) ||
     allowedCompanies.find((c) => c.isDefault) ||

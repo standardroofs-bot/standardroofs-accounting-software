@@ -483,29 +483,44 @@ export async function GET(request: Request) {
           };
     });
 
-    return NextResponse.json({
-      success: true,
-      labourers,
-      isContractor: false,
-      canRevealSalaries: isSuperAdmin,
-      activeCompany: {
-        id: tenant.companyId,
-        code: tenant.companyCode,
-        name: tenant.companyName,
-        tagline: tenant.companyTagline,
+    const dedupMap = new Map<string, (typeof labourers)[number]>();
+    for (const item of labourers) {
+      const codeKey = String(item.employeeCode || item.id).trim().toUpperCase();
+      const existing = dedupMap.get(codeKey);
+      if (!existing) {
+        dedupMap.set(codeKey, item);
+      } else if (item.companyId === "standard-roofs" && existing.companyId !== "standard-roofs") {
+        dedupMap.set(codeKey, item);
+      }
+    }
+    const dedupedLabourers = Array.from(dedupMap.values());
+
+    return NextResponse.json(
+      {
+        success: true,
+        labourers: dedupedLabourers,
+        isContractor: false,
+        canRevealSalaries: isSuperAdmin,
+        activeCompany: {
+          id: tenant.companyId,
+          code: tenant.companyCode,
+          name: tenant.companyName,
+          tagline: tenant.companyTagline,
+        },
+        segmentCounts: {
+          srOffice: srOfficeCount,
+          tamil: tamilCount,
+          hindi: hindiCount,
+          contractor: contractorCount,
+          total: srOfficeCount + tamilCount + hindiCount + contractorCount,
+        },
+        kycHealth: kycMetrics.kycHealth,
+        kycSummary: kycMetrics.kycSummary,
+        policyStats: kycMetrics.policyStats,
+        upcomingMilestones: kycMetrics.upcomingMilestones,
       },
-      segmentCounts: {
-        srOffice: srOfficeCount,
-        tamil: tamilCount,
-        hindi: hindiCount,
-        contractor: contractorCount,
-        total: srOfficeCount + tamilCount + hindiCount + contractorCount,
-      },
-      kycHealth: kycMetrics.kycHealth,
-      kycSummary: kycMetrics.kycSummary,
-      policyStats: kycMetrics.policyStats,
-      upcomingMilestones: kycMetrics.upcomingMilestones,
-    });
+      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+    );
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }

@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-11 | Canonical Standard Roofs Unification, Split-Site Spend Badges & Zero-Cache Workforce APIs**
+  Added `isInternalStandardRoofsEmail` and `ensureCanonicalStandardRoofsAccess` across `tenant.ts`, `/api/auth/login`, `/api/auth/google/callback`, and `/api/auth/me` so all `@standardroofs.in` accounts resolve to the single canonical `standard-roofs` company; deduplicated `GET /api/labour` by `employeeCode`; added `Split Day (AM → PM)` and `0.5d AM` / `0.5d PM` badges in `SiteSpendReportModal.tsx`; enforced `Cache-Control: no-store, no-cache, must-revalidate` on `/api/labour`, `/api/attendance`, `/api/labour/reports`, and `/api/payroll`.
+  Files: `src/lib/tenant.ts`, `src/app/api/auth/login/route.ts`, `src/app/api/auth/google/callback/route.ts`, `src/app/api/auth/me/route.ts`, `src/app/api/labour/route.ts`, `src/app/api/attendance/route.ts`, `src/app/api/labour/reports/route.ts`, `src/app/api/payroll/route.ts`, `src/components/attendance/SiteSpendReportModal.tsx`
+
 - **2026-12-11 | Per-Day Office Staff Pay (Gowri SRE-009 ₹1,000/day) & Contractor Team Day-by-Day Dossier**
   Added `Pay Basis / Salary Type` (`MONTHLY` vs `DAILY`) to Office Staff add/edit in `/people` & `/api/labour`, implemented `isDailyRateEmployee` across `payrollAttendanceSync.ts`, `/api/payroll`, and `/payroll` so per-day office staff calculate `dailyWage × payableDays` (`Gowri SRE-009 = ₹1,000/day`), and populated `dailyRecords`, `present`, `absent`, `payableDays`, and `crewLabel` for Contractor Teams in `/api/attendance/history` and `EmployeeMultiYearDossierModal.tsx`.
   Files: `src/lib/payrollAttendanceSync.ts`, `src/app/api/payroll/route.ts`, `src/app/payroll/page.tsx`, `src/app/api/labour/route.ts`, `src/app/people/page.tsx`, `src/app/api/attendance/history/route.ts`, `src/components/attendance/EmployeeMultiYearDossierModal.tsx`

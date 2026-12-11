@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { getCurrentUserSession, resolveEffectivePermissions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getActiveTenantContext } from "@/lib/tenant";
+import {
+  ensureCanonicalStandardRoofsAccess,
+  getActiveTenantContext,
+  isInternalStandardRoofsEmail,
+  STANDARD_ROOFS_COMPANY_ID,
+  INVI_CREATION_COMPANY_ID,
+} from "@/lib/tenant";
 
 export async function GET() {
   try {
@@ -27,6 +33,15 @@ export async function GET() {
 
     if (!user || !user.active) {
       return NextResponse.json({ success: false, error: "User deactivated or not found" }, { status: 401 });
+    }
+
+    if (isInternalStandardRoofsEmail(user.email)) {
+      const needsFix =
+        user.defaultCompanyId !== STANDARD_ROOFS_COMPANY_ID &&
+        user.defaultCompanyId !== INVI_CREATION_COMPANY_ID;
+      if (needsFix) {
+        await ensureCanonicalStandardRoofsAccess(user.id, user.role);
+      }
     }
 
     const tenant = await getActiveTenantContext();

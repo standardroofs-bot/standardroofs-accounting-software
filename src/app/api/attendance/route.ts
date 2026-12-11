@@ -293,7 +293,7 @@ export async function GET(request: Request) {
         contractorHeadcountToday: contractorHeadcount,
         contractorsOnDate,
       },
-    });
+    }, { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }

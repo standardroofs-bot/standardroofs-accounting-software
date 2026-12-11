@@ -7,7 +7,13 @@ import {
   LAST_ACTIVE_COOKIE,
   resolveEffectivePermissions,
 } from "@/lib/auth";
-import { ACTIVE_COMPANY_COOKIE, getUserAllowedCompanies, STANDARD_ROOFS_COMPANY_ID } from "@/lib/tenant";
+import {
+  ACTIVE_COMPANY_COOKIE,
+  ensureCanonicalStandardRoofsAccess,
+  getUserAllowedCompanies,
+  isInternalStandardRoofsEmail,
+  STANDARD_ROOFS_COMPANY_ID,
+} from "@/lib/tenant";
 import {
   checkLoginLockout,
   recordFailedLoginAttempt,
@@ -96,6 +102,10 @@ export async function POST(request: Request) {
     }
 
     clearFailedLoginAttempts(clientIp, cleanInput);
+
+    if (isInternalStandardRoofsEmail(user.email)) {
+      await ensureCanonicalStandardRoofsAccess(user.id, user.role);
+    }
 
     const allowedCompanies = await getUserAllowedCompanies(
       user.id,

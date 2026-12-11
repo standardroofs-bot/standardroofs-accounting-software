@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
-import { COOKIE_NAME, LAST_ACTIVE_COOKIE, createSessionToken, getDefaultPermissionsForRole, UserPermissions } from "@/lib/auth";
-import { ACTIVE_COMPANY_COOKIE } from "@/lib/tenant";
+import { COOKIE_NAME, LAST_ACTIVE_COOKIE, createSessionToken, getDefaultPermissionsForRole, resolveEffectivePermissions } from "@/lib/auth";
+import {
+  ACTIVE_COMPANY_COOKIE,
+  ensureCanonicalStandardRoofsAccess,
+  isInternalStandardRoofsEmail,
+  STANDARD_ROOFS_COMPANY_ID,
+} from "@/lib/tenant";
 import { provisionNeonTenantBranch } from "@/lib/tenantDb";
 
 export const dynamic = "force-dynamic";
@@ -87,9 +92,13 @@ export async function GET(req: NextRequest) {
 
     let user = await prisma.user.findFirst({
       where: {
-        OR: [{ googleSub: sub }, { email }],
+        OR: [{ googleSub: sub }, { email: { equals: email, mode: "insensitive" } }],
       },
     });
+
+    if (!user && isInternalStandardRoofsEmail(email)) {
+      return loginRedirect("Internal @standardroofs.in account must be provisioned by Super Admin.");
+    }
 
     if (!user) {
       // Auto-provision new Google sign-ins with their own fresh Company & SUPER_ADMIN workspace
@@ -196,7 +205,16 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const permissions = (user.permissions as UserPermissions | null) || getDefaultPermissionsForRole(user.role);
+    if (isInternalStandardRoofsEmail(user.email)) {
+      await ensureCanonicalStandardRoofsAccess(user.id, user.role);
+      user.defaultCompanyId = STANDARD_ROOFS_COMPANY_ID;
+    }
+
+    const permissions = resolveEffectivePermissions(
+      user.role,
+      user.permissions as any,
+      user.email
+    );
     const sessionToken = await createSessionToken({
       userId: user.id,
       email: user.email,

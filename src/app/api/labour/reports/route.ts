@@ -300,7 +300,7 @@ export async function GET(req: NextRequest) {
         companyUnit: tenant.companyUnit,
         summary,
         rows: viewMode === "worker" ? rows : contractorMatrix,
-      });
+      }, { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } });
     }
 
     // Employee / Labour tabs
@@ -625,7 +625,7 @@ export async function GET(req: NextRequest) {
       companyUnit: tenant.companyUnit,
       summary,
       rows: viewMode === "worker" ? rows : matrixRows,
-    });
+    }, { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } });
   } catch (err: any) {
     console.error("[GET /api/labour/reports] Error:", err);
     return NextResponse.json(
