@@ -482,6 +482,11 @@ export function Header({ onQuickCreate }: HeaderProps) {
           >
             <option value="2026-27">2026-27 (Active)</option>
             <option value="2025-26">2025-26 (Archived)</option>
+            <option value="2027-28">2027-28</option>
+            <option value="2028-29">2028-29</option>
+            <option value="2029-30">2029-30</option>
+            <option value="2030-31">2030-31</option>
+            <option value="2031-32">2031-32</option>
           </select>
         </div>
 

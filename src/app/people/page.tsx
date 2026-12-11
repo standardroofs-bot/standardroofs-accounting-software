@@ -517,6 +517,48 @@ export default function LabourWorkforceMasterPage() {
     fetchAdvanceLedger();
   }, [activeSegment, statusFilter, searchQuery]);
 
+  const getEligibleManagers = (segmentOrCategory?: string | null, excludeId?: string | null) => {
+    const pool = (orgManagers.length > 0 ? orgManagers : workers).map((m: any) => ({
+      id: m.id,
+      employeeCode: m.employeeCode || m.code || "",
+      name: m.name || "",
+      role: String(m.role || m.designation || ""),
+    }));
+    const seg = String(segmentOrCategory || activeSegment).toUpperCase();
+    const isFieldSegment =
+      seg === "TAMIL" ||
+      seg === "HINDI" ||
+      seg === "CONTRACTOR" ||
+      seg === "TAMIL_LABOUR" ||
+      seg === "HINDI_LABOUR" ||
+      seg === "CONTRACTOR_TEAM";
+
+    return pool.filter((m) => {
+      if (excludeId && m.id === excludeId) return false;
+      const code = m.employeeCode.toUpperCase();
+      const roleLower = m.role.toLowerCase();
+      if (isFieldSegment) {
+        return (
+          roleLower.includes("senior manager") ||
+          roleLower === "manager" ||
+          roleLower.includes("supervisor")
+        );
+      }
+      if (code.startsWith("SRL-") || code.startsWith("CON")) return false;
+      return (
+        code === "SR-CEO" ||
+        code === "SR-CTO" ||
+        roleLower.includes("ceo") ||
+        roleLower.includes("cto") ||
+        roleLower.includes("senior manager") ||
+        roleLower === "manager" ||
+        roleLower.includes("team lead") ||
+        roleLower.includes("supervisor") ||
+        roleLower.includes("project lead")
+      );
+    });
+  };
+
   const handleInlineAssignManager = async (
     employeeId: string,
     reportingManagerId: string | null,
@@ -845,7 +887,7 @@ export default function LabourWorkforceMasterPage() {
   const upcomingBirthdayList = upcomingMilestones.filter((m) => m.type === "Birthday");
 
   return (
-    <div className="max-w-[1700px] mx-auto px-3 sm:px-6 py-4 space-y-5 select-none font-sans pb-24 text-slate-800 dark:text-slate-100">
+    <div className="max-w-[1700px] mx-auto px-3 sm:px-6 py-2.5 space-y-3 select-none font-sans pb-16 text-slate-800 dark:text-slate-100">
       <BirthdayCelebrationBanner
         todaysBirthdays={todaysBirthdays}
         upcomingBirthdays={upcomingBirthdayList}
@@ -1062,7 +1104,7 @@ export default function LabourWorkforceMasterPage() {
       />
 
       {/* 2. TENANT-ISOLATED HRIS SEGMENT CARDS */}
-      <div className="grid gap-3.5 grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         {/* Tab 1: Standard Roofs Office */}
         <button
           type="button"
@@ -1237,7 +1279,7 @@ export default function LabourWorkforceMasterPage() {
       </div>
 
       {/* 3. EXECUTIVE HRIS TOOLBAR, QUICK FILTERS & SEARCH */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs space-y-3">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 shadow-xs space-y-2.5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5 flex-1">
             <div className="relative w-full sm:w-72">
@@ -1753,9 +1795,7 @@ export default function LabourWorkforceMasterPage() {
                                         className="w-full text-[11px] font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                                       >
                                         <option value="">Top-level (No Manager)</option>
-                                        {(orgManagers.length > 0 ? orgManagers : workers)
-                                          .filter((m) => m.id !== targetEmpId)
-                                          .map((m) => (
+                                        {getEligibleManagers(w.category || activeSegment, targetEmpId).map((m) => (
                                             <option key={m.id} value={m.id}>
                                               {m.name} ({m.employeeCode})
                                             </option>
@@ -2013,9 +2053,7 @@ export default function LabourWorkforceMasterPage() {
                                   className="text-[11px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 font-semibold"
                                 >
                                   <option value="">Primary: Top-level</option>
-                                  {(orgManagers.length > 0 ? orgManagers : workers)
-                                    .filter((m) => m.id !== targetEmpId)
-                                    .map((m) => (
+                                  {getEligibleManagers(sw.category || activeSegment, targetEmpId).map((m) => (
                                       <option key={m.id} value={m.id}>
                                         Primary: {m.name} ({m.employeeCode})
                                       </option>
@@ -2028,8 +2066,8 @@ export default function LabourWorkforceMasterPage() {
                                   className="text-[11px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 font-semibold"
                                 >
                                   <option value="">Secondary: None</option>
-                                  {(orgManagers.length > 0 ? orgManagers : workers)
-                                    .filter((m) => m.id !== targetEmpId && m.id !== sw.reportingManagerId)
+                                  {getEligibleManagers(sw.category || activeSegment, targetEmpId)
+                                    .filter((m) => m.id !== sw.reportingManagerId)
                                     .map((m) => (
                                       <option key={m.id} value={m.id}>
                                         Also: {m.name} ({m.employeeCode})
@@ -2949,11 +2987,9 @@ export default function LabourWorkforceMasterPage() {
                           className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:border-blue-500"
                         >
                           <option value="">No Manager / Top Level</option>
-                          {workers
-                            .filter((m) => m.id !== formData.id)
-                            .map((m) => (
+                          {getEligibleManagers(formData.category || activeSegment, formData.id).map((m) => (
                               <option key={m.id} value={m.id}>
-                                {m.name} ({m.employeeCode || m.code})
+                                {m.name} ({m.employeeCode})
                               </option>
                             ))}
                         </select>
@@ -2969,8 +3005,8 @@ export default function LabourWorkforceMasterPage() {
                           className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none focus:border-blue-500"
                         >
                           <option value="">None</option>
-                          {(orgManagers.length > 0 ? orgManagers : workers)
-                            .filter((m) => m.id !== formData.id && m.id !== formData.reportingManagerId)
+                          {getEligibleManagers(formData.category || activeSegment, formData.id)
+                            .filter((m) => m.id !== formData.reportingManagerId)
                             .map((m) => (
                               <option key={m.id} value={m.id}>
                                 {m.name} ({m.employeeCode})

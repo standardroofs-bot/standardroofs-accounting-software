@@ -75,10 +75,13 @@ interface AttendanceRecordItem {
   dailyAdvance?: number;
   permissionNote?: string | null;
   permissionHours?: number | null;
+  permissionMinutes?: number | null;
+  permissionStatus?: string | null;
   permissionSlot?: "MORNING" | "EVENING" | null;
   permissionTime?: string | null;
   otHours?: number;
   otSlot?: "MORNING" | "EVENING" | null;
+  otApprovalStatus?: string | null;
   otTimeRange?: string | null;
   otReason?: string | null;
   workNotes?: string | null;
@@ -146,7 +149,7 @@ const COMMON_SITES = [
   "SIPCOT Heavy PEB Shed",
 ];
 
-const YEARS = [2025, 2026, 2027, 2028, 2029, 2030];
+const YEARS = Array.from({ length: 13 }, (_, i) => 2024 + i); // 2024–2036
 const MONTHS = [
   { value: "01", label: "January" },
   { value: "02", label: "February" },
@@ -1615,6 +1618,109 @@ export default function AttendancePage() {
     exportToExcel(rows, `Attendance_${activeTab.toUpperCase()}_${selectedMonth}`, "MonthlyMuster");
   };
 
+  const liveAttendanceAnalytics = useMemo(() => {
+    const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    const workingDaysElapsed = daysInMonth.filter((d) => !d.isSunday && d.fullDate <= todayStr).length;
+
+    let totalPresentWeighted = 0;
+    let totalMarkedWorking = 0;
+    let totalOtHours = 0;
+    let totalPermMins = 0;
+    let pendingApprovalsCount = leaveRequests.filter((r) => r.status === "PENDING").length;
+
+    const catOrder = [
+      { key: "OFFICE_STAFF", label: "Office Staff", color: "bg-indigo-600", barBg: "bg-indigo-100 dark:bg-indigo-950/40" },
+      { key: "TAMIL_LABOUR", label: "Tamil Labours", color: "bg-emerald-600", barBg: "bg-emerald-100 dark:bg-emerald-950/40" },
+      { key: "HINDI_LABOUR", label: "Hindi Crew", color: "bg-amber-500", barBg: "bg-amber-100 dark:bg-amber-950/40" },
+    ];
+
+    const categoryBars = catOrder.map((cat) => {
+      const catEmps = employees.filter((e) => e.category === cat.key);
+      let catPresent = 0;
+      let catMarked = 0;
+      let catOt = 0;
+
+      catEmps.forEach((emp) => {
+        (emp.attendances || []).forEach((att) => {
+          const st = String(att.status || "").toUpperCase();
+          if (st === "P" || st === "1H" || st === "PL") {
+            catPresent += 1;
+            catMarked += 1;
+          } else if (st === "H") {
+            catPresent += 0.5;
+            catMarked += 1;
+          } else if (st === "A") {
+            catMarked += 1;
+          }
+          if (att.otHours) catOt += Number(att.otHours) || 0;
+        });
+      });
+
+      const rate = catMarked > 0 ? Math.round((catPresent / catMarked) * 100) : 0;
+      return {
+        ...cat,
+        headcount: catEmps.length,
+        presentWeighted: Math.round(catPresent * 10) / 10,
+        markedCount: catMarked,
+        rate,
+        otHours: Math.round(catOt * 10) / 10,
+      };
+    });
+
+    let unmarkedWorkingSlots = 0;
+    employees.forEach((emp) => {
+      const attMap = new Map<string, AttendanceRecordItem>();
+      (emp.attendances || []).forEach((att) => {
+        const dKey = att.date.split("T")[0];
+        attMap.set(dKey, att);
+        const st = String(att.status || "").toUpperCase();
+        if (st === "P" || st === "1H" || st === "PL") {
+          totalPresentWeighted += 1;
+          totalMarkedWorking += 1;
+        } else if (st === "H") {
+          totalPresentWeighted += 0.5;
+          totalMarkedWorking += 1;
+        } else if (st === "A") {
+          totalMarkedWorking += 1;
+        }
+        totalOtHours += Number(att.otHours || 0);
+        totalPermMins += Number(att.permissionMinutes || 0);
+        if (att.otApprovalStatus === "PENDING" || att.permissionStatus === "PENDING") {
+          pendingApprovalsCount += 1;
+        }
+      });
+
+      daysInMonth.forEach((d) => {
+        if (!d.isSunday && d.fullDate <= todayStr && !attMap.has(d.fullDate)) {
+          unmarkedWorkingSlots += 1;
+        }
+      });
+    });
+
+    const monthlyRate = totalMarkedWorking > 0 ? Math.round((totalPresentWeighted / totalMarkedWorking) * 1000) / 10 : 0;
+    const permHoursLabel =
+      totalPermMins >= 60
+        ? `${Math.floor(totalPermMins / 60)}h ${totalPermMins % 60}m`
+        : `${totalPermMins}m`;
+
+    return {
+      monthlyRate,
+      totalPresentWeighted: Math.round(totalPresentWeighted * 10) / 10,
+      totalMarkedWorking,
+      pendingApprovalsCount,
+      unmarkedWorkingSlots,
+      workingDaysElapsed,
+      totalOtHours: Math.round(totalOtHours * 10) / 10,
+      totalPermMins,
+      permHoursLabel,
+      officeCount: employees.filter((e) => e.category === "OFFICE_STAFF").length,
+      tamilCount: employees.filter((e) => e.category === "TAMIL_LABOUR").length,
+      hindiCount: employees.filter((e) => e.category === "HINDI_LABOUR").length,
+      contractorCount: contractorTeamList.length,
+      categoryBars,
+    };
+  }, [employees, daysInMonth, contractorTeamList, leaveRequests]);
+
   return (
     <div className="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-7 py-3 space-y-5 select-none font-sans pb-20 text-slate-800 dark:text-slate-100">
       
@@ -1634,6 +1740,82 @@ export default function AttendancePage() {
           ).length
         }
         archivedCount={employees.filter((e) => e.category === "OFFICE_STAFF").length}
+        analyticsMetrics={[
+          {
+            label: "Monthly Attendance Rate",
+            value: `${liveAttendanceAnalytics.monthlyRate}%`,
+            trend: `${liveAttendanceAnalytics.totalPresentWeighted} / ${liveAttendanceAnalytics.totalMarkedWorking} marked`,
+            isPositive: liveAttendanceAnalytics.monthlyRate >= 75,
+            sub: `${selectedMonth} live attendance ratio (P + H + 1H + PL)`,
+          },
+          {
+            label: "Pending Approvals & Unmarked",
+            value: `${liveAttendanceAnalytics.pendingApprovalsCount} Pending`,
+            trend: `${liveAttendanceAnalytics.unmarkedWorkingSlots} unmarked slots`,
+            isPositive: liveAttendanceAnalytics.pendingApprovalsCount === 0,
+            sub: `Across ${liveAttendanceAnalytics.workingDaysElapsed} working days elapsed`,
+          },
+          {
+            label: "Overtime & Permissions",
+            value: `${liveAttendanceAnalytics.totalOtHours} hrs OT`,
+            trend: `${liveAttendanceAnalytics.permHoursLabel} Perm`,
+            isPositive: true,
+            sub: `${liveAttendanceAnalytics.totalPermMins} permission mins logged in ${selectedMonth}`,
+          },
+          {
+            label: "Active Workforce Strength",
+            value: `${employees.length + contractorTeamList.length} Total`,
+            trend: `Office ${liveAttendanceAnalytics.officeCount} • Tamil ${liveAttendanceAnalytics.tamilCount}`,
+            isPositive: true,
+            sub: `Hindi ${liveAttendanceAnalytics.hindiCount} • Contractors ${liveAttendanceAnalytics.contractorCount}`,
+          },
+        ]}
+        customCharts={
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-2xs space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                  Category-Wise Live Attendance Comparison ({selectedMonth})
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Computed directly from live attendance marks across Office Staff, Tamil Labours &amp; Hindi Crew
+                </p>
+              </div>
+              <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                Overall: {liveAttendanceAnalytics.monthlyRate}%
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {liveAttendanceAnalytics.categoryBars.map((bar) => (
+                <div
+                  key={bar.key}
+                  className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 space-y-2"
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-slate-800 dark:text-slate-200">
+                      {bar.label} ({bar.headcount})
+                    </span>
+                    <span className="font-extrabold text-slate-900 dark:text-white tabular-nums">
+                      {bar.rate}%
+                    </span>
+                  </div>
+                  <div className={`w-full h-2.5 rounded-full overflow-hidden ${bar.barBg}`}>
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${bar.color}`}
+                      style={{ width: `${Math.min(100, Math.max(0, bar.rate))}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                    <span>
+                      {bar.presentWeighted} / {bar.markedCount} marked days
+                    </span>
+                    <span>OT: {bar.otHours}h</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        }
         onImportExcel={() => setShowImportModal(true)}
         onExportExcel={() => setShowUniversalExportModal(true)}
         onPrintPDF={() => setShowUniversalExportModal(true)}
@@ -1973,7 +2155,7 @@ export default function AttendancePage() {
 
           {/* Right Toolbar Controls with consistent 38px height */}
           <div className="flex flex-wrap items-center gap-2">
-            {/* Multi-Year & Month Switcher (2025-2030) */}
+            {/* Multi-Year & Month Switcher (2024-2036) */}
             <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl h-[38px] border border-slate-200/80 dark:border-slate-700">
               <button
                 type="button"
