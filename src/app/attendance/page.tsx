@@ -1051,6 +1051,8 @@ export default function AttendancePage() {
         ...prev[draftKey],
         status,
         siteName,
+        morningSite: extraTiming?.morningSite !== undefined ? extraTiming.morningSite : prev[draftKey]?.morningSite,
+        eveningSite: extraTiming?.eveningSite !== undefined ? extraTiming.eveningSite : prev[draftKey]?.eveningSite,
         permissionNote: finalNote,
         permissionSlot: status === "1H" ? (permissionSlot || "MORNING") : undefined,
         permissionTime: status === "1H" ? permissionTime : undefined,
@@ -1111,6 +1113,14 @@ export default function AttendancePage() {
               date: markDate,
               status,
               siteName: siteName || (emp.category === "OFFICE_STAFF" ? "Headquarters Office" : "SSM School"),
+              morningSite:
+                extraTiming?.morningSite !== undefined
+                  ? extraTiming.morningSite
+                  : siteName || (emp.category === "OFFICE_STAFF" ? "Headquarters Office" : "SSM School"),
+              eveningSite:
+                extraTiming?.eveningSite !== undefined
+                  ? extraTiming.eveningSite
+                  : siteName || (emp.category === "OFFICE_STAFF" ? "Headquarters Office" : "SSM School"),
               dailyAdvance: 0,
               permissionNote: finalNote || null,
               permissionSlot: status === "1H" ? (permissionSlot || "MORNING") : null,
@@ -1143,8 +1153,8 @@ export default function AttendancePage() {
             date: markDate,
             status,
             siteName: siteName || undefined,
-            morningSite: extraTiming?.morningSite || undefined,
-            eveningSite: extraTiming?.eveningSite || undefined,
+            morningSite: extraTiming?.morningSite !== undefined ? extraTiming.morningSite : siteName || undefined,
+            eveningSite: extraTiming?.eveningSite !== undefined ? extraTiming.eveningSite : siteName || undefined,
             otSlot: otHours && Number(otHours) > 0 ? (extraTiming?.otSlot || "EVENING") : undefined,
             permissionNote: finalNote || undefined,
             permissionSlot: status === "1H" ? (permissionSlot || "MORNING") : undefined,

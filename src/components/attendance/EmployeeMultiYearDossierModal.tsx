@@ -72,7 +72,7 @@ export default function EmployeeMultiYearDossierModal({
         const url = isContractorTeam
           ? `/api/attendance/history?contractorTeamName=${encodeURIComponent(employee.name)}`
           : `/api/attendance/history?employeeId=${employee.id}`;
-        const res = await fetch(url);
+        const res = await fetch(url, { cache: "no-store" });
         const data = await res.json();
         if (data.success) {
           setDossierData(data);
@@ -381,7 +381,10 @@ export default function EmployeeMultiYearDossierModal({
           Date: r.date,
           Status: r.status,
           "In / Out Time": `${r.inTime || "09:00 AM"} - ${r.outTime || "07:00 PM"}`,
-          "Location / Deployed Site": r.siteName || (isOffice ? "Headquarters Office" : "-"),
+          "Location / Deployed Site":
+            r.morningSite && r.eveningSite && r.morningSite !== r.eveningSite
+              ? `${r.morningSite} → ${r.eveningSite}`
+              : r.morningSite || r.siteName || (isOffice ? "Headquarters Office" : "-"),
           "1H Permission": r.permissionNote ? `${r.permissionSlot || "1H"}: ${r.permissionNote}` : "-",
           "OT Hours": r.otHours ? `+${r.otHours}h (${r.otTimeRange || ""})` : 0,
           "Remarks / Notes": r.otReason || r.workNotes || "-",
@@ -494,7 +497,7 @@ export default function EmployeeMultiYearDossierModal({
           "Metric / Value": `Status: ${r.status}`,
           "Payable / Status": `Timing: ${r.inTime || "09:00 AM"} - ${r.outTime || "07:00 PM"}`,
           "Overtime / Hours": r.otHours ? `+${r.otHours}h (${r.otTimeRange || ""})` : "0h",
-          Details: `${r.siteName ? `Site: ${r.siteName} | ` : ""}${r.permissionNote ? `1H: ${r.permissionNote} | ` : ""}${r.otReason ? `OT: ${r.otReason} | ` : ""}${r.workNotes || ""}`,
+          Details: `${(r.morningSite && r.eveningSite && r.morningSite !== r.eveningSite ? `${r.morningSite} → ${r.eveningSite}` : r.morningSite || r.siteName) ? `Site: ${r.morningSite && r.eveningSite && r.morningSite !== r.eveningSite ? `${r.morningSite} → ${r.eveningSite}` : r.morningSite || r.siteName} | ` : ""}${r.permissionNote ? `1H: ${r.permissionNote} | ` : ""}${r.otReason ? `OT: ${r.otReason} | ` : ""}${r.workNotes || ""}`,
         });
       });
     });
@@ -1090,7 +1093,9 @@ export default function EmployeeMultiYearDossierModal({
                                   )}
                                 </td>
                                 <td className="py-2 px-3 text-slate-700 dark:text-slate-300">
-                                  {rec.siteName || (isOffice ? "Headquarters Office" : "—")}
+                                  {rec.morningSite && rec.eveningSite && rec.morningSite !== rec.eveningSite
+                                    ? `${rec.morningSite} → ${rec.eveningSite}`
+                                    : rec.morningSite || rec.siteName || (isOffice ? "Headquarters Office" : "—")}
                                 </td>
                                 <td className="py-2 px-3 text-slate-500 italic max-w-[280px] truncate">
                                   {rec.permissionNote || rec.workNotes || rec.otReason || "—"}

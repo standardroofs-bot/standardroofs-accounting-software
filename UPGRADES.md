@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-11 | Split-Site Persistence & Full Cross-Module Attendance/Reports Sync Audit**
+  Fixed split-site (`morningSite`/`eveningSite`) persistence & clearing in `POST /api/attendance` and `src/app/attendance/page.tsx` optimistic state; added `morningSite`, `eveningSite`, `isSplitDay`, `permissionMinutes`, and `payableDays` to `/api/attendance/history` and rendered `Morning → Evening` with `cache: "no-store"` in `EmployeeMultiYearDossierModal.tsx`; aligned `/api/labour/reports` `permissionMinutes`, split-site deduplication, and `payableDays` (`L = 0.0`, `PL = 1.0`, `H = 0.5`, `P/1H = 1.0`) with Payroll; added `→` fallback splitting in `/api/attendance/site-report`.
+  Files: `src/app/api/attendance/route.ts`, `src/app/attendance/page.tsx`, `src/app/api/attendance/history/route.ts`, `src/components/attendance/EmployeeMultiYearDossierModal.tsx`, `src/app/api/labour/reports/route.ts`, `src/app/api/attendance/site-report/route.ts`
+
 - **2026-12-11 | RBAC Full Advances Module Access for HR Manager & Manager**
   Added `resolveEffectivePermissions` in `src/lib/auth.ts` and wired it into `hasModulePermission`, `/api/auth/me`, and `/api/auth/login` so `HR_MANAGER` plus `hr@standardroofs.in` and `manager@standardroofs.in` always receive full `advances` (`view`, `create`, `edit`, `approve`) permissions in both session/middleware checks and `/api/auth/me` (`permissions` & `modules`).
   Files: `src/lib/auth.ts`, `src/app/api/auth/me/route.ts`, `src/app/api/auth/login/route.ts`

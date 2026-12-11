@@ -200,8 +200,10 @@ export async function GET(request: Request) {
       const year = d.getUTCFullYear().toString();
       const month = d.getUTCMonth();
 
-      if (att.siteName) {
-        sitesWorkedSet.add(att.siteName.trim());
+      if (att.morningSite?.trim()) sitesWorkedSet.add(att.morningSite.trim());
+      if (att.eveningSite?.trim()) sitesWorkedSet.add(att.eveningSite.trim());
+      if (!att.morningSite?.trim() && !att.eveningSite?.trim() && att.siteName?.trim()) {
+        att.siteName.split("→").map((s) => s.trim()).filter(Boolean).forEach((s) => sitesWorkedSet.add(s));
       }
 
       if (!yearlyMap[year]) {
@@ -256,8 +258,10 @@ export async function GET(request: Request) {
       mData.advances += advance;
       mData.otHours = (mData.otHours || 0) + ot;
 
-      if (att.siteName) {
-        mData.sites.add(att.siteName.trim());
+      if (att.morningSite?.trim()) mData.sites.add(att.morningSite.trim());
+      if (att.eveningSite?.trim()) mData.sites.add(att.eveningSite.trim());
+      if (!att.morningSite?.trim() && !att.eveningSite?.trim() && att.siteName?.trim()) {
+        att.siteName.split("→").map((s) => s.trim()).filter(Boolean).forEach((s) => mData.sites.add(s));
       }
 
       const dateStr = att.date.toISOString().split("T")[0];
@@ -267,8 +271,12 @@ export async function GET(request: Request) {
         inTime: att.inTime,
         outTime: att.outTime,
         siteName: att.siteName,
+        morningSite: att.morningSite,
+        eveningSite: att.eveningSite,
+        isSplitDay: Boolean(att.morningSite && att.eveningSite && att.morningSite !== att.eveningSite),
         dailyAdvance: advance,
         permissionNote: att.permissionNote,
+        permissionMinutes: att.permissionMinutes,
         permissionSlot: att.permissionSlot,
         permissionTime: att.permissionTime,
         otHours: ot,
@@ -290,14 +298,20 @@ export async function GET(request: Request) {
         lifetimePresent++;
         yData.totals.present++;
         mData.present++;
+        yData.totals.payableDays += 1;
+        mData.payableDays += 1;
       } else if (att.status === "H") {
         lifetimeHalfDay++;
         yData.totals.halfDay++;
         mData.halfDay++;
+        yData.totals.payableDays += 0.5;
+        mData.payableDays += 0.5;
       } else if (att.status === "1H") {
         lifetimePermission++;
         yData.totals.permission++;
         mData.permission++;
+        yData.totals.payableDays += 1;
+        mData.payableDays += 1;
         const isEve = att.permissionSlot === "EVENING";
         if (isEve) {
           lifetimePermissionEvening++;
@@ -322,10 +336,14 @@ export async function GET(request: Request) {
           lifetimeHalfPaidHoliday++;
           yData.totals.halfPaidHoliday++;
           mData.halfPaidHoliday++;
+          yData.totals.payableDays += 0.5;
+          mData.payableDays += 0.5;
         } else {
           lifetimePaidLeave++;
           yData.totals.paidLeave++;
           mData.paidLeave++;
+          yData.totals.payableDays += 1;
+          mData.payableDays += 1;
         }
       } else if (att.status === "UP") {
         lifetimeUnpaidLeave++;

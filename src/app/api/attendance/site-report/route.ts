@@ -143,8 +143,12 @@ export async function GET(request: Request) {
     const recentCutoffMs = refMs - 3 * 24 * 60 * 60 * 1000;
 
     for (const rec of records) {
-      const mSite = rec.morningSite || rec.siteName || "Unassigned";
-      const eSite = rec.eveningSite || rec.morningSite || rec.siteName || "Unassigned";
+      const arrowParts =
+        rec.siteName && rec.siteName.includes("→")
+          ? rec.siteName.split("→").map((p) => p.trim()).filter(Boolean)
+          : null;
+      const mSite = rec.morningSite || (arrowParts ? arrowParts[0] : rec.siteName) || "Unassigned";
+      const eSite = rec.eveningSite || (arrowParts ? arrowParts[1] || arrowParts[0] : mSite) || "Unassigned";
       const dayWeight = rec.status === "H" ? 0.5 : 1.0;
       const halfWeight = dayWeight / 2;
 

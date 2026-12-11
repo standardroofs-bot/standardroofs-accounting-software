@@ -470,11 +470,10 @@ export async function POST(request: Request) {
         select: { status: true, otHours: true, permissionMinutes: true, morningSite: true, eveningSite: true, siteName: true },
       });
 
-      const resolvedMorningSite =
-        morningSite !== undefined ? (morningSite || null) : existingAtt?.morningSite ?? (sName ?? null);
-      const resolvedEveningSite =
-        eveningSite !== undefined ? (eveningSite || null) : existingAtt?.eveningSite ?? resolvedMorningSite;
-      const resolvedSiteName = sName ?? resolvedMorningSite ?? resolvedEveningSite ?? null;
+      const splitFromSiteName = typeof sName === 'string' && sName.includes('→') ? sName.split('→').map((p) => p.trim()).filter(Boolean) : null;
+      const resolvedMorningSite = morningSite !== undefined ? (morningSite || null) : splitFromSiteName ? (splitFromSiteName[0] || null) : sName !== undefined ? (sName || null) : (existingAtt?.morningSite ?? null);
+      const resolvedEveningSite = eveningSite !== undefined ? (eveningSite || resolvedMorningSite) : splitFromSiteName ? (splitFromSiteName[1] || splitFromSiteName[0] || null) : sName !== undefined ? (sName || resolvedMorningSite) : (existingAtt?.eveningSite ?? resolvedMorningSite);
+      const resolvedSiteName = sName !== undefined ? (sName || null) : (resolvedMorningSite && resolvedEveningSite && resolvedMorningSite !== resolvedEveningSite ? `${resolvedMorningSite} → ${resolvedEveningSite}` : (resolvedMorningSite ?? resolvedEveningSite ?? null));
 
       const updated = await prisma.attendanceRecord.upsert({
         where: {

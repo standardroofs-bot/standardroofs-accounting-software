@@ -397,7 +397,10 @@ export async function GET(req: NextRequest) {
           pendingOtHours += ot;
         }
 
-        const perm = Number(a.permissionHours || 0);
+        const perm =
+          Number((a as any).permissionMinutes || 0) > 0
+            ? Math.round((Number((a as any).permissionMinutes) / 60) * 100) / 100
+            : Number(a.permissionHours || 0);
         totalPermHours += perm;
         if (perm > 0 && a.permissionStatus !== "APPROVED") {
           pendingPermHours += perm;
@@ -407,11 +410,21 @@ export async function GET(req: NextRequest) {
 
         if (a.morningSite?.trim()) siteSet.add(a.morningSite.trim());
         if (a.eveningSite?.trim()) siteSet.add(a.eveningSite.trim());
-        if (a.siteName?.trim()) siteSet.add(a.siteName.trim());
+        if (!a.morningSite?.trim() && !a.eveningSite?.trim() && a.siteName?.trim()) {
+          if (a.siteName.includes("→")) {
+            a.siteName
+              .split("→")
+              .map((s) => s.trim())
+              .filter(Boolean)
+              .forEach((s) => siteSet.add(s));
+          } else {
+            siteSet.add(a.siteName.trim());
+          }
+        }
       }
 
       const workedDays = countP + countH * 0.5 + count1H;
-      const payableDays = workedDays + countPL + countL;
+      const payableDays = workedDays + countPL;
 
       const employeeAdvance = empAdvances
         .filter((adv) => adv.employeeId === emp.id)
