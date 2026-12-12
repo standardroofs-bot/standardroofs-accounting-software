@@ -78,11 +78,11 @@ export function printCleanA4Report(cfg: ReportPreviewConfig) {
           <div style="font-size:9.5px;color:#64748b;margin-top:2px;">Generated: ${escapeHtml(todayStr)} • Records: ${cfg.rows.length}</div>
         </div>
       </div>
-      ${kpisHtml}
       <table>
         <thead><tr>${headerHtml}</tr></thead>
         <tbody>${bodyHtml}</tbody>
       </table>
+      ${kpisHtml}
       <div style="display:flex;justify-content:space-between;margin-top:26px;padding-top:10px;border-top:1px solid #cbd5e1;font-size:10px;color:#475569;">
         <div>Prepared By: ____________________</div>
         <div>Manager / Senior Manager: ____________________</div>
@@ -140,17 +140,6 @@ export function ReportPreviewModal({ config, onClose }: Props) {
           </button>
         </div>
 
-        {config.summaryKpis && config.summaryKpis.length > 0 && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 px-5 py-3 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
-            {config.summaryKpis.map((k) => (
-              <div key={k.label} className="rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 bg-slate-50/70 dark:bg-slate-800/40">
-                <div className="text-[10px] font-bold uppercase text-slate-400">{k.label}</div>
-                <div className="text-sm font-black text-slate-900 dark:text-slate-100 mt-0.5">{k.value}</div>
-              </div>
-            ))}
-          </div>
-        )}
-
         <div className="flex-1 overflow-auto p-4">
           {config.rows.length === 0 ? (
             <div className="py-10 text-center text-xs text-slate-400">No records match the current filters.</div>
@@ -179,6 +168,17 @@ export function ReportPreviewModal({ config, onClose }: Props) {
             </table>
           )}
         </div>
+
+        {config.summaryKpis && config.summaryKpis.length > 0 && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 px-5 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900">
+            {config.summaryKpis.map((k) => (
+              <div key={k.label} className="rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 bg-white dark:bg-slate-800/60">
+                <div className="text-[10px] font-bold uppercase text-slate-400">{k.label}</div>
+                <div className="text-sm font-black text-slate-900 dark:text-slate-100 mt-0.5">{k.value}</div>
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60">
           <span className="text-[11px] font-semibold text-slate-500">

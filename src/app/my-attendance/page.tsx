@@ -87,7 +87,7 @@ const MONTH_NAMES = [
   "December",
 ];
 
-const AVAILABLE_YEARS = [2025, 2026, 2027, 2028, 2029, 2030];
+const AVAILABLE_YEARS = [2025, 2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035];
 
 export default function MyAttendancePage() {
   const [activeTab, setActiveTab] = useState<"home" | "requests" | "calendar">("home");
@@ -159,7 +159,7 @@ export default function MyAttendancePage() {
 
   const handleNextMonth = () => {
     if (selectedMonthIndex === 11) {
-      if (selectedYear < 2030) {
+      if (selectedYear < 2035) {
         setSelectedYear(selectedYear + 1);
         setSelectedMonthIndex(0);
       }

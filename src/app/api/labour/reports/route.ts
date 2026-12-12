@@ -155,7 +155,7 @@ export async function GET(req: NextRequest) {
     const effectiveStartYmd =
       viewMode === "month" ? fyInfo.startYmd : viewMode === "year" ? "2023-04-01" : startYmd;
     const effectiveEndYmd =
-      viewMode === "month" ? fyInfo.endYmd : viewMode === "year" ? "2030-03-31" : endYmd;
+      viewMode === "month" ? fyInfo.endYmd : viewMode === "year" ? "2036-03-31" : endYmd;
     const startDt = toDateOnlyUTC(effectiveStartYmd);
     const endDt = new Date(`${effectiveEndYmd}T23:59:59.999Z`);
     const matchedMonths =

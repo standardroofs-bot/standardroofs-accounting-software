@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { WORKFORCE_HISTORY_YEAR_STRINGS, WORKFORCE_YEAR_STRINGS } from "@/lib/workforceYears";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
 import { NO_CACHE_HEADERS } from "@/lib/noCache";
@@ -139,7 +140,7 @@ export async function GET(request: Request) {
         });
       });
 
-      const yearsList = ["2024", "2025", "2026", "2027", "2028", "2029", "2030"];
+      const yearsList = WORKFORCE_HISTORY_YEAR_STRINGS;
       yearsList.forEach((y) => {
         if (!yearlyMap[y]) {
           yearlyMap[y] = {
@@ -261,7 +262,7 @@ export async function GET(request: Request) {
     const permissionsLog: any[] = [];
     const overtimeLog: any[] = [];
 
-    const supportedYears = ["2025", "2026", "2027", "2028", "2029", "2030"];
+    const supportedYears = WORKFORCE_YEAR_STRINGS;
     supportedYears.forEach((y) => {
       yearlyMap[y] = {
         year: y,

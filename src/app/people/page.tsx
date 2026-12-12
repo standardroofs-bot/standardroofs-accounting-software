@@ -33,6 +33,7 @@ import {
   Settings,
   LayoutGrid,
   List,
+  Camera,
   Eye,
   EyeOff,
   Copy,
@@ -2045,13 +2046,49 @@ export default function LabourWorkforceMasterPage() {
                     <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 text-white p-5">
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3.5 min-w-0">
-                          <SafeAvatar
-                            src={sw.photoUrl}
-                            alt={swName}
-                            initials={swInitials}
-                            imgClassName="w-14 h-14 rounded-full object-cover ring-2 ring-white/25 shadow-md shrink-0"
-                            fallbackClassName={`w-14 h-14 rounded-full ${swGrad} flex items-center justify-center font-extrabold text-base ring-2 ring-white/25 shrink-0`}
-                          />
+                          <div className="relative shrink-0">
+                            <SafeAvatar
+                              src={sw.photoUrl}
+                              alt={swName}
+                              initials={swInitials}
+                              imgClassName="w-14 h-14 rounded-full object-cover ring-2 ring-white/25 shadow-md shrink-0"
+                              fallbackClassName={`w-14 h-14 rounded-full ${swGrad} flex items-center justify-center font-extrabold text-base ring-2 ring-white/25 shrink-0`}
+                            />
+                            <label
+                              className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-white text-blue-700 border border-slate-200 shadow flex items-center justify-center cursor-pointer hover:bg-blue-50 transition"
+                              title="Upload / Replace Profile Photo"
+                            >
+                              <Camera className="w-3 h-3" />
+                              <input
+                                type="file"
+                                accept=".png,.jpg,.jpeg,.webp"
+                                className="hidden"
+                                onChange={async (e) => {
+                                  const f = e.target.files?.[0];
+                                  e.target.value = "";
+                                  if (!f) return;
+                                  try {
+                                    const fd = new FormData();
+                                    fd.append("file", f);
+                                    fd.append("documentType", "photo");
+                                    fd.append("employeeId", sw.id);
+                                    if (sw.employeeCode || sw.code) {
+                                      fd.append("employeeCode", sw.employeeCode || sw.code);
+                                    }
+                                    const res = await fetch("/api/upload/kyc", { method: "POST", body: fd });
+                                    const json = await res.json();
+                                    if (json.success) {
+                                      fetchWorkers();
+                                    } else {
+                                      alert(json.error || "Failed to upload photo.");
+                                    }
+                                  } catch {
+                                    alert("Failed to upload photo.");
+                                  }
+                                }}
+                              />
+                            </label>
+                          </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <h3 className="text-base font-bold text-white truncate">{swName}</h3>

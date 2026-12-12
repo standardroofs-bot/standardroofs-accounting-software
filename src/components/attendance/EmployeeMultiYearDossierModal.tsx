@@ -28,6 +28,7 @@ import {
 import { exportToExcel } from "@/lib/exportUtils";
 import { ReportPreviewModal, ReportPreviewConfig } from "@/components/common/ReportPreviewModal";
 import { formatINR } from "@/lib/decimal";
+import { WORKFORCE_YEAR_STRINGS } from "@/lib/workforceYears";
 
 interface EmployeeHeader {
   id: string;
@@ -66,7 +67,7 @@ export default function EmployeeMultiYearDossierModal({
   const [customEndDate, setCustomEndDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [previewCfg, setPreviewCfg] = useState<ReportPreviewConfig | null>(null);
 
-  const supportedYears = ["2025", "2026", "2027", "2028", "2029", "2030"];
+  const supportedYears = WORKFORCE_YEAR_STRINGS;
 
   useEffect(() => {
     if (!isOpen || !employee) {
@@ -398,13 +399,25 @@ export default function EmployeeMultiYearDossierModal({
     const effectiveRate =
       dailyRate > 0 ? dailyRate : monthlyRate > 0 ? Math.round((monthlyRate / 26) * 100) / 100 : 0;
 
+    const allAdvances: any[] = dossierData?.advancesList || [];
+    const advancesInPeriod = allAdvances.filter((a) => a.date >= startIso && a.date <= endIso);
+    const advanceByDate = new Map<string, number>();
+    advancesInPeriod.forEach((a) => {
+      const d = String(a.date || "").slice(0, 10);
+      if (d) {
+        advanceByDate.set(d, Math.round(((advanceByDate.get(d) || 0) + Number(a.amount || 0)) * 100) / 100);
+      }
+    });
+
     let daysWorked = 0;
     let earnedWages = 0;
     let totalOt = 0;
     const siteList: string[] = [];
+    const seenDates = new Set<string>();
 
     const rows = collectedRecords.map((r) => {
       const dStr = String(r.date || "").slice(0, 10);
+      if (dStr) seenDates.add(dStr);
       const dtObj = dStr ? new Date(`${dStr}T00:00:00Z`) : null;
       const dayName = dtObj
         ? dtObj.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })
@@ -429,6 +442,7 @@ export default function EmployeeMultiYearDossierModal({
       daysWorked += wt;
       earnedWages = Math.round((earnedWages + wageEarned) * 100) / 100;
       totalOt += Number(r.otHours || 0);
+      const dayAdvance = Math.max(Number(r.dailyAdvance || 0), advanceByDate.get(dStr) || 0);
 
       return {
         Date: dStr,
@@ -439,14 +453,38 @@ export default function EmployeeMultiYearDossierModal({
         "Evening Site (PM)": eSite,
         "Split Day": isSplit ? "Yes (2 Sites)" : "No",
         "OT Hours": r.otHours || 0,
-        "Advance (₹)": Number(r.dailyAdvance || 0),
+        "Advance (₹)": dayAdvance,
         "Wage Earned (₹)": wageEarned,
         _raw: r,
       };
     });
 
-    const allAdvances: any[] = dossierData?.advancesList || [];
-    const advancesInPeriod = allAdvances.filter((a) => a.date >= startIso && a.date <= endIso);
+    advanceByDate.forEach((advAmt, dStr) => {
+      if (!seenDates.has(dStr) && advAmt > 0) {
+        const dtObj = new Date(`${dStr}T00:00:00Z`);
+        const dayName = Number.isNaN(dtObj.getTime())
+          ? "—"
+          : dtObj.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+        const monthLabel = Number.isNaN(dtObj.getTime())
+          ? "—"
+          : dtObj.toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+        rows.push({
+          Date: dStr,
+          Day: dayName,
+          Month: monthLabel,
+          Status: "ADV",
+          "Morning Site (AM)": "—",
+          "Evening Site (PM)": "—",
+          "Split Day": "No",
+          "OT Hours": 0,
+          "Advance (₹)": advAmt,
+          "Wage Earned (₹)": 0,
+          _raw: { date: dStr, status: "ADV" },
+        });
+      }
+    });
+    rows.sort((a, b) => a.Date.localeCompare(b.Date));
+
     const totalAdvance = Math.round(
       advancesInPeriod.reduce((s, a) => s + Number(a.amount || 0), 0) * 100
     ) / 100;
@@ -498,11 +536,14 @@ export default function EmployeeMultiYearDossierModal({
     const kpis: Array<{ label: string; value: string | number }> = [
       { label: "Name & Role", value: `${employee.name} (${employee.designation || employee.role || "Worker"})` },
       { label: "Days Worked", value: isContractorTeam ? `${periodData.daysWorked} Headcount-Days` : `${periodData.daysWorked} Days` },
+      { label: "Total OT Hours", value: `${periodData.totalOt}h` },
       { label: "Current Site", value: periodData.currentSite },
+      { label: "Per-Day Wage", value: formatINR(periodData.effectiveRate) },
       { label: "Earned Wages", value: formatINR(periodData.earnedWages) },
       ...(periodData.incentive > 0 ? [{ label: "Incentive", value: formatINR(periodData.incentive) }] : []),
       { label: "Advance Deducted", value: formatINR(periodData.totalAdvance) },
       { label: "Net Payable", value: formatINR(periodData.netPayable) },
+      { label: "Total Cost to Company", value: formatINR(periodData.totalCostToCompany) },
     ];
     setPreviewCfg({
       title: `Labour Site & Earnings Report — ${employee.name} (${employee.employeeCode})`,

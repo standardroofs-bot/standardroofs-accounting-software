@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-12 | Spotlight 1-Click Photo Upload, Multi-Year Extension (2025–2035) & Bottom Summary Totals with Per-Day Advances/OT**
+  Added 1-click camera photo upload/replace on `/people` Spotlight avatar; extended workforce & FY selectors through 2035 across `workforceYears.ts`, attendance history/export/settings, `my-attendance`, `labour/reports`, and `Header.tsx`; moved `ReportPreviewModal` summary KPIs below the data table (both in-app and Clean A4 PDF) and mapped `advancesList` + OT + Cost-to-Company into `EmployeeMultiYearDossierModal.tsx` rows and bottom totals.
+  Files: `src/lib/workforceYears.ts`, `src/app/people/page.tsx`, `src/components/common/ReportPreviewModal.tsx`, `src/components/attendance/EmployeeMultiYearDossierModal.tsx`, `src/app/api/attendance/history/route.ts`, `src/app/api/labour/reports/route.ts`, `src/app/my-attendance/page.tsx`, `src/components/attendance/AttendanceSettingsModal.tsx`, `src/components/attendance/UniversalAttendanceExportModal.tsx`, `src/components/layout/Header.tsx`
+
 - **2026-12-12 | Safe Blob View & Download in Worker KYC Drawer (Prevent Broken .json Downloads)**
   Replaced direct `<a download>` links in `WorkerKycProfileDrawer.tsx` with `handleSafeFileAction` so View/Download checks the server response first, downloads with the proper extension via Blob URL, and shows a clear re-upload prompt if an older pre-fix file was wiped during an earlier deployment.
   Files: `src/components/labour/WorkerKycProfileDrawer.tsx`

@@ -755,7 +755,7 @@ export default function AttendanceSettingsModal({
                   onChange={(e) => setSelectedHolidayYear(Number(e.target.value))}
                   className="px-2.5 py-1 rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 text-xs font-bold text-amber-900 dark:text-amber-200"
                 >
-                  {[2025, 2026, 2027, 2028, 2029, 2030].map((y) => (
+                  {[2025, 2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035].map((y) => (
                     <option key={y} value={y}>
                       {y}
                     </option>

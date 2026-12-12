@@ -315,7 +315,7 @@ export default function UniversalAttendanceExportModal({
                 onChange={(e) => setCustomYear(Number(e.target.value))}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
               >
-                {[2025, 2026, 2027, 2028, 2029, 2030].map((y) => (
+                {[2025, 2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035].map((y) => (
                   <option key={y} value={y}>
                     {periodType === "FINANCIAL_YEAR"
                       ? `FY ${y}–${y + 1} (Apr ${y} – Mar ${y + 1})`
