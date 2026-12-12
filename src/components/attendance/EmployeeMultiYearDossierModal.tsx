@@ -59,9 +59,11 @@ export default function EmployeeMultiYearDossierModal({
   const [selectedMonthIndex, setSelectedMonthIndex] = useState<number>(10); // Nov = 10 (0-indexed)
   const [activeTab, setActiveTab] = useState<"SCORECARD" | "MONTHLY" | "OVERTIME" | "PERMISSIONS">("SCORECARD");
   const [downloadPeriod, setDownloadPeriod] = useState<
-    "SPECIFIC_DAY" | "CYCLE_1_15" | "CYCLE_16_END" | "SELECTED_MONTH" | "FISCAL_YEAR" | "FULL_YEAR"
+    "SPECIFIC_DAY" | "CYCLE_1_15" | "CYCLE_16_END" | "SELECTED_MONTH" | "FISCAL_YEAR" | "FULL_YEAR" | "CUSTOM_RANGE"
   >("FISCAL_YEAR");
   const [specificDate, setSpecificDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [customStartDate, setCustomStartDate] = useState<string>(`${new Date().toISOString().slice(0, 7)}-01`);
+  const [customEndDate, setCustomEndDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [previewCfg, setPreviewCfg] = useState<ReportPreviewConfig | null>(null);
 
   const supportedYears = ["2025", "2026", "2027", "2028", "2029", "2030"];
@@ -358,13 +360,21 @@ export default function EmployeeMultiYearDossierModal({
       (allYears[activeYear]?.months || []).forEach((m: any) => {
         (m.dailyRecords || []).forEach((r: any) => collectedRecords.push(r));
       });
+    } else if (downloadPeriod === "SPECIFIC_DAY" || downloadPeriod === "CUSTOM_RANGE") {
+      startIso = downloadPeriod === "SPECIFIC_DAY" ? specificDate : (customStartDate <= customEndDate ? customStartDate : customEndDate);
+      endIso = downloadPeriod === "SPECIFIC_DAY" ? specificDate : (customEndDate >= customStartDate ? customEndDate : customStartDate);
+      Object.values(allYears).forEach((yObj: any) => {
+        (yObj?.months || []).forEach((m: any) => {
+          (m.dailyRecords || []).forEach((r: any) => {
+            const dStr = String(r.date || "").slice(0, 10);
+            if (dStr >= startIso && dStr <= endIso) collectedRecords.push(r);
+          });
+        });
+      });
     } else {
       const mNum = String(selectedMonthIndex + 1).padStart(2, "0");
       const lastDay = new Date(Number(activeYear), selectedMonthIndex + 1, 0).getDate();
-      if (downloadPeriod === "SPECIFIC_DAY") {
-        startIso = specificDate;
-        endIso = specificDate;
-      } else if (downloadPeriod === "CYCLE_1_15") {
+      if (downloadPeriod === "CYCLE_1_15") {
         startIso = `${activeYear}-${mNum}-01`;
         endIso = `${activeYear}-${mNum}-15`;
       } else if (downloadPeriod === "CYCLE_16_END") {
@@ -450,6 +460,8 @@ export default function EmployeeMultiYearDossierModal({
     const periodTitle =
       downloadPeriod === "SPECIFIC_DAY"
         ? `Day ${specificDate}`
+        : downloadPeriod === "CUSTOM_RANGE"
+        ? `Custom (${startIso} to ${endIso})`
         : downloadPeriod === "CYCLE_1_15"
         ? `1–15 Cycle (${activeMonthData?.monthName || ""} ${activeYear})`
         : downloadPeriod === "CYCLE_16_END"
@@ -756,6 +768,7 @@ export default function EmployeeMultiYearDossierModal({
                   { key: "SELECTED_MONTH", label: `Month (${activeMonthData?.monthName || "Nov"})` },
                   { key: "FISCAL_YEAR", label: `FY ${activeYear}–${String(Number(activeYear) + 1).slice(-2)}` },
                   { key: "FULL_YEAR", label: `Year (${activeYear})` },
+                  { key: "CUSTOM_RANGE", label: "Custom" },
                 ] as const
               ).map((p) => (
                 <button
@@ -772,6 +785,17 @@ export default function EmployeeMultiYearDossierModal({
                 </button>
               ))}
             </div>
+            {(downloadPeriod === "CYCLE_1_15" || downloadPeriod === "CYCLE_16_END" || downloadPeriod === "SELECTED_MONTH") && (
+              <select
+                value={selectedMonthIndex}
+                onChange={(e) => setSelectedMonthIndex(Number(e.target.value))}
+                className="px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-bold bg-white"
+              >
+                {["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map((mName, idx) => (
+                  <option key={mName} value={idx}>{mName} {activeYear}</option>
+                ))}
+              </select>
+            )}
             {downloadPeriod === "SPECIFIC_DAY" && (
               <input
                 type="date"
@@ -779,6 +803,23 @@ export default function EmployeeMultiYearDossierModal({
                 onChange={(e) => setSpecificDate(e.target.value)}
                 className="px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-mono bg-white"
               />
+            )}
+            {downloadPeriod === "CUSTOM_RANGE" && (
+              <div className="flex items-center gap-1">
+                <input
+                  type="date"
+                  value={customStartDate}
+                  onChange={(e) => setCustomStartDate(e.target.value)}
+                  className="px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-mono bg-white"
+                />
+                <span className="text-[10px] font-bold text-slate-400">to</span>
+                <input
+                  type="date"
+                  value={customEndDate}
+                  onChange={(e) => setCustomEndDate(e.target.value)}
+                  className="px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-mono bg-white"
+                />
+              </div>
             )}
 
             <button

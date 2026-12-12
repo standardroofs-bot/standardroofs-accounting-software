@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-12 | Labour Dossier Custom Date Range, Month Selector & Cross-Year Specific-Day Filtering**
+  Added `Custom` date range (`From` – `To`) and direct `Month (Jan–Dec)` selector to `EmployeeMultiYearDossierModal.tsx`, and updated `computePeriodData` to scan all years for `Day` and `Custom` ranges so Preview & Export (`.xlsx` / Clean A4 PDF) always exports the exact selected period.
+  Files: `src/components/attendance/EmployeeMultiYearDossierModal.tsx`
+
 - **2026-12-12 | Labour-Friendly Dossier (FY/Month/15-Day/Day, Site, Wages, Conditional Incentive, Advances), Site Live Status & Office Roster**
   Removed `Total Days`/`Sundays`/`Org Working Days` from `EmployeeMultiYearDossierModal.tsx` and added `Day`/`1–15`/`16–End`/`Month`/`FY 2026–27` drill-down with `Days Worked`, `Currently Assigned` & `Past Sites`, `Per-Day Wage`, `Earned Wages`, conditional `Incentive` (shown only when > 0), date-wise `Advances Deducted`, `Net Payable`, `Total Cost to Company`, and live Date-by-Date table (`history/route.ts`); added `currentSite` live deployment status in `site-report/route.ts` & `SiteSpendReportModal.tsx`; separated Office vs Total Labours active counts in `/people` and added Office Staff (`SRE-`) to `RosterManagerDrawer.tsx`.
   Files: `src/app/api/attendance/history/route.ts`, `src/components/attendance/EmployeeMultiYearDossierModal.tsx`, `src/app/api/attendance/site-report/route.ts`, `src/components/attendance/SiteSpendReportModal.tsx`, `src/app/people/page.tsx`, `src/components/workforce/RosterManagerDrawer.tsx`
