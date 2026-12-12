@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-12 | Permanent Root KYC Storage Outside Standalone & Graceful Document Viewer**
+  Added `src/lib/uploadPaths.ts` so `POST /api/upload/kyc`, `GET /api/files/[...path]`, and `GET /api/labour/[id]/dossier` resolve the true repository root outside `.next/standalone` (preventing `deploy-sr-books.sh` rebuilds from wiping uploaded KYC files), added URI-decoded lookup + R2 dossier fallback, added `View` / `Download` buttons to Edit Employee KYC fields, and added a clean missing-file notice in `/people` document preview modal.
+  Files: `src/lib/uploadPaths.ts`, `src/app/api/upload/kyc/route.ts`, `src/app/api/files/[...path]/route.ts`, `src/app/api/labour/[id]/dossier/route.ts`, `src/app/people/page.tsx`
+
 - **2026-12-12 | SafeAvatar Fallback for Broken Profile Photos & Persistent Local KYC Upload Path**
   Added `SafeAvatar.tsx` with automatic `onError` fallback to clean initials badges across `/people` (table, cards, spotlight, edit modal) and `WorkerKycProfileDrawer.tsx` so missing/404 `photoUrl` files never show broken image icons; updated `POST /api/upload/kyc` to also persist local uploads in `uploads/kyc/` outside `.next/standalone/public` so deployments never wipe uploaded files.
   Files: `src/components/ui/SafeAvatar.tsx`, `src/app/people/page.tsx`, `src/components/labour/WorkerKycProfileDrawer.tsx`, `src/app/api/upload/kyc/route.ts`

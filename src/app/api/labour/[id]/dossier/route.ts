@@ -4,7 +4,8 @@ import { requireAuthorizedSession } from "@/lib/rbac";
 import { getActiveTenantContext } from "@/lib/tenant";
 import * as XLSX from "xlsx";
 import fs from "fs";
-import path from "path";
+import { resolveUploadFile } from "@/lib/uploadPaths";
+import { isR2Configured, getFromR2 } from "@/lib/r2Storage";
 
 function crc32(buf: Buffer): number {
   let crc = 0xffffffff;
@@ -79,13 +80,20 @@ function buildZipBuffer(entries: Array<{ name: string; data: Buffer }>): Buffer 
   return Buffer.concat([...localParts, centralDir, endRecord]);
 }
 
-function readUploadedKycFile(url?: string | null): Buffer | null {
+async function readUploadedKycFile(url?: string | null): Promise<Buffer | null> {
   if (!url) return null;
-  const filename = url.split("/").pop();
+  const filename = url.split("?")[0]?.split("/").pop();
   if (!filename) return null;
-  const diskPath = path.join(process.cwd(), "public", "uploads", "kyc", filename);
-  if (fs.existsSync(diskPath)) {
-    return fs.readFileSync(diskPath);
+  const resolved = resolveUploadFile(["kyc", filename]);
+  if (resolved.found) {
+    return fs.readFileSync(resolved.filePath);
+  }
+  if (isR2Configured()) {
+    try {
+      return await getFromR2(`kyc/${filename}`);
+    } catch {
+      return null;
+    }
   }
   return null;
 }
@@ -195,7 +203,7 @@ export async function GET(
 
       const usedNames = new Set<string>();
       for (const doc of structuredDocs) {
-        const fileBuf = readUploadedKycFile(doc.url);
+        const fileBuf = await readUploadedKycFile(doc.url);
         if (!fileBuf) continue;
         const ext = (doc.url || "").split(".").pop() || "bin";
         let entryName = `Documents/${doc.label.replace(/[^a-zA-Z0-9_-]/g, "_")}.${ext}`;

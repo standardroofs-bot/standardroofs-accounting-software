@@ -5,6 +5,7 @@ import { getActiveTenantContext } from "@/lib/tenant";
 import fs from "fs";
 import path from "path";
 import { isR2Configured, uploadToR2 } from "@/lib/r2Storage";
+import { getUploadWriteDirs } from "@/lib/uploadPaths";
 
 export async function POST(request: Request) {
   try {
@@ -63,10 +64,7 @@ export async function POST(request: Request) {
         file.type || "application/octet-stream"
       );
     } else {
-      const uploadDirs = [
-        path.join(process.cwd(), "public", "uploads", "kyc"),
-        path.join(process.cwd(), "uploads", "kyc"),
-      ];
+      const uploadDirs = getUploadWriteDirs("kyc");
       for (const uploadDir of uploadDirs) {
         if (!fs.existsSync(uploadDir)) {
           fs.mkdirSync(uploadDir, { recursive: true });

@@ -380,7 +380,27 @@ export default function LabourWorkforceMasterPage() {
   const [showAddEditModal, setShowAddEditModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [docPreview, setDocPreview] = useState<{ label: string; url: string; downloadName: string } | null>(null);
+  const [docPreviewStatus, setDocPreviewStatus] = useState<"loading" | "ok" | "missing">("loading");
   const [reportPreview, setReportPreview] = useState<ReportPreviewConfig | null>(null);
+
+  useEffect(() => {
+    if (!docPreview?.url) {
+      setDocPreviewStatus("loading");
+      return;
+    }
+    let cancelled = false;
+    setDocPreviewStatus("loading");
+    fetch(docPreview.url, { method: "GET", cache: "no-store" })
+      .then((res) => {
+        if (!cancelled) setDocPreviewStatus(res.ok ? "ok" : "missing");
+      })
+      .catch(() => {
+        if (!cancelled) setDocPreviewStatus("missing");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [docPreview]);
 
   // Selected Worker state
   const [selectedWorkerForKyc, setSelectedWorkerForKyc] = useState<WorkerKycData | null>(null);
@@ -3347,9 +3367,29 @@ export default function LabourWorkforceMasterPage() {
                           </label>
                         </div>
                         {formData.aadhaarDocUrl && (
-                          <a href={formData.aadhaarDocUrl} target="_blank" rel="noreferrer" className="text-[10px] text-emerald-600 hover:underline mt-1 block">
-                            ✓ Aadhaar Document Uploaded
-                          </a>
+                          <div className="mt-1.5 flex items-center gap-2">
+                            <span className="text-[10px] text-emerald-600 font-semibold">✓ Uploaded</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDocPreview({
+                                  label: "Aadhaar Card",
+                                  url: formData.aadhaarDocUrl,
+                                  downloadName: `${formData.employeeCode || formData.empCode || "EMP"}_Aadhaar`,
+                                })
+                              }
+                              className="text-[10px] font-bold text-blue-600 hover:underline cursor-pointer"
+                            >
+                              View
+                            </button>
+                            <a
+                              href={buildFileDownloadUrl(formData.aadhaarDocUrl, `${formData.employeeCode || formData.empCode || "EMP"}_Aadhaar`)}
+                              download
+                              className="text-[10px] font-bold text-emerald-700 hover:underline"
+                            >
+                              Download
+                            </a>
+                          </div>
                         )}
                       </div>
 
@@ -3378,9 +3418,29 @@ export default function LabourWorkforceMasterPage() {
                           </label>
                         </div>
                         {formData.panDocUrl && (
-                          <a href={formData.panDocUrl} target="_blank" rel="noreferrer" className="text-[10px] text-emerald-600 hover:underline mt-1 block">
-                            ✓ PAN Document Uploaded
-                          </a>
+                          <div className="mt-1.5 flex items-center gap-2">
+                            <span className="text-[10px] text-emerald-600 font-semibold">✓ Uploaded</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDocPreview({
+                                  label: "PAN Card",
+                                  url: formData.panDocUrl,
+                                  downloadName: `${formData.employeeCode || formData.empCode || "EMP"}_PAN`,
+                                })
+                              }
+                              className="text-[10px] font-bold text-blue-600 hover:underline cursor-pointer"
+                            >
+                              View
+                            </button>
+                            <a
+                              href={buildFileDownloadUrl(formData.panDocUrl, `${formData.employeeCode || formData.empCode || "EMP"}_PAN`)}
+                              download
+                              className="text-[10px] font-bold text-emerald-700 hover:underline"
+                            >
+                              Download
+                            </a>
+                          </div>
                         )}
                       </div>
 
@@ -3408,9 +3468,29 @@ export default function LabourWorkforceMasterPage() {
                           </label>
                         </div>
                         {formData.drivingLicenseDocUrl && (
-                          <a href={formData.drivingLicenseDocUrl} target="_blank" rel="noreferrer" className="text-[10px] text-emerald-600 hover:underline mt-1 block">
-                            ✓ DL Document Uploaded
-                          </a>
+                          <div className="mt-1.5 flex items-center gap-2">
+                            <span className="text-[10px] text-emerald-600 font-semibold">✓ Uploaded</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDocPreview({
+                                  label: "Driving License",
+                                  url: formData.drivingLicenseDocUrl,
+                                  downloadName: `${formData.employeeCode || formData.empCode || "EMP"}_Driving_License`,
+                                })
+                              }
+                              className="text-[10px] font-bold text-blue-600 hover:underline cursor-pointer"
+                            >
+                              View
+                            </button>
+                            <a
+                              href={buildFileDownloadUrl(formData.drivingLicenseDocUrl, `${formData.employeeCode || formData.empCode || "EMP"}_Driving_License`)}
+                              download
+                              className="text-[10px] font-bold text-emerald-700 hover:underline"
+                            >
+                              Download
+                            </a>
+                          </div>
                         )}
                       </div>
                     </div>
@@ -3672,12 +3752,14 @@ export default function LabourWorkforceMasterPage() {
                 {docPreview.label}
               </h3>
               <div className="flex items-center gap-2">
-                <a
-                  href={`${docPreview.url}${docPreview.url.includes("?") ? "&" : "?"}download=1&filename=${encodeURIComponent(docPreview.downloadName)}`}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
-                >
-                  Download File
-                </a>
+                {docPreviewStatus === "ok" && (
+                  <a
+                    href={`${docPreview.url}${docPreview.url.includes("?") ? "&" : "?"}download=1&filename=${encodeURIComponent(docPreview.downloadName)}`}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                  >
+                    Download File
+                  </a>
+                )}
                 <button
                   type="button"
                   onClick={() => setDocPreview(null)}
@@ -3688,7 +3770,18 @@ export default function LabourWorkforceMasterPage() {
               </div>
             </div>
             <div className="flex-1 overflow-auto p-4 bg-slate-100 dark:bg-slate-950 flex items-center justify-center min-h-[420px]">
-              {docPreview.url.toLowerCase().includes(".pdf") ? (
+              {docPreviewStatus === "loading" ? (
+                <div className="text-sm font-semibold text-slate-500">Loading document preview...</div>
+              ) : docPreviewStatus === "missing" ? (
+                <div className="max-w-md text-center bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded-2xl p-6 shadow-sm space-y-2">
+                  <p className="text-sm font-bold text-amber-700 dark:text-amber-400">
+                    Document file not found on server storage
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                    This file was previously uploaded inside temporary standalone storage before a deployment rebuild. Please re-upload the document once — all new uploads are now saved permanently outside <code className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">.next/standalone</code>.
+                  </p>
+                </div>
+              ) : docPreview.url.toLowerCase().includes(".pdf") ? (
                 <iframe
                   src={docPreview.url}
                   title={docPreview.label}

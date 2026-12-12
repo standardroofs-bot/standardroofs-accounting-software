@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import { getCurrentUserSession, hasModulePermission, HR_AND_ADMIN_ROLES, isInternalWorkforceFullAccessEmail } from "@/lib/auth";
 import { isR2Configured, getFromR2, getSignedReadUrl } from "@/lib/r2Storage";
+import { resolveUploadFile } from "@/lib/uploadPaths";
 
 const MIME_MAP: Record<string, string> = {
   ".png": "image/png",
@@ -49,28 +50,12 @@ export async function GET(
       return NextResponse.json({ success: false, error: "Forbidden: Missing expense photo access." }, { status: 403 });
     }
 
-    const candidateRoots = [
-      path.resolve(process.cwd(), "public", "uploads"),
-      path.resolve(process.cwd(), "uploads"),
-      path.resolve(process.cwd(), "..", "public", "uploads"),
-      path.resolve(process.cwd(), "..", "uploads"),
-      path.resolve(process.cwd(), "..", "..", "public", "uploads"),
-      path.resolve(process.cwd(), "..", "..", "uploads"),
-    ];
-
-    let targetPath = path.resolve(candidateRoots[0], ...segments);
-    let foundFile = false;
-    for (const root of candidateRoots) {
-      const candidate = path.resolve(root, ...segments);
-      if (!candidate.startsWith(root + path.sep) && candidate !== root) {
-        return NextResponse.json({ success: false, error: "Invalid file path." }, { status: 400 });
-      }
-      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-        targetPath = candidate;
-        foundFile = true;
-        break;
-      }
+    const resolved = resolveUploadFile(segments);
+    if (resolved.invalidTraversal) {
+      return NextResponse.json({ success: false, error: "Invalid file path." }, { status: 400 });
     }
+    const targetPath = resolved.filePath;
+    const foundFile = resolved.found;
 
     const ext = path.extname(targetPath).toLowerCase();
     const contentType = MIME_MAP[ext] || "application/octet-stream";
