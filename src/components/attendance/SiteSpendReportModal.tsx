@@ -472,7 +472,9 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
                                       : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
                                   }`}
                                 >
-                                  {w.isCurrentlyWorking ? "Currently Working" : "Previously Worked"}
+                                  {w.isCurrentlyWorking
+                                    ? `Currently Working${w.currentSite ? ` • ${w.currentSite}` : ""}`
+                                    : `Previously Worked (${w.lastDateWorked})`}
                                 </span>
                               </div>
                               <div className="text-right shrink-0 tabular-nums">

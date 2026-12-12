@@ -189,10 +189,14 @@ export async function GET(request: Request) {
         }
       });
 
+      const latestActiveLog = [...logs].reverse().find((l) => (l.headcount || 0) > 0 && l.siteName);
       return NextResponse.json({
         success: true,
         isContractor: true,
         contractorTeamName,
+        currentAssignedSite: latestActiveLog?.siteName || null,
+        advancesList: [],
+        incentiveTotal: 0,
         yearsList,
         yearlyData: yearlyMap,
         overtimeLog,
@@ -202,7 +206,7 @@ export async function GET(request: Request) {
           lifetimeOtHours,
           sitesWorked: Array.from(sitesWorkedSet),
         },
-      });
+      }, { headers: NO_CACHE_HEADERS });
     }
 
     // Case 2: Employee History
@@ -210,14 +214,29 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: "Employee ID or contractorTeamName required." }, { status: 400 });
     }
 
-    const employee = await prisma.employeeOrLabour.findFirst({
-      where: { id: employeeId, companyId: tenant.companyId },
-      include: {
-        attendances: {
-          orderBy: { date: "asc" },
+    const [employee, empAdvances, empPayrollItems] = await Promise.all([
+      prisma.employeeOrLabour.findFirst({
+        where: { id: employeeId, companyId: tenant.companyId },
+        include: {
+          attendances: {
+            orderBy: { date: "asc" },
+          },
         },
-      },
-    });
+      }),
+      prisma.employeeAdvance.findMany({
+        where: { employeeId, companyId: tenant.companyId },
+        orderBy: { advanceDate: "asc" },
+      }),
+      prisma.payrollItem.findMany({
+        where: { employeeId },
+        select: {
+          otAndIncentive: true,
+          performanceIncentive: true,
+          advanceDeduction: true,
+          payrollRun: { select: { month: true, status: true } },
+        },
+      }),
+    ]);
 
     if (!employee) {
       return NextResponse.json({ success: false, error: "Employee not found." }, { status: 404 });
@@ -493,8 +512,45 @@ export async function GET(request: Request) {
         lifetimeHalfPaidHoliday * 0.5
       : lifetimePresent + lifetimePermission + lifetimeHalfDay * 0.5;
 
+    const latestActiveAtt = [...employee.attendances]
+      .reverse()
+      .find((a) => ["P", "H", "1H", "PL"].includes(String(a.status || "").toUpperCase()));
+    const currentAssignedSite = latestActiveAtt
+      ? latestActiveAtt.eveningSite || latestActiveAtt.morningSite || latestActiveAtt.siteName || (isOffice ? "Headquarters Office" : null)
+      : null;
+
+    const incentiveTotal = Math.round(
+      empPayrollItems
+        .filter((p) => p.payrollRun?.status === "APPROVED" || p.payrollRun?.status === "PAID")
+        .reduce((s, p) => s + Number(p.performanceIncentive || 0) + Number(p.otAndIncentive || 0), 0) * 100
+    ) / 100;
+
+    const advancesList = [
+      ...empAdvances.map((a) => ({
+        id: a.id,
+        date: a.advanceDate.toISOString().slice(0, 10),
+        amount: Number(a.amount || 0),
+        status: a.status,
+        notes: a.notes || "Salary / Wage Advance",
+        deductedMonth: a.deductedPayrollMonth || null,
+      })),
+      ...employee.attendances
+        .filter((a) => Number(a.dailyAdvance || 0) > 0)
+        .map((a) => ({
+          id: `att-${a.id}`,
+          date: a.date.toISOString().slice(0, 10),
+          amount: Number(a.dailyAdvance || 0),
+          status: "DAILY_ADVANCE",
+          notes: a.siteName ? `Site Advance (${a.siteName})` : "Daily Site Advance",
+          deductedMonth: null,
+        })),
+    ].sort((a, b) => a.date.localeCompare(b.date));
+
     return NextResponse.json({
       success: true,
+      currentAssignedSite,
+      incentiveTotal,
+      advancesList,
       employee: {
         id: employee.id,
         name: employee.name,
@@ -513,7 +569,7 @@ export async function GET(request: Request) {
         category: employee.category,
         companyUnit: employee.companyUnit,
         dateOfJoining: employee.dateOfJoining || employee.createdAt,
-        dailyWage: employee.dailyWage ? Number(employee.dailyWage) : null,
+        dailyWage: employee.dailyWage ? Number(employee.dailyWage) : employee.baseWage ? Number(employee.baseWage) : null,
         monthlySalary: employee.monthlySalary ? Number(employee.monthlySalary) : null,
         status: employee.status,
       },

@@ -60,7 +60,7 @@ export default function EmployeeMultiYearDossierModal({
   const [activeTab, setActiveTab] = useState<"SCORECARD" | "MONTHLY" | "OVERTIME" | "PERMISSIONS">("SCORECARD");
   const [downloadPeriod, setDownloadPeriod] = useState<
     "SPECIFIC_DAY" | "CYCLE_1_15" | "CYCLE_16_END" | "SELECTED_MONTH" | "FISCAL_YEAR" | "FULL_YEAR"
-  >("FULL_YEAR");
+  >("FISCAL_YEAR");
   const [specificDate, setSpecificDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [previewCfg, setPreviewCfg] = useState<ReportPreviewConfig | null>(null);
 
@@ -335,14 +335,17 @@ export default function EmployeeMultiYearDossierModal({
     printWin.document.close();
   };
 
-  const openDrillDownPreview = () => {
-    if (!dossierData || !employee) return;
-    const allYears = dossierData.yearlyData || {};
+  const computePeriodData = () => {
+    const allYears = dossierData?.yearlyData || {};
     const collectedRecords: any[] = [];
+    let startIso = `${activeYear}-01-01`;
+    let endIso = `${activeYear}-12-31`;
 
     if (downloadPeriod === "FISCAL_YEAR") {
       const y1 = Number(activeYear);
       const y2 = y1 + 1;
+      startIso = `${y1}-04-01`;
+      endIso = `${y2}-03-31`;
       (allYears[String(y1)]?.months || []).slice(3, 12).forEach((m: any) => {
         (m.dailyRecords || []).forEach((r: any) => collectedRecords.push(r));
       });
@@ -350,23 +353,31 @@ export default function EmployeeMultiYearDossierModal({
         (m.dailyRecords || []).forEach((r: any) => collectedRecords.push(r));
       });
     } else if (downloadPeriod === "FULL_YEAR") {
+      startIso = `${activeYear}-01-01`;
+      endIso = `${activeYear}-12-31`;
       (allYears[activeYear]?.months || []).forEach((m: any) => {
         (m.dailyRecords || []).forEach((r: any) => collectedRecords.push(r));
       });
     } else {
+      const mNum = String(selectedMonthIndex + 1).padStart(2, "0");
+      const lastDay = new Date(Number(activeYear), selectedMonthIndex + 1, 0).getDate();
+      if (downloadPeriod === "SPECIFIC_DAY") {
+        startIso = specificDate;
+        endIso = specificDate;
+      } else if (downloadPeriod === "CYCLE_1_15") {
+        startIso = `${activeYear}-${mNum}-01`;
+        endIso = `${activeYear}-${mNum}-15`;
+      } else if (downloadPeriod === "CYCLE_16_END") {
+        startIso = `${activeYear}-${mNum}-16`;
+        endIso = `${activeYear}-${mNum}-${String(lastDay).padStart(2, "0")}`;
+      } else {
+        startIso = `${activeYear}-${mNum}-01`;
+        endIso = `${activeYear}-${mNum}-${String(lastDay).padStart(2, "0")}`;
+      }
       const recs: any[] = activeMonthData?.dailyRecords || [];
       for (const r of recs) {
         const dStr = String(r.date || "").slice(0, 10);
-        const dayNum = Number(dStr.slice(8, 10));
-        if (downloadPeriod === "SPECIFIC_DAY") {
-          if (dStr === specificDate) collectedRecords.push(r);
-        } else if (downloadPeriod === "CYCLE_1_15") {
-          if (dayNum >= 1 && dayNum <= 15) collectedRecords.push(r);
-        } else if (downloadPeriod === "CYCLE_16_END") {
-          if (dayNum >= 16) collectedRecords.push(r);
-        } else {
-          collectedRecords.push(r);
-        }
+        if (dStr >= startIso && dStr <= endIso) collectedRecords.push(r);
       }
     }
 
@@ -374,44 +385,67 @@ export default function EmployeeMultiYearDossierModal({
 
     const dailyRate = Number(dossierData?.employee?.dailyWage || 0);
     const monthlyRate = Number(dossierData?.employee?.monthlySalary || 0);
-    const effectiveRate = dailyRate > 0 ? dailyRate : monthlyRate > 0 ? Math.round((monthlyRate / 26) * 100) / 100 : 0;
+    const effectiveRate =
+      dailyRate > 0 ? dailyRate : monthlyRate > 0 ? Math.round((monthlyRate / 26) * 100) / 100 : 0;
 
-    let totalDays = 0;
-    let totalWages = 0;
+    let daysWorked = 0;
+    let earnedWages = 0;
     let totalOt = 0;
     const siteList: string[] = [];
 
     const rows = collectedRecords.map((r) => {
       const dStr = String(r.date || "").slice(0, 10);
-      const dayName = dStr ? new Date(`${dStr}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }) : "—";
+      const dtObj = dStr ? new Date(`${dStr}T00:00:00Z`) : null;
+      const dayName = dtObj
+        ? dtObj.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })
+        : "—";
+      const monthLabel = dtObj
+        ? dtObj.toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" })
+        : "—";
       const mSite = r.morningSite || r.siteName || (isOffice ? "Headquarters Office" : "—");
       const eSite = r.eveningSite || mSite;
       const isSplit = Boolean(r.morningSite && r.eveningSite && r.morningSite !== r.eveningSite);
       if (mSite && mSite !== "—") siteList.push(mSite);
       if (eSite && eSite !== "—") siteList.push(eSite);
 
-      const wt = r.status === "P" || r.status === "1H" || r.status === "PL" ? 1 : r.status === "H" ? 0.5 : 0;
-      const wageEarned = Math.round(effectiveRate * wt * 100) / 100;
-      totalDays += wt;
-      totalWages += wageEarned;
+      const wt = isContractorTeam
+        ? Number(r.headcount || 1)
+        : r.status === "P" || r.status === "1H" || r.status === "PL"
+        ? 1
+        : r.status === "H"
+        ? 0.5
+        : 0;
+      const wageEarned = isContractorTeam ? 0 : Math.round(effectiveRate * wt * 100) / 100;
+      daysWorked += wt;
+      earnedWages = Math.round((earnedWages + wageEarned) * 100) / 100;
       totalOt += Number(r.otHours || 0);
 
       return {
         Date: dStr,
         Day: dayName,
+        Month: monthLabel,
         Status: r.status,
         "Morning Site (AM)": mSite,
         "Evening Site (PM)": eSite,
         "Split Day": isSplit ? "Yes (2 Sites)" : "No",
         "OT Hours": r.otHours || 0,
-        Permissions: r.permissionMinutes ? `${r.permissionMinutes}m` : r.status === "1H" ? "60m" : "—",
+        "Advance (₹)": Number(r.dailyAdvance || 0),
         "Wage Earned (₹)": wageEarned,
+        _raw: r,
       };
     });
 
+    const allAdvances: any[] = dossierData?.advancesList || [];
+    const advancesInPeriod = allAdvances.filter((a) => a.date >= startIso && a.date <= endIso);
+    const totalAdvance = Math.round(
+      advancesInPeriod.reduce((s, a) => s + Number(a.amount || 0), 0) * 100
+    ) / 100;
+    const incentive = Number(dossierData?.incentiveTotal || 0);
+    const netPayable = Math.round((earnedWages + incentive - totalAdvance) * 100) / 100;
+    const totalCostToCompany = Math.round((earnedWages + incentive) * 100) / 100;
     const uniqueSites = Array.from(new Set(siteList));
-    const currentSite = uniqueSites[uniqueSites.length - 1] || "—";
-    const pastSites = uniqueSites.slice(0, -1).join(", ") || "None";
+    const currentSite = dossierData?.currentAssignedSite || uniqueSites[uniqueSites.length - 1] || "Not Assigned";
+    const pastSites = uniqueSites.filter((s) => s !== currentSite).join(", ") || "None";
 
     const periodTitle =
       downloadPeriod === "SPECIFIC_DAY"
@@ -426,19 +460,46 @@ export default function EmployeeMultiYearDossierModal({
         ? `FY ${activeYear}–${Number(activeYear) + 1} (Apr–Mar)`
         : `Calendar Year ${activeYear}`;
 
+    return {
+      rows,
+      daysWorked,
+      effectiveRate,
+      earnedWages,
+      incentive,
+      advancesInPeriod,
+      totalAdvance,
+      netPayable,
+      totalCostToCompany,
+      totalOt,
+      currentSite,
+      pastSites,
+      uniqueSites,
+      periodTitle,
+    };
+  };
+
+  const periodData = computePeriodData();
+
+  const openDrillDownPreview = () => {
+    if (!dossierData || !employee) return;
+    const cleanRows = periodData.rows.map(({ _raw, ...rest }) => rest);
+    const kpis: Array<{ label: string; value: string | number }> = [
+      { label: "Name & Role", value: `${employee.name} (${employee.designation || employee.role || "Worker"})` },
+      { label: "Days Worked", value: isContractorTeam ? `${periodData.daysWorked} Headcount-Days` : `${periodData.daysWorked} Days` },
+      { label: "Current Site", value: periodData.currentSite },
+      { label: "Earned Wages", value: formatINR(periodData.earnedWages) },
+      ...(periodData.incentive > 0 ? [{ label: "Incentive", value: formatINR(periodData.incentive) }] : []),
+      { label: "Advance Deducted", value: formatINR(periodData.totalAdvance) },
+      { label: "Net Payable", value: formatINR(periodData.netPayable) },
+    ];
     setPreviewCfg({
-      title: `Labour Site & Attendance Report — ${employee.name} (${employee.employeeCode})`,
-      subtitle: `Period: ${periodTitle} • Current Active Site: ${currentSite} • Past Sites: ${pastSites}`,
+      title: `Labour Site & Earnings Report — ${employee.name} (${employee.employeeCode})`,
+      subtitle: `Period: ${periodData.periodTitle} • Current Site: ${periodData.currentSite} • Past Sites: ${periodData.pastSites}`,
       filename: `Labour_Report_${employee.employeeCode}_${downloadPeriod}_${activeYear}`,
       sheetName: "LabourSiteReport",
-      summaryKpis: [
-        { label: "Payable Days", value: totalDays },
-        { label: "Wages Earned", value: formatINR(totalWages) },
-        { label: "Current Site", value: currentSite },
-        { label: "OT Hours", value: `${totalOt}h` },
-      ],
-      columns: rows.length > 0 ? Object.keys(rows[0]) : ["Date", "Day", "Status", "Morning Site (AM)", "Evening Site (PM)", "Split Day", "OT Hours", "Permissions", "Wage Earned (₹)"],
-      rows,
+      summaryKpis: kpis,
+      columns: cleanRows.length > 0 ? Object.keys(cleanRows[0]) : ["Date", "Day", "Month", "Status", "Morning Site (AM)", "Evening Site (PM)", "Split Day", "OT Hours", "Advance (₹)", "Wage Earned (₹)"],
+      rows: cleanRows,
     });
   };
 
@@ -820,68 +881,158 @@ export default function EmployeeMultiYearDossierModal({
               </div>
             </div>
 
-            {/* TAB 1: ANNUAL & FISCAL SCORECARD */}
+            {/* TAB 1: LABOUR ATTENDANCE, SITES & EARNINGS */}
             {activeTab === "SCORECARD" && (
               <div className="space-y-4">
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
-                  <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-center">
-                    <span className="text-[10px] uppercase font-bold text-slate-500 block">Total Days</span>
-                    <span className="text-xl font-black text-slate-800 dark:text-slate-100 tabular-nums">
-                      {totalDaysInYear}
-                    </span>
-                    <span className="text-[10px] text-slate-400 block mt-0.5">Calendar Days</span>
-                  </div>
-
-                  <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-center">
-                    <span className="text-[10px] uppercase font-bold text-slate-500 block">Sundays & Off</span>
-                    <span className="text-xl font-black text-slate-700 dark:text-slate-300 tabular-nums">
-                      {totalSundaysAndLeaves}
-                    </span>
-                    <span className="text-[10px] text-slate-400 block mt-0.5">{sundaysInYear} Sun + {companyHolidaysCount} Hol</span>
-                  </div>
-
-                  <div className="p-3 rounded-2xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 text-center">
-                    <span className="text-[10px] uppercase font-bold text-blue-700 dark:text-blue-300 block">Org Working Days</span>
-                    <span className="text-xl font-black text-blue-600 tabular-nums">
-                      {scheduledOrgWorkingDays}
-                    </span>
-                    <span className="text-[10px] text-blue-500 block mt-0.5 font-bold">365 − 54 Non-Working</span>
-                  </div>
-
-                  <div className="p-3 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-center">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                  <div className="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-center">
                     <span className="text-[10px] uppercase font-bold text-emerald-700 dark:text-emerald-300 block">Days Worked</span>
-                    <span className="text-xl font-black text-emerald-600 tabular-nums">
-                      {actualDaysWorked}
+                    <span className="text-xl font-black text-emerald-700 tabular-nums">
+                      {periodData.daysWorked}
                     </span>
-                    <span className="text-[10px] text-emerald-500 block mt-0.5">Net Payable</span>
+                    <span className="text-[10px] text-emerald-600 block mt-0.5 truncate">{periodData.periodTitle}</span>
                   </div>
 
-                  <div className="p-3 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 text-center">
-                    <span className="text-[10px] uppercase font-bold text-indigo-700 dark:text-indigo-300 block">Attendance %</span>
-                    <span className="text-xl font-black text-indigo-600 tabular-nums">
-                      {attendancePercentage}%
+                  <div className="p-3 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 text-center">
+                    <span className="text-[10px] uppercase font-bold text-blue-700 dark:text-blue-300 block">Currently Assigned</span>
+                    <span className="text-xs font-black text-blue-700 block mt-1 truncate" title={periodData.currentSite}>
+                      {periodData.currentSite}
                     </span>
-                    <span className="text-[10px] text-indigo-400 block mt-0.5">Annual Efficiency</span>
+                    <span className="text-[10px] text-blue-500 block mt-0.5 truncate" title={periodData.pastSites}>
+                      Past: {periodData.pastSites}
+                    </span>
                   </div>
+
+                  {!isContractorTeam && (
+                    <>
+                      <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-center">
+                        <span className="text-[10px] uppercase font-bold text-slate-500 block">Per-Day Wage</span>
+                        <span className="text-lg font-black text-slate-900 dark:text-slate-100 tabular-nums">
+                          {formatINR(periodData.effectiveRate)}
+                        </span>
+                        <span className="text-[10px] text-slate-400 block mt-0.5">Earned: {formatINR(periodData.earnedWages)}</span>
+                      </div>
+
+                      {periodData.incentive > 0 && (
+                        <div className="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 text-center">
+                          <span className="text-[10px] uppercase font-bold text-indigo-700 block">Incentive</span>
+                          <span className="text-lg font-black text-indigo-700 tabular-nums">
+                            {formatINR(periodData.incentive)}
+                          </span>
+                          <span className="text-[10px] text-indigo-500 block mt-0.5">Added</span>
+                        </div>
+                      )}
+
+                      <div className="p-3 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-center">
+                        <span className="text-[10px] uppercase font-bold text-rose-700 block">Advance Deducted</span>
+                        <span className="text-lg font-black text-rose-700 tabular-nums">
+                          {formatINR(periodData.totalAdvance)}
+                        </span>
+                        <span className="text-[10px] text-rose-500 block mt-0.5">{periodData.advancesInPeriod.length} entry(s)</span>
+                      </div>
+
+                      <div className="p-3 rounded-2xl bg-emerald-600 text-white text-center shadow-xs">
+                        <span className="text-[10px] uppercase font-bold text-emerald-100 block">Net Payable</span>
+                        <span className="text-lg font-black tabular-nums">
+                          {formatINR(periodData.netPayable)}
+                        </span>
+                        <span className="text-[10px] text-emerald-100 block mt-0.5">Cost: {formatINR(periodData.totalCostToCompany)}</span>
+                      </div>
+                    </>
+                  )}
 
                   <div className="p-3 rounded-2xl bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-center">
                     <span className="text-[10px] uppercase font-bold text-amber-700 dark:text-amber-300 block">Total OT</span>
                     <span className="text-xl font-black text-amber-600 tabular-nums">
-                      {yearTotals.otHours || 0}h
+                      {periodData.totalOt}h
                     </span>
                     <span className="text-[10px] text-amber-500 block mt-0.5">Overtime Hours</span>
                   </div>
+                </div>
 
-                  <div className="p-3 rounded-2xl bg-sky-50/60 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 text-center">
-                    <span className="text-[10px] uppercase font-bold text-sky-700 dark:text-sky-300 block">1H Permissions</span>
-                    <span className="text-xl font-black text-sky-600 tabular-nums">
-                      {yearTotals.permission || 0}
+                {/* Date-by-Date Attendance, Site & Wages Table */}
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+                  <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                      Date-by-Date Work &amp; Site Log ({periodData.periodTitle}) — {periodData.rows.length} record(s)
                     </span>
-                    <span className="text-[10px] text-sky-500 block mt-0.5">
-                      {yearTotals.permissionMorning || 0}M · {yearTotals.permissionEvening || 0}E
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      Sites: {periodData.uniqueSites.join(", ") || "—"}
                     </span>
                   </div>
+                  <div className="max-h-64 overflow-y-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="sticky top-0 bg-slate-100 dark:bg-slate-800 text-[10px] uppercase font-bold text-slate-500">
+                        <tr>
+                          <th className="py-2 px-3">Date</th>
+                          <th className="py-2 px-2">Day</th>
+                          <th className="py-2 px-2">Status</th>
+                          <th className="py-2 px-3">Morning Site (AM)</th>
+                          <th className="py-2 px-3">Evening Site (PM)</th>
+                          <th className="py-2 px-2">OT</th>
+                          <th className="py-2 px-2 text-right">Advance</th>
+                          {!isContractorTeam && <th className="py-2 px-3 text-right">Earned</th>}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {periodData.rows.length === 0 ? (
+                          <tr>
+                            <td colSpan={8} className="py-6 text-center text-slate-400">
+                              No attendance records in {periodData.periodTitle}. Try switching Year/Month or FY.
+                            </td>
+                          </tr>
+                        ) : (
+                          periodData.rows.map((r, idx) => (
+                            <tr key={`${r.Date}-${idx}`} className="hover:bg-slate-50/70">
+                              <td className="py-1.5 px-3 font-mono font-bold text-slate-800">{r.Date}</td>
+                              <td className="py-1.5 px-2 text-slate-500">{r.Day}</td>
+                              <td className="py-1.5 px-2 font-black">{r.Status}</td>
+                              <td className="py-1.5 px-3 font-semibold text-slate-700">{r["Morning Site (AM)"]}</td>
+                              <td className="py-1.5 px-3 font-semibold text-slate-700">
+                                {r["Evening Site (PM)"]}
+                                {r["Split Day"].startsWith("Yes") && (
+                                  <span className="ml-1.5 text-[9.5px] px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 font-bold">Split</span>
+                                )}
+                              </td>
+                              <td className="py-1.5 px-2">{r["OT Hours"] ? `+${r["OT Hours"]}h` : "—"}</td>
+                              <td className="py-1.5 px-2 text-right font-mono text-rose-600">
+                                {r["Advance (₹)"] > 0 ? formatINR(r["Advance (₹)"]) : "—"}
+                              </td>
+                              {!isContractorTeam && (
+                                <td className="py-1.5 px-3 text-right font-mono font-bold text-emerald-700">
+                                  {formatINR(r["Wage Earned (₹)"])}
+                                </td>
+                              )}
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
+
+                {/* Date-wise Advances Taken & Deducted */}
+                {periodData.advancesInPeriod.length > 0 && (
+                  <div className="rounded-2xl border border-rose-200 bg-rose-50/40 p-3 space-y-2">
+                    <div className="text-xs font-extrabold text-rose-900">
+                      Advances Taken &amp; Deducted ({formatINR(periodData.totalAdvance)})
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                      {periodData.advancesInPeriod.map((adv: any) => (
+                        <div key={adv.id} className="bg-white rounded-xl border border-rose-200 px-3 py-2 text-xs flex items-center justify-between">
+                          <div>
+                            <div className="font-mono font-bold text-slate-800">{adv.date}</div>
+                            <div className="text-[10.5px] text-slate-500">{adv.notes}</div>
+                          </div>
+                          <div className="text-right">
+                            <div className="font-black text-rose-700">{formatINR(adv.amount)}</div>
+                            <div className="text-[9.5px] font-bold text-slate-400">{adv.status}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Executive Graphical Visualizations */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">

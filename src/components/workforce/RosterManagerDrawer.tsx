@@ -25,6 +25,7 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [statusTab, setStatusTab] = useState<"all" | "active" | "inactive">("all");
+  const [categoryTab, setCategoryTab] = useState<"ALL" | "OFFICE_STAFF" | "TAMIL_LABOUR" | "HINDI_LABOUR">("ALL");
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
   const loadRoster = async () => {
@@ -38,10 +39,12 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
       if (!res.ok) return;
       const data = await res.json();
       if (data?.success && Array.isArray(data.employees)) {
-        const labourOnly = data.employees.filter(
-          (e: RosterWorker) => e.category === "TAMIL_LABOUR" || e.category === "HINDI_LABOUR"
+        const workforce = data.employees.filter(
+          (e: RosterWorker) =>
+            (e.category === "OFFICE_STAFF" || e.category === "TAMIL_LABOUR" || e.category === "HINDI_LABOUR") &&
+            !["SR-CEO", "SR-CTO"].includes(String(e.employeeCode || "").toUpperCase())
         );
-        setWorkers(labourOnly);
+        setWorkers(workforce);
       }
     } catch {
       // ignore
@@ -110,6 +113,7 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
     const q = search.trim().toLowerCase();
     return workers.filter((w) => {
       const isAct = w.isActive !== false;
+      if (categoryTab !== "ALL" && w.category !== categoryTab) return false;
       if (statusTab === "active" && !isAct) return false;
       if (statusTab === "inactive" && isAct) return false;
       if (!q) return true;
@@ -119,7 +123,7 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
         (w.designation || w.role || "").toLowerCase().includes(q)
       );
     });
-  }, [workers, search, statusTab]);
+  }, [workers, search, statusTab, categoryTab]);
 
   if (!isOpen) return null;
 
@@ -137,7 +141,7 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
                 Manage Active / Leave Roster
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Toggle rotational Tamil &amp; Hindi workers in 1 click ({counts.active} Active • {counts.inactive} On Leave)
+                Toggle Office Staff, Tamil &amp; Hindi workers in 1 click ({counts.active} Active • {counts.inactive} On Leave)
               </p>
             </div>
           </div>
@@ -159,9 +163,33 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
               autoFocus
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Type labour name or SRL code (e.g. SRL-003, Suresh)..."
+              placeholder="Type name or SRE-/SRL- code (e.g. SRE-002, SRL-003)..."
               className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs focus:outline-hidden focus:border-blue-500"
             />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1">
+            {(
+              [
+                { key: "ALL", label: "All Teams" },
+                { key: "OFFICE_STAFF", label: "Office Staff" },
+                { key: "TAMIL_LABOUR", label: "Tamil Labour" },
+                { key: "HINDI_LABOUR", label: "Hindi Crew" },
+              ] as const
+            ).map((cat) => (
+              <button
+                key={cat.key}
+                type="button"
+                onClick={() => setCategoryTab(cat.key)}
+                className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold border transition cursor-pointer ${
+                  categoryTab === cat.key
+                    ? "bg-blue-600 text-white border-blue-600"
+                    : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
           </div>
 
           <div className="flex items-center justify-between gap-2">

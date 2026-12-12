@@ -1146,6 +1146,33 @@ export default function LabourWorkforceMasterPage() {
       />
 
       {/* 2. TENANT-ISOLATED HRIS SEGMENT CARDS */}
+      {(() => {
+        const activeOffice = workers.length > 0 && activeSegment === "SR_OFFICE"
+          ? workers.filter((w) => w.status !== "ARCHIVED" && w.active !== false && (w.employmentStatus || "ACTIVE") === "ACTIVE").length
+          : segmentCounts.srOffice;
+        const totalLaboursCount = segmentCounts.tamil + segmentCounts.hindi;
+        return (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-bold text-slate-700 dark:text-slate-200">
+                Office Staff: <strong className="text-blue-600">{activeOffice} Active</strong>
+              </span>
+              <span className="text-slate-300">|</span>
+              <span className="font-bold text-slate-700 dark:text-slate-200">
+                Total Labours (Tamil + Hindi): <strong className="text-emerald-600">{totalLaboursCount} Active</strong>{" "}
+                <span className="text-[11px] text-slate-500">({segmentCounts.tamil} Tamil + {segmentCounts.hindi} Hindi)</span>
+              </span>
+              <span className="text-slate-300">|</span>
+              <span className="font-bold text-slate-700 dark:text-slate-200">
+                Contractor Teams: <strong className="text-cyan-600">{segmentCounts.contractor} Active</strong>
+              </span>
+            </div>
+            <span className="text-[11px] font-semibold text-slate-500">
+              Total Active Workforce: <strong className="text-slate-900 dark:text-slate-100">{segmentCounts.total}</strong>
+            </span>
+          </div>
+        );
+      })()}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         {/* Tab 1: Standard Roofs Office */}
         <button

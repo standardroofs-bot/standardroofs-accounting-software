@@ -169,6 +169,7 @@ export async function GET(request: Request) {
         manDays: number;
         spend: number;
         lastDateWorked: string;
+        currentSite: string | null;
         isCurrentlyWorking: boolean;
       }
     >();
@@ -247,6 +248,9 @@ export async function GET(request: Request) {
       const isEmpActive =
         rec.employee.isActive !== false && rec.employee.employmentStatus !== "RELIEVED";
       const latestDeploy = latestWorkerSiteMap.get(rec.employeeId);
+      const latestSiteName = latestDeploy
+        ? canonicalNameByKey.get(latestDeploy.eveningKey || latestDeploy.morningKey) || null
+        : null;
       const isLatestAtSelectedSite =
         selectedSiteKey === "ALL"
           ? Boolean(latestDeploy && rec.date.getTime() >= recentCutoffMs)
@@ -264,6 +268,7 @@ export async function GET(request: Request) {
         existing.manDays = Math.round((existing.manDays + matchedManDays) * 100) / 100;
         existing.spend = Math.round((existing.spend + spend) * 100) / 100;
         if (dateIso > existing.lastDateWorked) existing.lastDateWorked = dateIso;
+        existing.currentSite = latestSiteName;
         existing.isCurrentlyWorking = isEmpActive && isLatestAtSelectedSite;
       } else {
         workerAgg.set(rec.employeeId, {
@@ -276,6 +281,7 @@ export async function GET(request: Request) {
           manDays: matchedManDays,
           spend,
           lastDateWorked: dateIso,
+          currentSite: latestSiteName,
           isCurrentlyWorking: isEmpActive && isLatestAtSelectedSite,
         });
       }
