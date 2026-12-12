@@ -426,6 +426,7 @@ export default function LabourWorkforceMasterPage() {
     dailyWage: 850,
     payCycle: "MONTHLY",
     baseWage: 0,
+    cashAdvanceBalance: 0,
     tradeSpecialty: "",
     contractorLeadName: "",
     defaultHeadcount: 1,
@@ -691,6 +692,7 @@ export default function LabourWorkforceMasterPage() {
       dailyWage: dWage,
       payCycle: cat === "OFFICE_STAFF" ? "MONTHLY" : "DAILY",
       baseWage: 0,
+      cashAdvanceBalance: 0,
       tradeSpecialty: "",
       contractorLeadName: "",
       defaultHeadcount: 1,
@@ -752,6 +754,7 @@ export default function LabourWorkforceMasterPage() {
           ? "DAILY"
           : "MONTHLY",
       baseWage: w.baseWage ? Number(w.baseWage) : 0,
+      cashAdvanceBalance: w.cashAdvanceBalance ? Number(w.cashAdvanceBalance) : 0,
       tradeSpecialty: w.tradeSpecialty || w.specialty || "",
       contractorLeadName: w.contractorLeadName || w.fatherName || "",
       defaultHeadcount: w.defaultHeadcount || 1,
@@ -2201,6 +2204,30 @@ export default function LabourWorkforceMasterPage() {
                         );
                       })()}
 
+                      {/* Contractor Contract & Payment Summary */}
+                      {(sw.category === "CONTRACTOR_TEAM" || sw.category === "CONTRACTOR" || activeSegment === "CONTRACTOR") && (
+                        <div className="p-3 rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/50 dark:bg-indigo-950/20 grid grid-cols-3 gap-2 text-center">
+                          <div>
+                            <div className="text-[9.5px] font-bold uppercase text-slate-500">Total Site Value</div>
+                            <div className="text-xs font-extrabold text-slate-900 dark:text-slate-100 mt-0.5 tabular-nums">
+                              {formatINR(Number(sw.baseWage || 0))}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[9.5px] font-bold uppercase text-emerald-700">Given So Far</div>
+                            <div className="text-xs font-extrabold text-emerald-700 dark:text-emerald-400 mt-0.5 tabular-nums">
+                              {formatINR(Number(sw.cashAdvanceBalance || 0))}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[9.5px] font-bold uppercase text-rose-700">Balance</div>
+                            <div className="text-xs font-extrabold text-rose-700 dark:text-rose-400 mt-0.5 tabular-nums">
+                              {formatINR(Math.max(0, Number(sw.baseWage || 0) - Number(sw.cashAdvanceBalance || 0)))}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
                       {/* 3-Item KYC & Bank Status Checklist */}
                       <div>
                         <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2.5">
@@ -3280,6 +3307,43 @@ export default function LabourWorkforceMasterPage() {
                               />
                             </div>
                           )}
+                        </div>
+                      ) : formData.category === "CONTRACTOR_TEAM" || formData.category === "CONTRACTOR" ? (
+                        <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20">
+                          <div>
+                            <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                              Total Site Value (₹)
+                            </label>
+                            <input
+                              type="number"
+                              value={formData.baseWage}
+                              onChange={(e) =>
+                                setFormData({ ...formData, baseWage: Number(e.target.value) || 0 })
+                              }
+                              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold outline-none focus:border-blue-500"
+                            />
+                          </div>
+                          <div>
+                            <label className="block font-bold text-emerald-700 dark:text-emerald-400 mb-1">
+                              Amount Given So Far (₹)
+                            </label>
+                            <input
+                              type="number"
+                              value={formData.cashAdvanceBalance}
+                              onChange={(e) =>
+                                setFormData({ ...formData, cashAdvanceBalance: Number(e.target.value) || 0 })
+                              }
+                              className="w-full px-3 py-2 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 font-bold text-emerald-700 outline-none focus:border-emerald-500"
+                            />
+                          </div>
+                          <div>
+                            <label className="block font-bold text-rose-700 dark:text-rose-400 mb-1">
+                              Balance Remaining (₹)
+                            </label>
+                            <div className="w-full px-3 py-2 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50/60 dark:bg-rose-950/30 font-extrabold text-rose-700 dark:text-rose-300 tabular-nums">
+                              {formatINR(Math.max(0, Number(formData.baseWage || 0) - Number(formData.cashAdvanceBalance || 0)))}
+                            </div>
+                          </div>
                         </div>
                       ) : (
                         <div>

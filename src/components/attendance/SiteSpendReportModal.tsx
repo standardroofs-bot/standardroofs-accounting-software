@@ -119,6 +119,8 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
   const summary = data?.summary || {};
   const roles = data?.roleBreakdown || { welders: {}, layers: {}, helpers: {}, others: {} };
   const workers: any[] = data?.workers || [];
+  const contractorTeams: any[] = data?.contractorTeams || [];
+  const contractorSummary = data?.contractorSummary || {};
   const logs: any[] = data?.logs || [];
   const selectedSiteStatus: "UNFINISHED" | "FINISHED" | null = data?.selectedSiteStatus || null;
 
@@ -159,27 +161,55 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
   };
 
   const openPreviewReport = () => {
-    const rows = workers.map((w: any) => ({
-      Code: w.employeeCode,
-      Name: w.name,
-      Role: w.role,
-      "Days Worked": w.manDays,
-      "Daily Wage (₹)": w.dailyWage,
-      "Total Spend (₹)": w.spend,
+    const workerRows = workers.map((w: any) => ({
+      Category: "Labour",
+      "Code & Name": `${w.employeeCode} — ${w.name}`,
+      "Team Lead / Role": w.role,
+      "Members / Days": `${w.manDays} md`,
+      "Rate / Site Value (₹)": w.dailyWage,
+      "Paid / Spend (₹)": w.spend,
+      "Balance (₹)": 0,
       "Last Worked": w.lastDateWorked,
       Status: w.isCurrentlyWorking ? "Currently Working" : "Previously Worked",
     }));
-    const columns = Object.keys(rows[0] || { Code: "", Name: "", Role: "", "Days Worked": "", "Daily Wage (₹)": "", "Total Spend (₹)": "", "Last Worked": "", Status: "" });
+    const contractorRows = contractorTeams.map((c: any) => ({
+      Category: "Contractor Team",
+      "Code & Name": `${c.teamCode} — ${c.teamName}`,
+      "Team Lead / Role": `Lead: ${c.teamLead}`,
+      "Members / Days": `${c.members} members (${c.daysWorked}d / ${c.manDays} md)`,
+      "Rate / Site Value (₹)": c.totalSiteAmount,
+      "Paid / Spend (₹)": c.amountGivenSoFar,
+      "Balance (₹)": c.balanceAmount,
+      "Last Worked": c.lastWorkedDate,
+      Status: c.siteWorkStatus || "Active",
+    }));
+    const rows = [...workerRows, ...contractorRows];
+    const columns = Object.keys(
+      rows[0] || {
+        Category: "",
+        "Code & Name": "",
+        "Team Lead / Role": "",
+        "Members / Days": "",
+        "Rate / Site Value (₹)": "",
+        "Paid / Spend (₹)": "",
+        "Balance (₹)": "",
+        "Last Worked": "",
+        Status: "",
+      }
+    );
     setPreviewCfg({
-      title: `Site-Wise Labour & Spend Report — ${site === "ALL" ? "All Sites" : site}`,
+      title: `Site-Wise Labour & Contractor Spend Report — ${site === "ALL" ? "All Sites" : site}`,
       subtitle: `Period: ${preset === "all_time" ? "All Time" : `${startDate} to ${endDate}`} • Started: ${summary.startDateWorked || "—"} • Status: ${selectedSiteStatus === "FINISHED" ? "Completed" : "Currently Active"}`,
-      filename: `Site_Labour_Spend_${site}_${preset === "all_time" ? "AllTime" : `${startDate}_to_${endDate}`}`,
+      filename: `Site_Labour_Contractor_Spend_${site}_${preset === "all_time" ? "AllTime" : `${startDate}_to_${endDate}`}`,
       sheetName: "SiteSpend",
       summaryKpis: [
         { label: "Start Date", value: summary.startDateWorked || "—" },
-        { label: "Workers Deployed", value: summary.uniqueWorkersCount || 0 },
-        { label: "Total Man-Days", value: summary.totalManDays || 0 },
-        { label: "Total Spend", value: formatINR(summary.totalSpend || 0) },
+        { label: "Labours Deployed", value: summary.uniqueWorkersCount || 0 },
+        { label: "Labour Spend", value: formatINR(summary.totalSpend || 0) },
+        { label: "Contractor Teams", value: contractorSummary.totalTeams || 0 },
+        { label: "Contractor Site Value", value: formatINR(contractorSummary.totalSiteAmount || 0) },
+        { label: "Contractor Paid So Far", value: formatINR(contractorSummary.totalGivenSoFar || 0) },
+        { label: "Contractor Balance", value: formatINR(contractorSummary.totalBalance || 0) },
       ],
       columns,
       rows,
@@ -194,19 +224,29 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
         onClick={(e) => e.stopPropagation()}
       >
         {/* Sticky Header */}
-        <div className="shrink-0 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-slate-900 print:hidden">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
-              <MapPin size={18} />
+        <div className="shrink-0 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col gap-3 bg-slate-50 dark:bg-slate-900 print:hidden">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
+                <MapPin size={18} />
+              </div>
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900 dark:text-slate-100">
+                  Site-Wise Labour &amp; Contractor Spend Report
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Complete project history, role breakdown (Welders, Layers, Helpers &amp; Others) &amp; Contractor Teams
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-base font-extrabold text-slate-900 dark:text-slate-100">
-                Site-Wise Labour &amp; Spend Report
-              </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Complete project history &amp; role breakdown (Welders, Layers, Helpers &amp; Others) • AM (0.5d) + PM (0.5d)
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-8 h-8 rounded-full bg-slate-200/70 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 hover:text-slate-800 dark:text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
+              title="Close"
+            >
+              <X size={18} />
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -236,7 +276,7 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
             <button
               type="button"
               onClick={openPreviewReport}
-              disabled={workers.length === 0}
+              disabled={workers.length === 0 && contractorTeams.length === 0}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
             >
               <FileSpreadsheet size={14} /> Preview &amp; Export (.xlsx / A4)
@@ -244,17 +284,10 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
             <button
               type="button"
               onClick={openPreviewReport}
-              disabled={workers.length === 0}
+              disabled={workers.length === 0 && contractorTeams.length === 0}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold disabled:opacity-50 cursor-pointer"
             >
               <Printer size={14} /> Clean A4 PDF
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              <X size={18} />
             </button>
           </div>
         </div>
@@ -535,6 +568,67 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
                             <td className="py-2 px-3 text-right tabular-nums text-slate-500">{formatINR(w.dailyWage)}</td>
                             <td className="py-2 px-3 text-right font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums">
                               {formatINR(w.spend)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* Contractor Teams Deployed at This Site */}
+              {contractorTeams.length > 0 && (
+                <div className="rounded-xl border border-indigo-200 dark:border-indigo-900/60 overflow-hidden bg-white dark:bg-slate-900">
+                  <div className="px-4 py-2.5 bg-indigo-50/70 dark:bg-indigo-950/30 border-b border-indigo-100 dark:border-indigo-900/60 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-indigo-900 dark:text-indigo-200">
+                      Contractor Teams Deployed ({contractorTeams.length} team{contractorTeams.length > 1 ? "s" : ""} • {contractorSummary.totalMembers || 0} members)
+                    </span>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] font-bold">
+                      <span className="text-slate-600 dark:text-slate-300">
+                        Site Value: <strong className="text-slate-900 dark:text-white">{formatINR(contractorSummary.totalSiteAmount || 0)}</strong>
+                      </span>
+                      <span className="text-emerald-700 dark:text-emerald-400">
+                        Given So Far: <strong>{formatINR(contractorSummary.totalGivenSoFar || 0)}</strong>
+                      </span>
+                      <span className="text-rose-700 dark:text-rose-400">
+                        Balance: <strong>{formatINR(contractorSummary.totalBalance || 0)}</strong>
+                      </span>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 dark:bg-slate-800 text-[10.5px] uppercase font-bold text-slate-500 border-b border-slate-200 dark:border-slate-700">
+                        <tr>
+                          <th className="py-2 px-3">Team</th>
+                          <th className="py-2 px-3">Team Lead</th>
+                          <th className="py-2 px-3 text-right">Members</th>
+                          <th className="py-2 px-3 text-right">Days Worked</th>
+                          <th className="py-2 px-3 text-right">Total Site Amount (₹)</th>
+                          <th className="py-2 px-3 text-right">Given So Far (₹)</th>
+                          <th className="py-2 px-3 text-right">Balance (₹)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {contractorTeams.map((c: any) => (
+                          <tr key={c.teamCode + c.teamName} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                            <td className="py-2 px-3 font-bold text-slate-900 dark:text-slate-100">
+                              <span className="text-[10px] font-mono text-indigo-600 mr-1.5">{c.teamCode}</span>
+                              {c.teamName}
+                            </td>
+                            <td className="py-2 px-3 text-slate-600 dark:text-slate-300">{c.teamLead}</td>
+                            <td className="py-2 px-3 text-right font-bold tabular-nums">{c.members} ({c.manDays} md)</td>
+                            <td className="py-2 px-3 text-right font-mono text-[11px] text-slate-600">
+                              {c.daysWorked}d <span className="text-slate-400">({c.lastWorkedDate})</span>
+                            </td>
+                            <td className="py-2 px-3 text-right font-bold tabular-nums text-slate-800 dark:text-slate-200">
+                              {formatINR(c.totalSiteAmount)}
+                            </td>
+                            <td className="py-2 px-3 text-right font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                              {formatINR(c.amountGivenSoFar)}
+                            </td>
+                            <td className="py-2 px-3 text-right font-extrabold tabular-nums text-rose-700 dark:text-rose-400">
+                              {formatINR(c.balanceAmount)}
                             </td>
                           </tr>
                         ))}

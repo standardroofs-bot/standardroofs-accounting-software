@@ -537,7 +537,6 @@ export default function EmployeeMultiYearDossierModal({
       { label: "Name & Role", value: `${employee.name} (${employee.designation || employee.role || "Worker"})` },
       { label: "Days Worked", value: isContractorTeam ? `${periodData.daysWorked} Headcount-Days` : `${periodData.daysWorked} Days` },
       { label: "Total OT Hours", value: `${periodData.totalOt}h` },
-      { label: "Current Site", value: periodData.currentSite },
       { label: "Per-Day Wage", value: formatINR(periodData.effectiveRate) },
       { label: "Earned Wages", value: formatINR(periodData.earnedWages) },
       ...(periodData.incentive > 0 ? [{ label: "Incentive", value: formatINR(periodData.incentive) }] : []),
@@ -547,7 +546,7 @@ export default function EmployeeMultiYearDossierModal({
     ];
     setPreviewCfg({
       title: `Labour Site & Earnings Report — ${employee.name} (${employee.employeeCode})`,
-      subtitle: `Period: ${periodData.periodTitle} • Current Site: ${periodData.currentSite} • Past Sites: ${periodData.pastSites}`,
+      subtitle: `Period: ${periodData.periodTitle} • Sites Worked: ${periodData.uniqueSites.join(", ") || "—"}`,
       filename: `Labour_Report_${employee.employeeCode}_${downloadPeriod}_${activeYear}`,
       sheetName: "LabourSiteReport",
       summaryKpis: kpis,

@@ -167,6 +167,7 @@ export async function PUT(
         dailyWage: dailyWage !== undefined ? toDecimal(dailyWage).toFixed(2) : undefined,
         monthlySalary: monthlySalary !== undefined ? toDecimal(monthlySalary).toFixed(2) : undefined,
         baseWage: body.baseWage !== undefined ? toDecimal(body.baseWage).toFixed(2) : undefined,
+        cashAdvanceBalance: body.cashAdvanceBalance !== undefined ? toDecimal(body.cashAdvanceBalance).toFixed(2) : undefined,
         dob: body.dob !== undefined ? body.dob || null : undefined,
         reportingManagerId: body.reportingManagerId !== undefined ? body.reportingManagerId || null : undefined,
         secondaryManagerId: body.secondaryManagerId !== undefined ? body.secondaryManagerId || null : undefined,

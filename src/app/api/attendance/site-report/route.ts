@@ -39,7 +39,23 @@ export async function GET(request: Request) {
       recordWhere.date = { gte: startDate, lte: endDate };
     }
 
-    const [records, allTimeSiteRecords, customSites, projects] = await Promise.all([
+    const contractorRangeWhere: any = {
+      companyId: tenant.companyId,
+    };
+    if (!allTime) {
+      contractorRangeWhere.date = { gte: startDate, lte: endDate };
+    }
+
+    const [
+      records,
+      allTimeSiteRecords,
+      customSites,
+      projects,
+      contractorLogsInRange,
+      allTimeContractorLogs,
+      contractorEmployees,
+      subContractors,
+    ] = await Promise.all([
       prisma.attendanceRecord.findMany({
         where: recordWhere,
         include: {
@@ -75,6 +91,37 @@ export async function GET(request: Request) {
       }),
       prisma.project.findMany({
         select: { name: true, status: true },
+      }),
+      prisma.contractorDailyLog.findMany({
+        where: contractorRangeWhere,
+        orderBy: { date: "asc" },
+      }),
+      prisma.contractorDailyLog.findMany({
+        where: { companyId: tenant.companyId },
+        select: { contractorTeamName: true, date: true, siteName: true },
+        orderBy: { date: "asc" },
+      }),
+      prisma.employeeOrLabour.findMany({
+        where: {
+          companyId: tenant.companyId,
+          category: { in: ["CONTRACTOR", "CONTRACTOR_TEAM"] },
+          status: { not: "ARCHIVED" },
+        },
+        select: {
+          id: true,
+          name: true,
+          employeeCode: true,
+          contractorLeadName: true,
+          defaultHeadcount: true,
+          baseWage: true,
+          cashAdvanceBalance: true,
+          dailyWage: true,
+        },
+      }),
+      prisma.subContractor.findMany({
+        include: {
+          entries: true,
+        },
       }),
     ]);
 
@@ -123,6 +170,16 @@ export async function GET(request: Request) {
     }
     for (const cs of customSites) {
       addSiteVariant(cs.name);
+    }
+    for (const cl of allTimeContractorLogs) {
+      if (!cl.siteName) continue;
+      addSiteVariant(cl.siteName);
+      const k = normalizeSiteKey(cl.siteName);
+      const dIso = cl.date.toISOString().slice(0, 10);
+      if (k) {
+        const prev = earliestSiteDateMap.get(k);
+        if (!prev || dIso < prev) earliestSiteDateMap.set(k, dIso);
+      }
     }
 
     const canonicalNameByKey = new Map<string, string>();
@@ -330,6 +387,115 @@ export async function GET(request: Request) {
       };
     };
 
+    // Aggregate Contractor Teams deployed at this site (from ContractorDailyLog + SubContractor + EmployeeOrLabour)
+    const normalizeTeamKey = (name?: string | null) =>
+      String(name || "")
+        .trim()
+        .toLowerCase()
+        .replace(/\bteam\b/g, "")
+        .replace(/[^a-z0-9]/g, "");
+
+    const empByTeamKey = new Map<string, (typeof contractorEmployees)[number]>();
+    for (const ce of contractorEmployees) {
+      const k = normalizeTeamKey(ce.name);
+      if (k) empByTeamKey.set(k, ce);
+    }
+
+    const subByTeamKey = new Map<string, (typeof subContractors)[number]>();
+    for (const sc of subContractors) {
+      const k = normalizeTeamKey(sc.name);
+      if (k) subByTeamKey.set(k, sc);
+    }
+
+    const contractorAgg = new Map<
+      string,
+      {
+        teamName: string;
+        teamCode: string;
+        teamLead: string;
+        members: number;
+        manDays: number;
+        daysSet: Set<string>;
+        lastWorkedDate: string;
+        siteWorkStatus: string;
+        totalSiteAmount: number;
+        amountGivenSoFar: number;
+        balanceAmount: number;
+      }
+    >();
+
+    for (const cl of contractorLogsInRange) {
+      const sKey = normalizeSiteKey(cl.siteName);
+      if (selectedSiteKey !== "ALL" && sKey !== selectedSiteKey) continue;
+      const dIso = cl.date.toISOString().slice(0, 10);
+      activeDates.add(dIso);
+
+      const tKey = normalizeTeamKey(cl.contractorTeamName) || cl.contractorTeamName.toLowerCase();
+      const matchedEmp = empByTeamKey.get(tKey);
+      const matchedSub = subByTeamKey.get(tKey);
+
+      let totalSiteAmount = 0;
+      let amountGivenSoFar = 0;
+
+      if (matchedSub && matchedSub.entries && matchedSub.entries.length > 0) {
+        const relevantEntries =
+          selectedSiteKey === "ALL"
+            ? matchedSub.entries
+            : matchedSub.entries.filter((e) => normalizeSiteKey(e.siteName) === selectedSiteKey);
+        const entriesToSum = relevantEntries.length > 0 ? relevantEntries : [];
+        totalSiteAmount = entriesToSum.reduce((s, e) => s + Number(e.amountToGive || 0), 0);
+        amountGivenSoFar = entriesToSum.reduce((s, e) => s + Number(e.givenAmount || 0), 0);
+      }
+
+      if (totalSiteAmount === 0 && matchedEmp) {
+        totalSiteAmount = Number(matchedEmp.baseWage || 0);
+      }
+      if (amountGivenSoFar === 0 && matchedEmp) {
+        amountGivenSoFar = Number(matchedEmp.cashAdvanceBalance || 0);
+      }
+
+      const existing = contractorAgg.get(tKey);
+      if (!existing) {
+        contractorAgg.set(tKey, {
+          teamName: matchedEmp?.name || cl.contractorTeamName,
+          teamCode: matchedEmp?.employeeCode || "CONT",
+          teamLead: matchedEmp?.contractorLeadName || matchedSub?.teamLead || cl.contractorTeamName,
+          members: Number(cl.headcount || matchedEmp?.defaultHeadcount || 1),
+          manDays: Number(cl.headcount || 0),
+          daysSet: new Set([dIso]),
+          lastWorkedDate: dIso,
+          siteWorkStatus: cl.siteWorkStatus || "Active",
+          totalSiteAmount: Math.round(totalSiteAmount * 100) / 100,
+          amountGivenSoFar: Math.round(amountGivenSoFar * 100) / 100,
+          balanceAmount: Math.round((totalSiteAmount - amountGivenSoFar) * 100) / 100,
+        });
+      } else {
+        existing.daysSet.add(dIso);
+        existing.manDays += Number(cl.headcount || 0);
+        if (dIso >= existing.lastWorkedDate) {
+          existing.lastWorkedDate = dIso;
+          if (cl.headcount > 0) existing.members = Number(cl.headcount);
+          if (cl.siteWorkStatus) existing.siteWorkStatus = cl.siteWorkStatus;
+        }
+      }
+    }
+
+    const contractorTeams = Array.from(contractorAgg.values())
+      .map(({ daysSet, ...rest }) => ({
+        ...rest,
+        daysWorked: daysSet.size,
+      }))
+      .sort((a, b) => b.totalSiteAmount - a.totalSiteAmount || b.manDays - a.manDays);
+
+    const contractorSummary = {
+      totalTeams: contractorTeams.length,
+      totalMembers: contractorTeams.reduce((s, t) => s + t.members, 0),
+      totalManDays: contractorTeams.reduce((s, t) => s + t.manDays, 0),
+      totalSiteAmount: Math.round(contractorTeams.reduce((s, t) => s + t.totalSiteAmount, 0) * 100) / 100,
+      totalGivenSoFar: Math.round(contractorTeams.reduce((s, t) => s + t.amountGivenSoFar, 0) * 100) / 100,
+      totalBalance: Math.round(contractorTeams.reduce((s, t) => s + t.balanceAmount, 0) * 100) / 100,
+    };
+
     const fixedStartDate = selectedSiteMeta?.fixedStartDate || startWorked;
     return NextResponse.json({
       success: true,
@@ -357,6 +523,8 @@ export async function GET(request: Request) {
         others: buildBucket("others"),
       },
       workers: allWorkers,
+      contractorTeams,
+      contractorSummary,
       logs,
     }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
