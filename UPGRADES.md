@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-12 | SafeAvatar Fallback for Broken Profile Photos & Persistent Local KYC Upload Path**
+  Added `SafeAvatar.tsx` with automatic `onError` fallback to clean initials badges across `/people` (table, cards, spotlight, edit modal) and `WorkerKycProfileDrawer.tsx` so missing/404 `photoUrl` files never show broken image icons; updated `POST /api/upload/kyc` to also persist local uploads in `uploads/kyc/` outside `.next/standalone/public` so deployments never wipe uploaded files.
+  Files: `src/components/ui/SafeAvatar.tsx`, `src/app/people/page.tsx`, `src/components/labour/WorkerKycProfileDrawer.tsx`, `src/app/api/upload/kyc/route.ts`
+
 - **2026-12-12 | Labour Dossier Custom Date Range, Month Selector & Cross-Year Specific-Day Filtering**
   Added `Custom` date range (`From` – `To`) and direct `Month (Jan–Dec)` selector to `EmployeeMultiYearDossierModal.tsx`, and updated `computePeriodData` to scan all years for `Day` and `Custom` ranges so Preview & Export (`.xlsx` / Clean A4 PDF) always exports the exact selected period.
   Files: `src/components/attendance/EmployeeMultiYearDossierModal.tsx`

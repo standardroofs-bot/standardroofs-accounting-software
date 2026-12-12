@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { exportToExcel } from "@/lib/exportUtils";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
+import { SafeAvatar } from "@/components/ui/SafeAvatar";
 import EmployeeSalaryHistoryModal from "@/components/payroll/EmployeeSalaryHistoryModal";
 import { buildFileDownloadUrl, extractUploadedFileName } from "@/lib/uiFormatters";
 
@@ -479,27 +480,21 @@ export default function WorkerKycProfileDrawer({
           <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="relative">
-              {worker.photoUrl ? (
-                <img
-                  src={worker.photoUrl}
-                  alt={worker.name}
-                  className="w-12 h-12 rounded-2xl object-cover border border-slate-200 dark:border-slate-700 shadow-xs"
-                />
-              ) : (
-                <div
-                  className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black text-sm shrink-0 shadow-xs ${
-                    isOffice
-                      ? "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300"
-                      : isTamil
-                      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                      : isHindi
-                      ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-                      : "bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300"
-                  }`}
-                >
-                  {isContractor ? <Users2 size={20} /> : worker.employeeCode.slice(-3)}
-                </div>
-              )}
+              <SafeAvatar
+                src={worker.photoUrl}
+                alt={worker.name}
+                initials={isContractor ? <Users2 size={20} /> : worker.employeeCode.slice(-3)}
+                imgClassName="w-12 h-12 rounded-2xl object-cover border border-slate-200 dark:border-slate-700 shadow-xs"
+                fallbackClassName={`w-12 h-12 rounded-2xl flex items-center justify-center font-black text-sm shrink-0 shadow-xs ${
+                  isOffice
+                    ? "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300"
+                    : isTamil
+                    ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                    : isHindi
+                    ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                    : "bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300"
+                }`}
+              />
               <label
                 className="absolute -bottom-1 -right-1 p-1 rounded-full bg-white dark:bg-slate-800 shadow-md border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-100"
                 title="Upload Photo"

@@ -63,12 +63,16 @@ export async function POST(request: Request) {
         file.type || "application/octet-stream"
       );
     } else {
-      const uploadDir = path.join(process.cwd(), "public", "uploads", "kyc");
-      if (!fs.existsSync(uploadDir)) {
-        fs.mkdirSync(uploadDir, { recursive: true });
+      const uploadDirs = [
+        path.join(process.cwd(), "public", "uploads", "kyc"),
+        path.join(process.cwd(), "uploads", "kyc"),
+      ];
+      for (const uploadDir of uploadDirs) {
+        if (!fs.existsSync(uploadDir)) {
+          fs.mkdirSync(uploadDir, { recursive: true });
+        }
+        fs.writeFileSync(path.join(uploadDir, filename), buffer);
       }
-      const filePath = path.join(uploadDir, filename);
-      fs.writeFileSync(filePath, buffer);
     }
     const publicUrl = `/api/files/kyc/${filename}`;
 

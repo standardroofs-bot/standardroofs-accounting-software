@@ -57,6 +57,7 @@ import { exportToExcel } from "@/lib/exportUtils";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
 import { useCrossAccountRefresh } from "@/hooks/useCrossAccountRefresh";
 import { ReportPreviewModal, ReportPreviewConfig, printCleanA4Report } from "@/components/common/ReportPreviewModal";
+import { SafeAvatar } from "@/components/ui/SafeAvatar";
 import { InitialsAvatar } from "@/components/ui/ErpPrimitives";
 import { isOwnerPerson } from "@/lib/workforceOrg";
 import {
@@ -1812,19 +1813,13 @@ export default function LabourWorkforceMasterPage() {
                             <td className="py-3.5 px-5 align-middle">
                               <div className="flex items-center gap-3.5">
                                 <div className="relative shrink-0 transition-transform group-hover:scale-105">
-                                  {w.photoUrl ? (
-                                    <img
-                                      src={w.photoUrl}
-                                      alt={displayName}
-                                      className="w-10 h-10 rounded-full object-cover ring-2 ring-white shadow-sm"
-                                    />
-                                  ) : (
-                                    <div
-                                      className={`w-10 h-10 rounded-full ${avatarGrad} flex items-center justify-center font-bold text-xs tracking-wide`}
-                                    >
-                                      {initials}
-                                    </div>
-                                  )}
+                                  <SafeAvatar
+                                    src={w.photoUrl}
+                                    alt={displayName}
+                                    initials={initials}
+                                    imgClassName="w-10 h-10 rounded-full object-cover ring-2 ring-white shadow-sm"
+                                    fallbackClassName={`w-10 h-10 rounded-full ${avatarGrad} flex items-center justify-center font-bold text-xs tracking-wide`}
+                                  />
                                   <span
                                     className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-slate-900 ${
                                       isActiveWorker ? "bg-emerald-500" : "bg-slate-400"
@@ -2030,19 +2025,13 @@ export default function LabourWorkforceMasterPage() {
                     <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 text-white p-5">
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3.5 min-w-0">
-                          {sw.photoUrl ? (
-                            <img
-                              src={sw.photoUrl}
-                              alt={swName}
-                              className="w-14 h-14 rounded-full object-cover ring-2 ring-white/25 shadow-md shrink-0"
-                            />
-                          ) : (
-                            <div
-                              className={`w-14 h-14 rounded-full ${swGrad} flex items-center justify-center font-extrabold text-base ring-2 ring-white/25 shrink-0`}
-                            >
-                              {swInitials}
-                            </div>
-                          )}
+                          <SafeAvatar
+                            src={sw.photoUrl}
+                            alt={swName}
+                            initials={swInitials}
+                            imgClassName="w-14 h-14 rounded-full object-cover ring-2 ring-white/25 shadow-md shrink-0"
+                            fallbackClassName={`w-14 h-14 rounded-full ${swGrad} flex items-center justify-center font-extrabold text-base ring-2 ring-white/25 shrink-0`}
+                          />
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <h3 className="text-base font-bold text-white truncate">{swName}</h3>
@@ -2620,19 +2609,13 @@ export default function LabourWorkforceMasterPage() {
                               className="relative shrink-0 cursor-pointer"
                               title="Open KYC Vault"
                             >
-                              {w.photoUrl ? (
-                                <img
-                                  src={w.photoUrl}
-                                  alt={displayName}
-                                  className="w-10 h-10 rounded-full object-cover ring-2 ring-white shadow-sm"
-                                />
-                              ) : (
-                                <div
-                                  className={`w-10 h-10 rounded-full ${avatarTone} flex items-center justify-center font-bold text-xs tracking-wide`}
-                                >
-                                  {initials}
-                                </div>
-                              )}
+                              <SafeAvatar
+                                src={w.photoUrl}
+                                alt={displayName}
+                                initials={initials}
+                                imgClassName="w-10 h-10 rounded-full object-cover ring-2 ring-white shadow-sm"
+                                fallbackClassName={`w-10 h-10 rounded-full ${avatarTone} flex items-center justify-center font-bold text-xs tracking-wide`}
+                              />
                               <span
                                 className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
                                   isActiveWorker ? "bg-emerald-500" : "bg-slate-400"
@@ -2971,18 +2954,18 @@ export default function LabourWorkforceMasterPage() {
                     {/* Photo Upload Box */}
                     <div className="flex flex-col items-center gap-2">
                       <div className="w-24 h-24 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-800 flex items-center justify-center relative group">
-                        {formData.photoUrl ? (
-                          <img
-                            src={formData.photoUrl}
-                            alt="Profile"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="text-center p-2">
-                            <Upload className="w-5 h-5 text-slate-400 mx-auto mb-1" />
-                            <span className="text-[10px] text-slate-400 font-semibold block">Photo</span>
-                          </div>
-                        )}
+                        <SafeAvatar
+                          src={formData.photoUrl}
+                          alt="Profile"
+                          initials={
+                            <div className="text-center p-2">
+                              <Upload className="w-5 h-5 text-slate-400 mx-auto mb-1" />
+                              <span className="text-[10px] text-slate-400 font-semibold block">Photo</span>
+                            </div>
+                          }
+                          imgClassName="w-full h-full object-cover"
+                          fallbackClassName="w-full h-full flex items-center justify-center"
+                        />
                         {uploadingField === "photoUrl" && (
                           <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
                             <Loader2 className="w-5 h-5 text-white animate-spin" />
