@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserSession } from "@/lib/auth";
-import { getActiveTenantContext } from "@/lib/tenant";
+import { getActiveTenantContext, isInternalStandardRoofsEmail } from "@/lib/tenant";
+import { resolveActorRoleLabel } from "@/lib/attendanceActivity";
+import { NO_CACHE_HEADERS } from "@/lib/noCache";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +15,7 @@ export async function GET(req: NextRequest) {
     if (!session) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
-    if (!ALLOWED_AUDIT_ROLES.has(session.role)) {
+    if (!ALLOWED_AUDIT_ROLES.has(session.role) && !isInternalStandardRoofsEmail(session.email)) {
       return NextResponse.json(
         { success: false, error: "Forbidden: MD, Super Admin, or HR access required" },
         { status: 403 }
@@ -60,12 +62,17 @@ export async function GET(req: NextRequest) {
         )
       : logs;
 
+    const enriched = filtered.map((l) => ({
+      ...l,
+      actorRole: resolveActorRoleLabel(l.actorEmail),
+    }));
+
     return NextResponse.json({
       success: true,
       companyId: tenant.companyId,
-      count: filtered.length,
-      logs: filtered,
-    });
+      count: enriched.length,
+      logs: enriched,
+    }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     console.error("[GET /api/attendance/audit] Error:", err);
     return NextResponse.json(

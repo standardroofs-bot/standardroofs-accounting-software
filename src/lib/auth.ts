@@ -253,6 +253,7 @@ export async function getCurrentUserSession(): Promise<SessionPayload | null> {
 
 const INTERNAL_WORKFORCE_FULL_ACCESS_EMAILS = new Set([
   "superadmin@standardroofs.in",
+  "info@standardroofs.in",
   "accounts@standardroofs.in",
   "hr@standardroofs.in",
   "technical@standardroofs.in",

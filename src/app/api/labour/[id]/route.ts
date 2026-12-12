@@ -2,7 +2,8 @@ import { requireTrialWriteAccess } from "@/lib/trial";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toDecimal } from "@/lib/decimal";
-import { syncEmployeeToOpenDraftRuns } from "@/lib/payrollAttendanceSync";
+import { getTodayISTDateString, syncEmployeeToOpenDraftRuns } from "@/lib/payrollAttendanceSync";
+import { recordAttendanceAuditAndNotify } from "@/lib/attendanceActivity";
 import { isInternalWorkforceFullAccessEmail } from "@/lib/auth";
 import { getActiveTenantContext } from "@/lib/tenant";
 
@@ -58,7 +59,7 @@ export async function GET(
 
     return NextResponse.json(
       { success: true, labourer: masked },
-      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate", Pragma: "no-cache" } }
     );
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -180,6 +181,21 @@ export async function PUT(
     });
 
     await syncEmployeeToOpenDraftRuns(tenant.companyId);
+    if (tenant.userId) {
+      await recordAttendanceAuditAndNotify({
+        companyId: tenant.companyId,
+        date: getTodayISTDateString(),
+        actorId: tenant.userId,
+        actorName: tenant.session?.name || "Admin",
+        actorEmail: tenant.session?.email || "",
+        actorRole: tenant.role,
+        actionType: "UPDATE_WORKER",
+        workerCode: labourer.employeeCode,
+        workerName: labourer.name,
+        summary: `Updated profile (${labourer.designation || labourer.category})`,
+        notifyType: "ATTENDANCE",
+      }).catch(() => {});
+    }
     const canAccessSalaries =
       tenant.isSuperAdmin || isInternalWorkforceFullAccessEmail(tenant.session?.email);
     const safeLabourer = canAccessSalaries
@@ -187,7 +203,7 @@ export async function PUT(
       : { ...labourer, monthlySalary: null, dailyWage: null, baseWage: null, defaultVehicleAllowance: 0, salaryMasked: true };
     return NextResponse.json(
       { success: true, labourer: safeLabourer },
-      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate", Pragma: "no-cache" } }
     );
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -235,6 +251,21 @@ export async function PATCH(
     });
 
     await syncEmployeeToOpenDraftRuns(tenant.companyId);
+    if (tenant.userId) {
+      await recordAttendanceAuditAndNotify({
+        companyId: tenant.companyId,
+        date: getTodayISTDateString(),
+        actorId: tenant.userId,
+        actorName: tenant.session?.name || "Admin",
+        actorEmail: tenant.session?.email || "",
+        actorRole: tenant.role,
+        actionType: action === "restore" ? "RESTORE_WORKER" : "ARCHIVE_WORKER",
+        workerCode: existingEmp.employeeCode,
+        workerName: existingEmp.name,
+        summary: `${action === "restore" ? "Restored" : "Archived"} worker (${existingEmp.designation || existingEmp.category})`,
+        notifyType: "ATTENDANCE",
+      }).catch(() => {});
+    }
     return NextResponse.json({ success: true, labourer });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -278,6 +309,21 @@ export async function DELETE(
       data: { status: "ARCHIVED", active: false },
     });
     await syncEmployeeToOpenDraftRuns(tenant.companyId);
+    if (tenant.userId) {
+      await recordAttendanceAuditAndNotify({
+        companyId: tenant.companyId,
+        date: getTodayISTDateString(),
+        actorId: tenant.userId,
+        actorName: tenant.session?.name || "Admin",
+        actorEmail: tenant.session?.email || "",
+        actorRole: tenant.role,
+        actionType: "ARCHIVE_WORKER",
+        workerCode: existingEmp.employeeCode,
+        workerName: existingEmp.name,
+        summary: `Archived worker (${existingEmp.designation || existingEmp.category})`,
+        notifyType: "ATTENDANCE",
+      }).catch(() => {});
+    }
     return NextResponse.json({ success: true, message: "Worker safely archived." });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

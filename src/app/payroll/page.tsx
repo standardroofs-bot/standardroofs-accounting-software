@@ -35,6 +35,7 @@ import { SiteSpendReportModal } from "@/components/attendance/SiteSpendReportMod
 import { ModuleHeroBanner } from "@/components/ui/ModuleHeroBanner";
 import { TactileKpiCard, InitialsAvatar } from "@/components/ui/ErpPrimitives";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
+import { useCrossAccountRefresh } from "@/hooks/useCrossAccountRefresh";
 import { toTitleCase, getTwoLetterInitials, getRichGradientAvatar } from "@/lib/uiFormatters";
 
 interface PayrollItem extends BrandedPayslipItem {
@@ -348,6 +349,19 @@ export default function StandardPayrollPage() {
   useEffect(() => {
     loadPayroll();
   }, [loadPayroll]);
+
+  useCrossAccountRefresh(
+    () => loadPayroll(true),
+    Boolean(
+      showAddModal ||
+        showNewCycleModal ||
+        showHistoricalImportModal ||
+        showAppraisalArchiveModal ||
+        showSiteSpendModal ||
+        payslipItem ||
+        confirmAction
+    )
+  );
 
   useEffect(() => {
     if (typeof document === "undefined") return;

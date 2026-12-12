@@ -5,6 +5,8 @@ import { toDecimal, Decimal } from "@/lib/decimal";
 import { CashFlowType, VoucherType } from "@prisma/client";
 import { getActiveTenantContext } from "@/lib/tenant";
 import { getTodayISTDateString, syncEmployeeToOpenDraftRuns } from "@/lib/payrollAttendanceSync";
+import { NO_CACHE_HEADERS } from "@/lib/noCache";
+import { recordAttendanceAuditAndNotify } from "@/lib/attendanceActivity";
 
 export async function GET(request: Request) {
   try {
@@ -21,7 +23,7 @@ export async function GET(request: Request) {
         include: { supplier: true },
         orderBy: { createdAt: "desc" },
       });
-      return NextResponse.json({ success: true, advances });
+      return NextResponse.json({ success: true, advances }, { headers: NO_CACHE_HEADERS });
     }
 
     if (type === "CUSTOMER") {
@@ -29,7 +31,7 @@ export async function GET(request: Request) {
         include: { customer: true },
         orderBy: { createdAt: "desc" },
       });
-      return NextResponse.json({ success: true, advances });
+      return NextResponse.json({ success: true, advances }, { headers: NO_CACHE_HEADERS });
     }
 
     // Default / type === "EMPLOYEE": Staff & Crew Advances register
@@ -135,7 +137,7 @@ export async function GET(request: Request) {
         recoveredInPayroll,
         activeCrewWithAdvances,
       },
-    });
+    }, { headers: NO_CACHE_HEADERS });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
@@ -254,6 +256,22 @@ export async function POST(request: Request) {
       });
 
       await syncEmployeeToOpenDraftRuns(tenant.companyId, true);
+
+      if (tenant.userId) {
+        await recordAttendanceAuditAndNotify({
+          companyId: tenant.companyId,
+          date: getTodayISTDateString(),
+          actorId: tenant.userId,
+          actorName: tenant.session?.name || "Admin",
+          actorEmail: tenant.session?.email || "",
+          actorRole: tenant.role,
+          actionType: "ADVANCE_ENTRY",
+          workerCode: emp.employeeCode,
+          workerName: emp.name,
+          summary: `Issued advance ₹${Number(amtNum).toLocaleString("en-IN")}${cleanNotes ? ` (${cleanNotes})` : ""}`,
+          notifyType: "ATTENDANCE",
+        }).catch(() => {});
+      }
 
       return NextResponse.json({ success: true, advance }, { status: 201 });
     }

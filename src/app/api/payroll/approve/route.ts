@@ -4,7 +4,8 @@ import { getNextVoucherNumber, postDoubleEntryTransaction } from "@/lib/accounti
 import { requireAuthorizedSession } from "@/lib/rbac";
 import { VoucherType, CashFlowType } from "@prisma/client";
 import { getActiveTenantContext } from "@/lib/tenant";
-import { getCycleDateRange } from "@/lib/payrollAttendanceSync";
+import { getCycleDateRange, getTodayISTDateString } from "@/lib/payrollAttendanceSync";
+import { recordAttendanceAuditAndNotify } from "@/lib/attendanceActivity";
 
 export async function POST(req: NextRequest) {
   try {
@@ -201,6 +202,20 @@ export async function POST(req: NextRequest) {
       }
     } catch (advErr) {
       console.warn("[Payroll Approve] EmployeeAdvance settlement warn:", advErr);
+    }
+
+    if (session?.userId) {
+      await recordAttendanceAuditAndNotify({
+        companyId: tenant.companyId,
+        date: getTodayISTDateString(),
+        actorId: session.userId,
+        actorName: approvedByName,
+        actorEmail: session.email || "",
+        actorRole: tenant.role,
+        actionType: "PAYROLL_APPROVE",
+        summary: `Approved ${run.cycleType} payroll for ${run.month} (${run.halfPeriod}) · Net ₹${Number(run.totalNet || 0).toLocaleString("en-IN")}`,
+        notifyType: "APPROVAL",
+      }).catch(() => {});
     }
 
     return NextResponse.json({

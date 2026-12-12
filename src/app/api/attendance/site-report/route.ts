@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
+import { NO_CACHE_HEADERS } from "@/lib/noCache";
 
 export const dynamic = "force-dynamic";
 
@@ -286,7 +287,7 @@ export async function GET(request: Request) {
       },
       workers: allWorkers,
       logs,
-    });
+    }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     console.error("Site Spend Report Error:", err);
     return NextResponse.json(

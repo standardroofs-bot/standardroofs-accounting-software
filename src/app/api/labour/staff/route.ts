@@ -5,6 +5,7 @@ import { toDecimal } from "@/lib/decimal";
 import { postDoubleEntryTransaction } from "@/lib/accounting";
 import { Decimal } from "@prisma/client/runtime/library";
 import { getActiveTenantContext } from "@/lib/tenant";
+import { NO_CACHE_HEADERS } from "@/lib/noCache";
 
 export async function GET() {
   try {
@@ -51,7 +52,7 @@ export async function GET() {
           salaryMasked: true,
         }));
 
-    return NextResponse.json({ success: true, payrolls, staffMembers, canRevealSalaries: tenant.isSuperAdmin });
+    return NextResponse.json({ success: true, payrolls, staffMembers, canRevealSalaries: tenant.isSuperAdmin }, { headers: NO_CACHE_HEADERS });
   } catch (error: any) {
     console.error("GET /api/labour/staff error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

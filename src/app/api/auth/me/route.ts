@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUserSession, resolveEffectivePermissions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { NO_CACHE_HEADERS } from "@/lib/noCache";
 import {
   ACTIVE_COMPANY_COOKIE,
   ensureCanonicalStandardRoofsAccess,
@@ -79,7 +80,7 @@ export async function GET() {
         allowedCompanies: tenant.allowedCompanies,
         isGroupSuperAdmin: tenant.isGroupSuperAdmin,
       },
-    });
+    }, { headers: NO_CACHE_HEADERS });
     if (isInternalStandardRoofsEmail(user.email)) {
       res.cookies.set(ACTIVE_COMPANY_COOKIE, tenant.companyId, {
         httpOnly: false,

@@ -33,6 +33,7 @@ import {
 import { isInternalWorkforceFullAccessEmail } from "@/lib/auth";
 import { getActiveTenantContext } from "@/lib/tenant";
 import { recordAttendanceAuditAndNotify } from "@/lib/attendanceActivity";
+import { ensureAjayConvertedToContractor } from "@/lib/ajayContractorMigration";
 
 export const dynamic = "force-dynamic";
 
@@ -275,6 +276,10 @@ export async function GET(request: Request) {
     const status = searchParams.get("status") || "ACTIVE"; // ACTIVE, ARCHIVED, ALL
     const search = searchParams.get("search")?.toLowerCase().trim();
 
+    if (tenant.companyUnit === "STANDARD_ROOFS") {
+      await ensureAjayConvertedToContractor(tenant.companyId, tenant.companyUnit);
+    }
+
     // Contractors handling (strictly scoped by tenant.companyId)
     if (category === "CONTRACTOR_TEAM" || category === "CONTRACTOR") {
       const [contractors, srOfficeCount, tamilCount, hindiCount, contractorCount, kycMetrics] = await Promise.all([
@@ -370,7 +375,7 @@ export async function GET(request: Request) {
         kycSummary: kycMetrics.kycSummary,
         policyStats: kycMetrics.policyStats,
         upcomingMilestones: kycMetrics.upcomingMilestones,
-      });
+      }, { headers: { "Cache-Control": "no-store, no-cache, must-revalidate", Pragma: "no-cache" } });
     }
 
     const where: any = {
@@ -523,7 +528,7 @@ export async function GET(request: Request) {
         policyStats: kycMetrics.policyStats,
         upcomingMilestones: kycMetrics.upcomingMilestones,
       },
-      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate", Pragma: "no-cache" } }
     );
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

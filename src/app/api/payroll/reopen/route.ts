@@ -2,6 +2,8 @@ import { requireTrialWriteAccess } from "@/lib/trial";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
+import { getTodayISTDateString } from "@/lib/payrollAttendanceSync";
+import { recordAttendanceAuditAndNotify } from "@/lib/attendanceActivity";
 
 export async function POST(req: NextRequest) {
   const trialBlock = await requireTrialWriteAccess();
@@ -43,6 +45,20 @@ export async function POST(req: NextRequest) {
         items: { orderBy: { employeeName: "asc" } },
       },
     });
+
+    if (tenant.userId) {
+      await recordAttendanceAuditAndNotify({
+        companyId: tenant.companyId,
+        date: getTodayISTDateString(),
+        actorId: tenant.userId,
+        actorName: tenant.session?.name || "Admin",
+        actorEmail: tenant.session?.email || "",
+        actorRole: tenant.role,
+        actionType: "PAYROLL_REOPEN",
+        summary: `Reopened ${run.cycleType} payroll for ${run.month} (${run.halfPeriod}) -> DRAFT`,
+        notifyType: "APPROVAL",
+      }).catch(() => {});
+    }
 
     return NextResponse.json({
       success: true,

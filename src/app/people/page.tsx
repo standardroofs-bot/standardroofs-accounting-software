@@ -55,6 +55,7 @@ import LabourSmartImportModal from "@/components/labour/LabourSmartImportModal";
 import QuickEmployeeAdvanceModal from "@/components/advances/QuickEmployeeAdvanceModal";
 import { exportToExcel } from "@/lib/exportUtils";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
+import { useCrossAccountRefresh } from "@/hooks/useCrossAccountRefresh";
 import { InitialsAvatar } from "@/components/ui/ErpPrimitives";
 import { isOwnerPerson } from "@/lib/workforceOrg";
 import {
@@ -437,9 +438,19 @@ export default function LabourWorkforceMasterPage() {
   const [modalKycTab, setModalKycTab] = useState<"profile" | "kyc" | "bank" | "education">("profile");
   const [uploadingField, setUploadingField] = useState<string | null>(null);
 
-  // Fetch Workers based on current segment
-  const fetchWorkers = async () => {
-    setLoading(true);
+  useCrossAccountRefresh(
+    () => fetchWorkers(true),
+    Boolean(
+      showAddEditModal ||
+        showDeleteModal ||
+        showSmartImportModal ||
+        showSettingsModal ||
+        showRosterDrawer ||
+        selectedWorkerForKyc
+    )
+  );
+  const fetchWorkers = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       let url = "/api/labour?";
       const params = new URLSearchParams();
@@ -459,7 +470,7 @@ export default function LabourWorkforceMasterPage() {
         params.set("category", "CONTRACTOR_TEAM");
       }
 
-      const res = await fetch(`${url}${params.toString()}`);
+      const res = await fetch(`${url}${params.toString()}`, { cache: "no-store" });
       const data = await res.json();
       if (data.success) {
         const latestWorkers = data.labourers || [];

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
-import { syncEmployeeToOpenDraftRuns } from "@/lib/payrollAttendanceSync";
+import { getTodayISTDateString, syncEmployeeToOpenDraftRuns } from "@/lib/payrollAttendanceSync";
+import { recordAttendanceAuditAndNotify } from "@/lib/attendanceActivity";
 
 async function recalcEmployeeAdvanceBalance(employeeId: string) {
   const agg = await prisma.employeeAdvance.aggregate({
@@ -77,6 +78,22 @@ export async function PATCH(
 
     await recalcEmployeeAdvanceBalance(existing.employeeId);
     await syncEmployeeToOpenDraftRuns(tenant.companyId, true);
+
+    if (tenant.userId) {
+      await recordAttendanceAuditAndNotify({
+        companyId: tenant.companyId,
+        date: getTodayISTDateString(),
+        actorId: tenant.userId,
+        actorName: tenant.session?.name || "Admin",
+        actorEmail: tenant.session?.email || "",
+        actorRole: tenant.role,
+        actionType: "ADVANCE_UPDATE",
+        workerCode: existing.employee.employeeCode,
+        workerName: existing.employee.name,
+        summary: `Advance ₹${Number(existing.amount)} (${existing.status}) -> ₹${Number(updated.amount)} (${updated.status})`,
+        notifyType: "ATTENDANCE",
+      }).catch(() => {});
+    }
 
     return NextResponse.json({ success: true, advance: updated });
   } catch (err: any) {

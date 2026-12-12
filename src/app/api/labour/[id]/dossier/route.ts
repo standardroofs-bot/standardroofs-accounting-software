@@ -212,6 +212,8 @@ export async function GET(
         headers: {
           "Content-Type": "application/zip",
           "Content-Disposition": `attachment; filename="${safeName}_Complete_Dossier.zip"`,
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+          Pragma: "no-cache",
         },
       });
     }
@@ -240,7 +242,7 @@ export async function GET(
             paidGpay: 0,
             salaryMasked: true,
           })),
-    });
+    }, { headers: { "Cache-Control": "no-store, no-cache, must-revalidate", Pragma: "no-cache" } });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }

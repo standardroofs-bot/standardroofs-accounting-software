@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCrossAccountRefresh } from "@/hooks/useCrossAccountRefresh";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -550,8 +551,8 @@ export default function OrgChartPage() {
   const canvasRef = useRef<HTMLDivElement>(null);
   const treeInnerRef = useRef<HTMLDivElement>(null);
 
-  const loadData = () => {
-    setLoading(true);
+  const loadData = (silent = false) => {
+    if (!silent) setLoading(true);
     fetch("/api/labour/org-chart", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
@@ -568,6 +569,11 @@ export default function OrgChartPage() {
   useEffect(() => {
     loadData();
   }, []);
+
+  useCrossAccountRefresh(
+    () => loadData(true),
+    Boolean(addOpen || branchOpen || drawerOpen)
+  );
 
   const centerCanvas = useCallback((_targetZoom = zoom) => {
     const outer = canvasRef.current;

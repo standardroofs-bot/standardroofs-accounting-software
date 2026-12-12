@@ -1,3 +1,5 @@
+import fs from "fs";
+import path from "path";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { dbCircuitBreaker } from "@/lib/circuitBreaker";
@@ -44,10 +46,21 @@ export async function GET(request: Request) {
   const isHealthy = dbStatus !== "DOWN";
   const overallLatencyMs = Math.round(performance.now() - startTime);
 
+  let buildId: string | null = null;
+  try {
+    const buildIdPath = path.join(process.cwd(), ".next", "BUILD_ID");
+    if (fs.existsSync(buildIdPath)) {
+      buildId = fs.readFileSync(buildIdPath, "utf8").trim() || null;
+    }
+  } catch {
+    // ignore
+  }
+
   // 2. Gather Platform Telemetry
   const healthData = {
     status: isHealthy ? "ok" : "degraded",
     db: dbStatus === "UP" ? "connected" : "disconnected",
+    buildId,
     service: "Standard Roofs Books (SR-Books)",
     version: "2.6.0-enterprise",
     timestamp: new Date().toISOString(),
@@ -84,6 +97,7 @@ export async function GET(request: Request) {
   });
 
   response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
+  response.headers.set("Pragma", "no-cache");
   response.headers.set("X-Response-Time", `${overallLatencyMs}ms`);
   response.headers.set("X-Service-Name", "sr-books-core");
 

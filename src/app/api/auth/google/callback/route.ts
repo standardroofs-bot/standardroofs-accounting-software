@@ -5,8 +5,8 @@ import { COOKIE_NAME, LAST_ACTIVE_COOKIE, createSessionToken, getDefaultPermissi
 import {
   ACTIVE_COMPANY_COOKIE,
   ensureCanonicalStandardRoofsAccess,
+  ensureStandardRoofsUsersUnified,
   isInternalStandardRoofsEmail,
-  STANDARD_ROOFS_COMPANY_ID,
 } from "@/lib/tenant";
 import { provisionNeonTenantBranch } from "@/lib/tenantDb";
 
@@ -206,8 +206,9 @@ export async function GET(req: NextRequest) {
     }
 
     if (isInternalStandardRoofsEmail(user.email)) {
+      const canonicalId = await ensureStandardRoofsUsersUnified(true);
       await ensureCanonicalStandardRoofsAccess(user.id, user.role);
-      user.defaultCompanyId = STANDARD_ROOFS_COMPANY_ID;
+      user.defaultCompanyId = canonicalId;
     }
 
     const permissions = resolveEffectivePermissions(

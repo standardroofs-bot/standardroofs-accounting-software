@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
+import { NO_CACHE_HEADERS } from "@/lib/noCache";
 
 export const dynamic = "force-dynamic";
 
@@ -537,7 +538,7 @@ export async function GET(request: Request) {
         advances: lifetimeAdvance,
         sitesWorked: Array.from(sitesWorkedSet),
       },
-    });
+    }, { headers: NO_CACHE_HEADERS });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }

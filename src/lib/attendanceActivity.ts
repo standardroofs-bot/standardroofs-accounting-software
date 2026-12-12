@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
 
 const STAKEHOLDER_EMAILS = [
+  "superadmin@standardroofs.in",
+  "info@standardroofs.in",
   "monika@standardroofs.in",
   "hr@standardroofs.in",
   "gowrishanker.g@standardroofs.in",
@@ -9,7 +11,26 @@ const STAKEHOLDER_EMAILS = [
   "manager@standardroofs.in",
   "srimanikandan@standardroofs.in",
   "technical@standardroofs.in",
+  "accounts@standardroofs.in",
 ];
+
+export function resolveActorRoleLabel(email?: string | null, role?: string | null): string {
+  const em = String(email || "").trim().toLowerCase();
+  if (em === "superadmin@standardroofs.in") return "Super Admin";
+  if (em === "info@standardroofs.in") return "Admin / MD";
+  if (em === "accounts@standardroofs.in") return "Accounts";
+  if (em === "hr@standardroofs.in") return "HR Manager";
+  if (em === "technical@standardroofs.in") return "Technical";
+  if (em === "seniormanager@standardroofs.in") return "Senior Manager";
+  if (em === "manager@standardroofs.in") return "Manager";
+  const r = String(role || "").trim().toUpperCase();
+  if (r === "SUPER_ADMIN") return "Super Admin";
+  if (r === "MANAGING_DIRECTOR" || r === "ADMIN") return "Admin / MD";
+  if (r === "ACCOUNTANT") return "Accounts";
+  if (r === "HR_MANAGER" || r === "HR") return "HR Manager";
+  if (r === "PROJECT_MANAGER") return "Manager";
+  return role ? String(role) : "Staff";
+}
 
 export function formatISTTimestamp(date: Date = new Date()): string {
   return (
@@ -31,14 +52,8 @@ export async function recordAttendanceAuditAndNotify(params: {
   actorId: string;
   actorName: string;
   actorEmail: string;
-  actionType:
-    | "MARK_ATTENDANCE"
-    | "EDIT_ATTENDANCE"
-    | "BULK_MARK"
-    | "TOGGLE_ACTIVE"
-    | "SUBMIT_APPROVAL"
-    | "APPROVE_ATTENDANCE"
-    | "REQUEST_CHANGES";
+  actorRole?: string | null;
+  actionType: string;
   workerCode?: string | null;
   workerName?: string | null;
   summary: string;
@@ -47,13 +62,15 @@ export async function recordAttendanceAuditAndNotify(params: {
   notifyType?: "ATTENDANCE" | "APPROVAL" | "ALERT";
 }) {
   const istTimestamp = formatISTTimestamp();
+  const roleLabel = resolveActorRoleLabel(params.actorEmail, params.actorRole);
+  const displayActorName = params.actorName?.trim() || roleLabel;
 
   await prisma.attendanceAuditLog.create({
     data: {
       companyId: params.companyId,
       date: params.date,
       actorId: params.actorId,
-      actorName: params.actorName,
+      actorName: displayActorName,
       actorEmail: params.actorEmail,
       actionType: params.actionType,
       workerCode: params.workerCode || null,
@@ -63,13 +80,13 @@ export async function recordAttendanceAuditAndNotify(params: {
     },
   });
 
-  // Deliver notification to Monika, Gowri, Sivakumar, and Super Admin
+  // Deliver notification to all official stakeholders, MD, and Super Admin
   const recipients = await prisma.user.findMany({
     where: {
       active: true,
       OR: [
         { email: { in: STAKEHOLDER_EMAILS } },
-        { role: "SUPER_ADMIN" },
+        { role: { in: ["SUPER_ADMIN", "MANAGING_DIRECTOR"] } },
       ],
     },
     select: { id: true, email: true },
@@ -84,7 +101,7 @@ export async function recordAttendanceAuditAndNotify(params: {
       : `Attendance Update (${params.date})`);
   const message =
     params.notifyMessage ||
-    `${params.actorName}: ${params.summary} (${istTimestamp})`;
+    `${displayActorName} (${roleLabel}): ${params.summary} (${istTimestamp})`;
   const link = `/attendance?date=${encodeURIComponent(params.date)}`;
 
   await prisma.notification.createMany({

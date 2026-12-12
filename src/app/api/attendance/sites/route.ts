@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
 import { getCurrentUserSession } from "@/lib/auth";
 import { getSiteScopeForSession, matchesAllowedSite } from "@/lib/siteScope";
+import { NO_CACHE_HEADERS } from "@/lib/noCache";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,7 @@ export async function GET() {
       sites: scopedSites,
       customSites: scopedCustomSites,
       siteScope,
-    });
+    }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err?.message || "Failed to load sites" },

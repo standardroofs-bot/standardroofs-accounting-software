@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useCallback } from "react";
+import { useCrossAccountRefresh } from "@/hooks/useCrossAccountRefresh";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -157,6 +158,11 @@ export default function WorkforceReportsPage() {
     if (preset === "custom" && (!startDate || !endDate)) return;
     fetchReport();
   }, [fetchReport, preset, startDate, endDate]);
+
+  useCrossAccountRefresh(() => {
+    if (preset === "custom" && (!startDate || !endDate)) return;
+    return fetchReport();
+  }, false);
 
   const buildExportRows = () => {
     if (viewMode === "month") {

@@ -489,7 +489,7 @@ export async function GET(req: NextRequest) {
         name: tenant.companyName,
         tagline: tenant.companyTagline,
       },
-    }, { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } });
+    }, { headers: { "Cache-Control": "no-store, no-cache, must-revalidate", Pragma: "no-cache" } });
   } catch (error: any) {
     console.error("[GET /api/payroll]", error);
     return NextResponse.json(

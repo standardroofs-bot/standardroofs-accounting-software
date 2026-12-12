@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUserSession } from "@/lib/auth";
 import { computeMonthWorkingDaysInfo, getTodayISTDateString, syncOpenDraftPayrollRunsForMonth } from "@/lib/payrollAttendanceSync";
 import { getActiveTenantContext } from "@/lib/tenant";
-import { recordAttendanceAuditAndNotify } from "@/lib/attendanceActivity";
+import { recordAttendanceAuditAndNotify, resolveActorRoleLabel } from "@/lib/attendanceActivity";
 
 function resolveSessionEmpCode(session: { email?: string | null; name?: string | null; role?: string | null } | null): string | null {
   if (!session) return null;
@@ -238,9 +238,29 @@ export async function GET(request: Request) {
       }),
     ]);
 
+    const mapAttRecord = (a: any) => {
+      const mSite = a.morningSite || a.siteName || null;
+      const eSite = a.eveningSite || mSite;
+      const isSplit = Boolean(a.morningSite && a.eveningSite && a.morningSite !== a.eveningSite);
+      return {
+        ...a,
+        site: mSite,
+        morningSite: mSite,
+        eveningSite: eSite,
+        isSplitDay: isSplit,
+        otHours: Number(a.otHours || 0),
+        permissionMinutes: Number(a.permissionMinutes || 0),
+      };
+    };
+
+    const enrichedEmployees = employees.map((e) => ({
+      ...e,
+      attendances: Array.isArray(e.attendances) ? e.attendances.map(mapAttRecord) : [],
+    }));
+
     const safeEmployees = tenant.isSuperAdmin
-      ? employees
-      : employees.map((e) => ({
+      ? enrichedEmployees
+      : enrichedEmployees.map((e) => ({
           ...e,
           monthlySalary: null,
           dailyWage: null,
@@ -248,6 +268,11 @@ export async function GET(request: Request) {
           defaultVehicleAllowance: 0,
           salaryMasked: true,
         }));
+
+    const enrichedAuditLogs = auditLogs.map((l) => ({
+      ...l,
+      actorRole: resolveActorRoleLabel(l.actorEmail),
+    }));
 
     return NextResponse.json({
       success: true,
@@ -267,7 +292,7 @@ export async function GET(request: Request) {
       holidays,
       leaveRequests,
       batchApproval,
-      auditLogs,
+      auditLogs: enrichedAuditLogs,
       monthSummary: {
         totalDaysInMonth: monthInfo.totalDaysInMonth,
         sundaysCount: monthInfo.sundaysCount,
@@ -293,7 +318,7 @@ export async function GET(request: Request) {
         contractorHeadcountToday: contractorHeadcount,
         contractorsOnDate,
       },
-    }, { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } });
+    }, { headers: { "Cache-Control": "no-store, no-cache, must-revalidate", Pragma: "no-cache" } });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
@@ -335,6 +360,7 @@ export async function POST(request: Request) {
         actorId: tenant.userId,
         actorName: tenant.session?.name || "Admin",
         actorEmail: tenant.session?.email || "",
+        actorRole: tenant.role,
         actionType: "TOGGLE_ACTIVE",
         workerCode: emp.employeeCode,
         workerName: emp.name,
@@ -366,6 +392,7 @@ export async function POST(request: Request) {
         actorId: tenant.userId,
         actorName: tenant.session?.name || "Admin",
         actorEmail: tenant.session?.email || "",
+        actorRole: tenant.role,
         actionType: "TOGGLE_ACTIVE",
         workerCode: emp.employeeCode,
         workerName: emp.name,
@@ -413,6 +440,7 @@ export async function POST(request: Request) {
         actorId: tenant.userId,
         actorName: tenant.session?.name || "Admin",
         actorEmail: tenant.session?.email || "",
+        actorRole: tenant.role,
         actionType: "EDIT_ATTENDANCE",
         summary: `Bulk site assigned for ${emps.length} workers: AM=${mSite || "—"} | PM=${eSite || "—"}`,
         notifyType: "ATTENDANCE",
@@ -428,9 +456,11 @@ export async function POST(request: Request) {
         status,
         inTime,
         outTime,
-        siteName: sName,
+        siteName: rawSiteName,
+        site,
         morningSite,
         eveningSite,
+        isSplitDay,
         dailyAdvance,
         permissionNote,
         permissionHours,
@@ -470,10 +500,11 @@ export async function POST(request: Request) {
         select: { status: true, otHours: true, permissionMinutes: true, morningSite: true, eveningSite: true, siteName: true },
       });
 
+      const sName = rawSiteName !== undefined ? rawSiteName : site;
       const splitFromSiteName = typeof sName === 'string' && sName.includes('→') ? sName.split('→').map((p) => p.trim()).filter(Boolean) : null;
       const resolvedMorningSite = morningSite !== undefined ? (morningSite || null) : splitFromSiteName ? (splitFromSiteName[0] || null) : sName !== undefined ? (sName || null) : (existingAtt?.morningSite ?? null);
-      const resolvedEveningSite = eveningSite !== undefined ? (eveningSite || resolvedMorningSite) : splitFromSiteName ? (splitFromSiteName[1] || splitFromSiteName[0] || null) : sName !== undefined ? (sName || resolvedMorningSite) : (existingAtt?.eveningSite ?? resolvedMorningSite);
-      const resolvedSiteName = sName !== undefined ? (sName || null) : (resolvedMorningSite && resolvedEveningSite && resolvedMorningSite !== resolvedEveningSite ? `${resolvedMorningSite} → ${resolvedEveningSite}` : (resolvedMorningSite ?? resolvedEveningSite ?? null));
+      const resolvedEveningSite = eveningSite !== undefined ? (eveningSite || resolvedMorningSite) : splitFromSiteName ? (splitFromSiteName[1] || splitFromSiteName[0] || null) : isSplitDay ? (existingAtt?.eveningSite ?? resolvedMorningSite) : sName !== undefined ? (sName || resolvedMorningSite) : (existingAtt?.eveningSite ?? resolvedMorningSite);
+      const resolvedSiteName = resolvedMorningSite && resolvedEveningSite && resolvedMorningSite !== resolvedEveningSite ? `${resolvedMorningSite} → ${resolvedEveningSite}` : (sName !== undefined ? (sName || null) : (resolvedMorningSite ?? resolvedEveningSite ?? null));
 
       const updated = await prisma.attendanceRecord.upsert({
         where: {
@@ -604,6 +635,7 @@ export async function POST(request: Request) {
         actorId: tenant.userId,
         actorName: tenant.session?.name || "Admin",
         actorEmail: tenant.session?.email || "",
+        actorRole: tenant.role,
         actionType: existingAtt ? "EDIT_ATTENDANCE" : "MARK_ATTENDANCE",
         workerCode: emp.employeeCode,
         workerName: emp.name,
@@ -1127,6 +1159,24 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({ success: false, error: "Invalid action or parameters" }, { status: 400 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const cloned = request.clone();
+    const raw = await cloned.json().catch(() => ({}));
+    if (raw && !raw.action && raw.employeeId && raw.date) {
+      const normalizedReq = new Request(request.url, {
+        method: "POST",
+        headers: request.headers,
+        body: JSON.stringify({ action: "mark", record: raw }),
+      });
+      return POST(normalizedReq);
+    }
+    return POST(request);
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }

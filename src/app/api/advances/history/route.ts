@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserSession, hasModulePermission } from "@/lib/auth";
 import { getActiveTenantContext } from "@/lib/tenant";
+import { NO_CACHE_HEADERS } from "@/lib/noCache";
 
 export const dynamic = "force-dynamic";
 
@@ -139,7 +140,7 @@ export async function GET(req: NextRequest) {
         remainingBalance: running,
       },
       timeline,
-    });
+    }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     console.error("[GET /api/advances/history] Error:", err);
     return NextResponse.json(

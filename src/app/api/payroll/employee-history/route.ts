@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
+import { NO_CACHE_HEADERS } from "@/lib/noCache";
 
 export const dynamic = "force-dynamic";
 
@@ -217,7 +218,7 @@ export async function GET(req: NextRequest) {
         dailyAdvance: Number(r.dailyAdvance || 0),
       })),
       attendanceSummary,
-    });
+    }, { headers: NO_CACHE_HEADERS });
   } catch (error: any) {
     console.error("[GET /api/payroll/employee-history]", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

@@ -9,6 +9,7 @@ export const ACTIVE_COMPANY_COOKIE = "sr_active_company";
 
 const INTERNAL_STANDARD_ROOFS_EMAILS = [
   "superadmin@standardroofs.in",
+  "info@standardroofs.in",
   "accounts@standardroofs.in",
   "hr@standardroofs.in",
   "technical@standardroofs.in",
@@ -139,10 +140,93 @@ export async function ensureStandardRoofsUsersUnified(force = false): Promise<st
         await ensureCanonicalStandardRoofsAccess(u.id, u.role);
       }
     }
+
+    if (force) {
+      await deduplicateStandardRoofsRecords(canonicalId);
+    }
   } catch (err) {
     console.warn("[ensureStandardRoofsUsersUnified] Warning:", err);
   }
   return canonicalId;
+}
+
+export async function deduplicateStandardRoofsRecords(canonicalId: string): Promise<void> {
+  try {
+    // Find any shadow EmployeeOrLabour rows with SRE-/SRL-/CONT- codes outside canonicalId (excluding Invi Creation)
+    const shadowEmps = await prisma.employeeOrLabour.findMany({
+      where: {
+        companyId: { notIn: [canonicalId, INVI_CREATION_COMPANY_ID] },
+        OR: [
+          { employeeCode: { startsWith: "SRE-", mode: "insensitive" } },
+          { employeeCode: { startsWith: "SRL-", mode: "insensitive" } },
+          { employeeCode: { startsWith: "CONT-", mode: "insensitive" } },
+        ],
+      },
+      select: { id: true, employeeCode: true, companyId: true },
+    });
+
+    if (shadowEmps.length > 0) {
+      const canonicalEmps = await prisma.employeeOrLabour.findMany({
+        where: { companyId: canonicalId },
+        select: { id: true, employeeCode: true },
+      });
+      const canonicalByCode = new Map(
+        canonicalEmps.map((e) => [String(e.employeeCode || "").trim().toUpperCase(), e.id])
+      );
+
+      for (const s of shadowEmps) {
+        const code = String(s.employeeCode || "").trim().toUpperCase();
+        const targetId = canonicalByCode.get(code);
+        if (!targetId) {
+          await prisma.employeeOrLabour.update({
+            where: { id: s.id },
+            data: { companyId: canonicalId, companyUnit: "STANDARD_ROOFS" },
+          });
+          canonicalByCode.set(code, s.id);
+        } else if (targetId !== s.id) {
+          // Move any non-conflicting child records to canonical employee, then archive shadow row
+          await prisma.employeeAdvance.updateMany({
+            where: { employeeId: s.id },
+            data: { employeeId: targetId, companyId: canonicalId },
+          });
+          await prisma.employeeOrLabour.update({
+            where: { id: s.id },
+            data: { status: "ARCHIVED", isActive: false, active: false },
+          });
+        }
+      }
+    }
+
+    // Also ensure shadow Contractor rows with CONT- codes are unified into canonicalId
+    const shadowContractors = await prisma.contractor.findMany({
+      where: {
+        companyId: { notIn: [canonicalId, INVI_CREATION_COMPANY_ID] },
+        code: { startsWith: "CONT-", mode: "insensitive" },
+      },
+      select: { id: true, code: true },
+    });
+    if (shadowContractors.length > 0) {
+      const canonicalContractors = await prisma.contractor.findMany({
+        where: { companyId: canonicalId },
+        select: { id: true, code: true },
+      });
+      const canonicalContractorCodes = new Set(
+        canonicalContractors.map((c) => String(c.code || "").trim().toUpperCase())
+      );
+      for (const sc of shadowContractors) {
+        const code = String(sc.code || "").trim().toUpperCase();
+        if (!canonicalContractorCodes.has(code)) {
+          await prisma.contractor.update({
+            where: { id: sc.id },
+            data: { companyId: canonicalId },
+          });
+          canonicalContractorCodes.add(code);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("[deduplicateStandardRoofsRecords] Warning:", err);
+  }
 }
 
 export interface TenantCompanySummary {
@@ -285,10 +369,15 @@ export async function getActiveTenantContext(): Promise<TenantContext> {
     };
   }
 
+  let canonicalIdForInternal: string | null = null;
+  if (isInternalStandardRoofsEmail(session.email)) {
+    canonicalIdForInternal = await ensureStandardRoofsUsersUnified();
+  }
+
   const allowedCompanies = await getUserAllowedCompanies(
     session.userId,
     session.role,
-    session.activeCompanyId || null
+    canonicalIdForInternal || session.activeCompanyId || null
   );
 
   if (allowedCompanies.length === 0) {
@@ -310,7 +399,7 @@ export async function getActiveTenantContext(): Promise<TenantContext> {
 
   let requestedId = cookieCompanyId || session.activeCompanyId;
   if (isInternalStandardRoofsEmail(session.email)) {
-    const canonicalId = await resolveCanonicalStandardRoofsCompanyId();
+    const canonicalId = canonicalIdForInternal || (await resolveCanonicalStandardRoofsCompanyId());
     if (requestedId !== canonicalId && requestedId !== INVI_CREATION_COMPANY_ID) {
       requestedId = canonicalId;
     }

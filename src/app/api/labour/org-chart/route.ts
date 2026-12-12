@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUserSession, hasModulePermission } from "@/lib/auth";
 import { getActiveTenantContext, STANDARD_ROOFS_COMPANY_ID } from "@/lib/tenant";
 import { computeWorkforceAnalytics } from "@/lib/workforceOrg";
+import { ensureAjayConvertedToContractor } from "@/lib/ajayContractorMigration";
+import { NO_CACHE_HEADERS } from "@/lib/noCache";
 
 function wouldCreateReportingCycle(
   employeeId: string,
@@ -442,7 +444,7 @@ export async function GET() {
       analytics,
       nodes,
       contractors,
-    });
+    }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     console.error("[GET /api/labour/org-chart] Error:", err);
     return NextResponse.json(
@@ -472,6 +474,7 @@ export async function POST() {
     }
 
     const updatedCount = await applyStandardRoofsHierarchyAndBirthdays(tenant.companyId, tenant.companyUnit);
+    await ensureAjayConvertedToContractor(tenant.companyId, tenant.companyUnit, true);
     return NextResponse.json({ success: true, updatedCount });
   } catch (err: any) {
     console.error("[POST /api/labour/org-chart] Error:", err);

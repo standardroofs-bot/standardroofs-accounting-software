@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { NO_CACHE_HEADERS } from "@/lib/noCache";
 import { prisma } from "@/lib/prisma";
 import { toDecimal, formatINR } from "@/lib/decimal";
 import { Decimal } from "@prisma/client/runtime/library";
@@ -119,7 +120,7 @@ export async function GET(req: NextRequest) {
         netProfitLoss: totalNetProfit.toNumber(),
         finalCashBank: runningCashBank.toNumber(),
       },
-    });
+    }, { headers: NO_CACHE_HEADERS });
   } catch (error: any) {
     console.error("GET /api/reports/monthly-matrix error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

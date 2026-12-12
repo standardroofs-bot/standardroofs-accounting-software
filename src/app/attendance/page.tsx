@@ -61,6 +61,7 @@ import { ViewportPortal } from "@/components/ui/ViewportPortal";
 import { RosterManagerDrawer } from "@/components/workforce/RosterManagerDrawer";
 import { SiteSpendReportModal } from "@/components/attendance/SiteSpendReportModal";
 import { HistoricalExcelImportModal } from "@/components/payroll/HistoricalExcelImportModal";
+import { useCrossAccountRefresh } from "@/hooks/useCrossAccountRefresh";
 
 interface AttendanceRecordItem {
   id: string;
@@ -205,15 +206,35 @@ const ACTOR_LOG_PALETTES = [
 ];
 
 function getActorLogPalette(actorName?: string | null, actorEmail?: string | null, actorRole?: string | null) {
-  const key = `${actorName || ""} ${actorEmail || ""} ${actorRole || ""}`.toLowerCase();
-  if (key.includes("hr") || key.includes("monika")) return ACTOR_LOG_PALETTES[0];
-  if (key.includes("super admin") || key.includes("technical") || key.includes("srimanikandan") || key.includes("admin@")) {
+  const email = String(actorEmail || "").trim().toLowerCase();
+  const role = String(actorRole || "").trim().toLowerCase();
+  const key = `${actorName || ""} ${email} ${role}`.toLowerCase();
+
+  if (email === "superadmin@standardroofs.in" || role === "super admin" || role === "super_admin") {
+    return {
+      border: "border-l-amber-500",
+      bg: "bg-amber-50/55 dark:bg-amber-950/25",
+      avatar: "bg-gradient-to-br from-amber-500 to-yellow-600 text-white",
+      badge: "bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/70 dark:text-amber-200 dark:border-amber-700",
+    };
+  }
+  if (email === "info@standardroofs.in" || role.includes("admin / md") || role === "managing_director") {
+    return {
+      border: "border-l-emerald-500",
+      bg: "bg-emerald-50/50 dark:bg-emerald-950/25",
+      avatar: "bg-emerald-600 text-white",
+      badge: "bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-200 dark:border-emerald-700",
+    };
+  }
+  if (email === "hr@standardroofs.in" || key.includes("hr") || key.includes("monika")) return ACTOR_LOG_PALETTES[0];
+  if (email === "technical@standardroofs.in" || key.includes("technical") || key.includes("srimanikandan")) {
     return ACTOR_LOG_PALETTES[1];
   }
-  if (key.includes("senior manager") || key.includes("seniormanager") || key.includes("gowri")) {
+  if (email === "seniormanager@standardroofs.in" || key.includes("senior manager") || key.includes("gowri")) {
     return ACTOR_LOG_PALETTES[3];
   }
-  if (key.includes("manager") || key.includes("sivakumar")) return ACTOR_LOG_PALETTES[2];
+  if (email === "manager@standardroofs.in" || key.includes("manager") || key.includes("sivakumar")) return ACTOR_LOG_PALETTES[2];
+  if (email === "accounts@standardroofs.in" || key.includes("account")) return ACTOR_LOG_PALETTES[4];
   let hash = 0;
   for (let i = 0; i < key.length; i++) {
     hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
@@ -570,9 +591,9 @@ export default function AttendancePage() {
   };
 
   // Fetch Attendance & Roster with Warm Session Cache & Exponential Retry
-  const fetchAttendance = async () => {
+  const fetchAttendance = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       setFetchError(null);
 
       // Check warm session cache for instantaneous rendering
@@ -600,7 +621,8 @@ export default function AttendancePage() {
       while (attempts < 3 && !success) {
         try {
           const res = await fetch(
-            `/api/attendance?date=${selectedDate}&month=${selectedMonth}&activeFilter=${activeFilter}`
+            `/api/attendance?date=${selectedDate}&month=${selectedMonth}&activeFilter=${activeFilter}`,
+            { cache: "no-store" }
           );
           if (res.ok) {
             const data = await res.json();
@@ -882,6 +904,26 @@ export default function AttendancePage() {
     }
   };
 
+  useCrossAccountRefresh(
+    () => fetchAttendance(true),
+    Boolean(
+      cellEditTarget ||
+        showRequestChangesModal ||
+        showRosterDrawer ||
+        showSiteReportModal ||
+        showHistoricalImportModal ||
+        showImportModal ||
+        showContractorModal ||
+        showHolidayModal ||
+        showSettingsModal ||
+        showLeaveDrawer ||
+        editingLeave ||
+        permPromptTarget ||
+        showUniversalExportModal ||
+        dossierData
+    )
+  );
+
   useEffect(() => {
     fetchAttendance();
   }, [selectedMonth, selectedDate, activeFilter]);
@@ -1153,8 +1195,14 @@ export default function AttendancePage() {
             date: markDate,
             status,
             siteName: siteName || undefined,
+            site: extraTiming?.morningSite !== undefined ? extraTiming.morningSite : siteName || undefined,
             morningSite: extraTiming?.morningSite !== undefined ? extraTiming.morningSite : siteName || undefined,
             eveningSite: extraTiming?.eveningSite !== undefined ? extraTiming.eveningSite : siteName || undefined,
+            isSplitDay: Boolean(
+              extraTiming?.morningSite &&
+                extraTiming?.eveningSite &&
+                extraTiming.morningSite !== extraTiming.eveningSite
+            ),
             otSlot: otHours && Number(otHours) > 0 ? (extraTiming?.otSlot || "EVENING") : undefined,
             permissionNote: finalNote || undefined,
             permissionSlot: status === "1H" ? (permissionSlot || "MORNING") : undefined,
@@ -1182,6 +1230,7 @@ export default function AttendancePage() {
         showToast(
           `Marked [${status}] for ${employees.find((e) => e.id === employeeId)?.name || "Worker"} (${markDate})`
         );
+        void fetchAttendance(true);
       }
     } catch (err) {
       console.error("Failed to mark attendance:", err);
@@ -3870,7 +3919,7 @@ export default function AttendancePage() {
                           <p className="text-xs font-bold">{fetchError}</p>
                           <button
                             type="button"
-                            onClick={fetchAttendance}
+                            onClick={() => fetchAttendance()}
                             className="px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer"
                           >
                             Retry Attendance Grid
