@@ -5,6 +5,7 @@ import { getCurrentUserSession } from "@/lib/auth";
 import { computeMonthWorkingDaysInfo, getTodayISTDateString, syncOpenDraftPayrollRunsForMonth } from "@/lib/payrollAttendanceSync";
 import { getActiveTenantContext } from "@/lib/tenant";
 import { recordAttendanceAuditAndNotify, resolveActorRoleLabel } from "@/lib/attendanceActivity";
+import { notifyManagersOfHrAttendanceUpdate, parseDualApproval } from "@/lib/attendanceApproval";
 
 function resolveSessionEmpCode(session: { email?: string | null; name?: string | null; role?: string | null } | null): string | null {
   if (!session) return null;
@@ -291,7 +292,9 @@ export async function GET(request: Request) {
       contractorLogs,
       holidays,
       leaveRequests,
-      batchApproval,
+      batchApproval: batchApproval
+        ? { ...batchApproval, dualApproval: parseDualApproval(batchApproval) }
+        : null,
       auditLogs: enrichedAuditLogs,
       monthSummary: {
         totalDaysInMonth: monthInfo.totalDaysInMonth,
@@ -642,6 +645,18 @@ export async function POST(request: Request) {
         summary: `${prevLabel} -> ${nextLabel}`,
         notifyType: "ATTENDANCE",
       });
+
+      const isHrActor =
+        String(tenant.session?.email || "").toLowerCase() === "hr@standardroofs.in" ||
+        String(tenant.role || "").toUpperCase() === "HR_MANAGER";
+      if (isHrActor) {
+        await notifyManagersOfHrAttendanceUpdate({
+          companyId: tenant.companyId,
+          dateStr: String(rDate || getTodayISTDateString()).slice(0, 10),
+          actorName: tenant.session?.name || "HR Manager",
+          detail: `${emp.employeeCode} ${emp.name}: ${status}`,
+        });
+      }
 
       return NextResponse.json({ success: true, updated });
     }

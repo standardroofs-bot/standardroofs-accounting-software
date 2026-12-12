@@ -26,6 +26,8 @@ import {
   Activity,
 } from "lucide-react";
 import { exportToExcel } from "@/lib/exportUtils";
+import { ReportPreviewModal, ReportPreviewConfig } from "@/components/common/ReportPreviewModal";
+import { formatINR } from "@/lib/decimal";
 
 interface EmployeeHeader {
   id: string;
@@ -56,7 +58,11 @@ export default function EmployeeMultiYearDossierModal({
   const [activeYear, setActiveYear] = useState<string>("2026");
   const [selectedMonthIndex, setSelectedMonthIndex] = useState<number>(10); // Nov = 10 (0-indexed)
   const [activeTab, setActiveTab] = useState<"SCORECARD" | "MONTHLY" | "OVERTIME" | "PERMISSIONS">("SCORECARD");
-  const [downloadPeriod, setDownloadPeriod] = useState<"SELECTED_MONTH" | "FULL_YEAR" | "FISCAL_YEAR">("FULL_YEAR");
+  const [downloadPeriod, setDownloadPeriod] = useState<
+    "SPECIFIC_DAY" | "CYCLE_1_15" | "CYCLE_16_END" | "SELECTED_MONTH" | "FISCAL_YEAR" | "FULL_YEAR"
+  >("FULL_YEAR");
+  const [specificDate, setSpecificDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [previewCfg, setPreviewCfg] = useState<ReportPreviewConfig | null>(null);
 
   const supportedYears = ["2025", "2026", "2027", "2028", "2029", "2030"];
 
@@ -329,7 +335,114 @@ export default function EmployeeMultiYearDossierModal({
     printWin.document.close();
   };
 
-  const handleExportExcel = (mode: "FULL_YEAR" | "SELECTED_MONTH" | "FISCAL_YEAR") => {
+  const openDrillDownPreview = () => {
+    if (!dossierData || !employee) return;
+    const allYears = dossierData.yearlyData || {};
+    const collectedRecords: any[] = [];
+
+    if (downloadPeriod === "FISCAL_YEAR") {
+      const y1 = Number(activeYear);
+      const y2 = y1 + 1;
+      (allYears[String(y1)]?.months || []).slice(3, 12).forEach((m: any) => {
+        (m.dailyRecords || []).forEach((r: any) => collectedRecords.push(r));
+      });
+      (allYears[String(y2)]?.months || []).slice(0, 3).forEach((m: any) => {
+        (m.dailyRecords || []).forEach((r: any) => collectedRecords.push(r));
+      });
+    } else if (downloadPeriod === "FULL_YEAR") {
+      (allYears[activeYear]?.months || []).forEach((m: any) => {
+        (m.dailyRecords || []).forEach((r: any) => collectedRecords.push(r));
+      });
+    } else {
+      const recs: any[] = activeMonthData?.dailyRecords || [];
+      for (const r of recs) {
+        const dStr = String(r.date || "").slice(0, 10);
+        const dayNum = Number(dStr.slice(8, 10));
+        if (downloadPeriod === "SPECIFIC_DAY") {
+          if (dStr === specificDate) collectedRecords.push(r);
+        } else if (downloadPeriod === "CYCLE_1_15") {
+          if (dayNum >= 1 && dayNum <= 15) collectedRecords.push(r);
+        } else if (downloadPeriod === "CYCLE_16_END") {
+          if (dayNum >= 16) collectedRecords.push(r);
+        } else {
+          collectedRecords.push(r);
+        }
+      }
+    }
+
+    collectedRecords.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+
+    const dailyRate = Number(dossierData?.employee?.dailyWage || 0);
+    const monthlyRate = Number(dossierData?.employee?.monthlySalary || 0);
+    const effectiveRate = dailyRate > 0 ? dailyRate : monthlyRate > 0 ? Math.round((monthlyRate / 26) * 100) / 100 : 0;
+
+    let totalDays = 0;
+    let totalWages = 0;
+    let totalOt = 0;
+    const siteList: string[] = [];
+
+    const rows = collectedRecords.map((r) => {
+      const dStr = String(r.date || "").slice(0, 10);
+      const dayName = dStr ? new Date(`${dStr}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }) : "—";
+      const mSite = r.morningSite || r.siteName || (isOffice ? "Headquarters Office" : "—");
+      const eSite = r.eveningSite || mSite;
+      const isSplit = Boolean(r.morningSite && r.eveningSite && r.morningSite !== r.eveningSite);
+      if (mSite && mSite !== "—") siteList.push(mSite);
+      if (eSite && eSite !== "—") siteList.push(eSite);
+
+      const wt = r.status === "P" || r.status === "1H" || r.status === "PL" ? 1 : r.status === "H" ? 0.5 : 0;
+      const wageEarned = Math.round(effectiveRate * wt * 100) / 100;
+      totalDays += wt;
+      totalWages += wageEarned;
+      totalOt += Number(r.otHours || 0);
+
+      return {
+        Date: dStr,
+        Day: dayName,
+        Status: r.status,
+        "Morning Site (AM)": mSite,
+        "Evening Site (PM)": eSite,
+        "Split Day": isSplit ? "Yes (2 Sites)" : "No",
+        "OT Hours": r.otHours || 0,
+        Permissions: r.permissionMinutes ? `${r.permissionMinutes}m` : r.status === "1H" ? "60m" : "—",
+        "Wage Earned (₹)": wageEarned,
+      };
+    });
+
+    const uniqueSites = Array.from(new Set(siteList));
+    const currentSite = uniqueSites[uniqueSites.length - 1] || "—";
+    const pastSites = uniqueSites.slice(0, -1).join(", ") || "None";
+
+    const periodTitle =
+      downloadPeriod === "SPECIFIC_DAY"
+        ? `Day ${specificDate}`
+        : downloadPeriod === "CYCLE_1_15"
+        ? `1–15 Cycle (${activeMonthData?.monthName || ""} ${activeYear})`
+        : downloadPeriod === "CYCLE_16_END"
+        ? `16–End Cycle (${activeMonthData?.monthName || ""} ${activeYear})`
+        : downloadPeriod === "SELECTED_MONTH"
+        ? `${activeMonthData?.monthName || ""} ${activeYear}`
+        : downloadPeriod === "FISCAL_YEAR"
+        ? `FY ${activeYear}–${Number(activeYear) + 1} (Apr–Mar)`
+        : `Calendar Year ${activeYear}`;
+
+    setPreviewCfg({
+      title: `Labour Site & Attendance Report — ${employee.name} (${employee.employeeCode})`,
+      subtitle: `Period: ${periodTitle} • Current Active Site: ${currentSite} • Past Sites: ${pastSites}`,
+      filename: `Labour_Report_${employee.employeeCode}_${downloadPeriod}_${activeYear}`,
+      sheetName: "LabourSiteReport",
+      summaryKpis: [
+        { label: "Payable Days", value: totalDays },
+        { label: "Wages Earned", value: formatINR(totalWages) },
+        { label: "Current Site", value: currentSite },
+        { label: "OT Hours", value: `${totalOt}h` },
+      ],
+      columns: rows.length > 0 ? Object.keys(rows[0]) : ["Date", "Day", "Status", "Morning Site (AM)", "Evening Site (PM)", "Split Day", "OT Hours", "Permissions", "Wage Earned (₹)"],
+      rows,
+    });
+  };
+
+  const handleExportExcel = (mode: string) => {
     if (!dossierData || !employee) return;
     const yearData = dossierData.yearlyData?.[activeYear];
     if (!yearData) return;
@@ -573,57 +686,56 @@ export default function EmployeeMultiYearDossierModal({
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Period Selector */}
-            <div className="flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700">
-              <button
-                type="button"
-                onClick={() => setDownloadPeriod("SELECTED_MONTH")}
-                className={`px-2 py-1 rounded-lg transition cursor-pointer text-[10px] ${
-                  downloadPeriod === "SELECTED_MONTH"
-                    ? "bg-white dark:bg-slate-900 text-blue-600 shadow-2xs font-extrabold"
-                    : "text-slate-600 dark:text-slate-400"
-                }`}
-              >
-                Month ({activeMonthData?.monthName || "Nov"})
-              </button>
-              <button
-                type="button"
-                onClick={() => setDownloadPeriod("FULL_YEAR")}
-                className={`px-2 py-1 rounded-lg transition cursor-pointer text-[10px] ${
-                  downloadPeriod === "FULL_YEAR"
-                    ? "bg-white dark:bg-slate-900 text-blue-600 shadow-2xs font-extrabold"
-                    : "text-slate-600 dark:text-slate-400"
-                }`}
-              >
-                Full Year ({activeYear})
-              </button>
-              <button
-                type="button"
-                onClick={() => setDownloadPeriod("FISCAL_YEAR")}
-                className={`px-2 py-1 rounded-lg transition cursor-pointer text-[10px] ${
-                  downloadPeriod === "FISCAL_YEAR"
-                    ? "bg-white dark:bg-slate-900 text-blue-600 shadow-2xs font-extrabold"
-                    : "text-slate-600 dark:text-slate-400"
-                }`}
-              >
-                FY (Apr–Mar)
-              </button>
+            <div className="flex flex-wrap items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 gap-0.5">
+              {(
+                [
+                  { key: "SPECIFIC_DAY", label: "Day" },
+                  { key: "CYCLE_1_15", label: "1–15" },
+                  { key: "CYCLE_16_END", label: "16–End" },
+                  { key: "SELECTED_MONTH", label: `Month (${activeMonthData?.monthName || "Nov"})` },
+                  { key: "FISCAL_YEAR", label: `FY ${activeYear}–${String(Number(activeYear) + 1).slice(-2)}` },
+                  { key: "FULL_YEAR", label: `Year (${activeYear})` },
+                ] as const
+              ).map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => setDownloadPeriod(p.key)}
+                  className={`px-2 py-1 rounded-lg transition cursor-pointer text-[10px] ${
+                    downloadPeriod === p.key
+                      ? "bg-white dark:bg-slate-900 text-blue-600 shadow-2xs font-extrabold"
+                      : "text-slate-600 dark:text-slate-400"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
             </div>
+            {downloadPeriod === "SPECIFIC_DAY" && (
+              <input
+                type="date"
+                value={specificDate}
+                onChange={(e) => setSpecificDate(e.target.value)}
+                className="px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-mono bg-white"
+              />
+            )}
 
             <button
               type="button"
-              onClick={() => handleExportExcel(downloadPeriod)}
+              onClick={openDrillDownPreview}
               disabled={!dossierData}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 font-bold text-xs transition disabled:opacity-50 cursor-pointer shadow-xs"
-              title="Download structured Excel (.xlsx) with Scorecard, 12-Month Matrix & Daily Log"
+              title="Preview & Download (.xlsx or Clean A4 PDF)"
             >
               <Download size={13} className="text-emerald-600" />
-              <span>Export (.xlsx)</span>
+              <span>Preview &amp; Export</span>
             </button>
             <button
               type="button"
-              onClick={handlePrintPDF}
+              onClick={openDrillDownPreview}
+              disabled={!dossierData}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 font-bold text-xs transition cursor-pointer shadow-xs"
-              title="Print standard A4 Attendance Dossier"
+              title="Print Clean A4 PDF"
             >
               <Printer size={13} className="text-blue-600" />
               <span>Print A4</span>
@@ -1344,6 +1456,7 @@ export default function EmployeeMultiYearDossierModal({
           </div>
         </div>
       </div>
+      <ReportPreviewModal config={previewCfg} onClose={() => setPreviewCfg(null)} />
     </ViewportPortal>
   );
 }

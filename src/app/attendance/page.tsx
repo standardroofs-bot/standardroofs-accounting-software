@@ -2391,18 +2391,50 @@ export default function AttendancePage() {
           </span>
           {(() => {
             const st = batchApproval?.status || "DRAFT";
-            const badgeStyle =
-              st === "APPROVED"
-                ? "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800"
-                : st === "PENDING_REVIEW"
-                ? "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800"
-                : st === "CHANGES_REQUESTED"
-                ? "bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-800"
-                : "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700";
+            const dual = batchApproval?.dualApproval || {
+              managerApproved: st === "APPROVED",
+              seniorManagerApproved: st === "APPROVED",
+              managerName: null,
+              seniorManagerName: null,
+              cleanRemarks: null,
+            };
+            const isFinalApproved = st === "APPROVED" || (dual.managerApproved && dual.seniorManagerApproved);
+            const badgeStyle = isFinalApproved
+              ? "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800"
+              : st === "PENDING_REVIEW"
+              ? "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800"
+              : st === "CHANGES_REQUESTED"
+              ? "bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-800"
+              : "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700";
             return (
-              <span className={`text-[11px] font-black px-2.5 py-0.5 rounded-full border ${badgeStyle}`}>
-                {st.replace(/_/g, " ")}
-              </span>
+              <>
+                <span className={`text-[11px] font-black px-2.5 py-0.5 rounded-full border ${badgeStyle}`}>
+                  {isFinalApproved ? "FINAL APPROVED" : st.replace(/_/g, " ")}
+                </span>
+                <span
+                  className={`text-[10.5px] font-bold px-2 py-0.5 rounded-full border ${
+                    dual.managerApproved
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-300"
+                      : "bg-amber-50 text-amber-800 border-amber-300"
+                  }`}
+                >
+                  {dual.managerApproved ? `✓ Approved by Manager${dual.managerName ? ` (${dual.managerName})` : ""}` : "⏳ Pending Manager"}
+                </span>
+                <span
+                  className={`text-[10.5px] font-bold px-2 py-0.5 rounded-full border ${
+                    dual.seniorManagerApproved
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-300"
+                      : "bg-amber-50 text-amber-800 border-amber-300"
+                  }`}
+                >
+                  {dual.seniorManagerApproved ? `✓ Approved by Senior Manager${dual.seniorManagerName ? ` (${dual.seniorManagerName})` : ""}` : "⏳ Pending Senior Manager"}
+                </span>
+                {st === "PENDING_REVIEW" && !isFinalApproved && (
+                  <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 animate-pulse">
+                    HR updated attendance — Action Required: Manager &amp; Senior Manager Approval
+                  </span>
+                )}
+              </>
             );
           })()}
           {batchApproval?.submittedByName && (
@@ -2410,14 +2442,9 @@ export default function AttendancePage() {
               Submitted by <strong className="text-slate-700 dark:text-slate-200">{batchApproval.submittedByName}</strong>
             </span>
           )}
-          {batchApproval?.reviewedByName && (
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              • Reviewed by <strong className="text-slate-700 dark:text-slate-200">{batchApproval.reviewedByName}</strong>
-            </span>
-          )}
-          {batchApproval?.reviewRemarks && (
+          {batchApproval?.dualApproval?.cleanRemarks && (
             <span className="text-[11px] px-2 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-              Note: {batchApproval.reviewRemarks}
+              Note: {batchApproval.dualApproval.cleanRemarks}
             </span>
           )}
         </div>

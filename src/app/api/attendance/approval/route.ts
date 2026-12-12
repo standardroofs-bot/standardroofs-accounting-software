@@ -5,6 +5,7 @@ import { getCurrentUserSession, hasModulePermission } from "@/lib/auth";
 import { getActiveTenantContext } from "@/lib/tenant";
 import { recordAttendanceAuditAndNotify } from "@/lib/attendanceActivity";
 import { getTodayISTDateString } from "@/lib/payrollAttendanceSync";
+import { encodeDualApproval, notifyManagersOfHrAttendanceUpdate, parseDualApproval, resolveApproverSlot } from "@/lib/attendanceApproval";
 
 export async function POST(request: Request) {
   const trialBlock = await requireTrialWriteAccess();
@@ -47,13 +48,34 @@ export async function POST(request: Request) {
           submittedById: session.userId,
           submittedByName: session.name,
           submittedAt: new Date(),
+          reviewRemarks: encodeDualApproval({
+            managerApproved: false,
+            managerName: null,
+            seniorManagerApproved: false,
+            seniorManagerName: null,
+            cleanRemarks: null,
+          }),
         },
         update: {
           status: "PENDING_REVIEW",
           submittedById: session.userId,
           submittedByName: session.name,
           submittedAt: new Date(),
+          reviewRemarks: encodeDualApproval({
+            managerApproved: false,
+            managerName: null,
+            seniorManagerApproved: false,
+            seniorManagerName: null,
+            cleanRemarks: null,
+          }),
         },
+      });
+
+      await notifyManagersOfHrAttendanceUpdate({
+        companyId: tenant.companyId,
+        dateStr,
+        actorName: session.name,
+        detail: "Submitted for dual approval",
       });
 
       await recordAttendanceAuditAndNotify({
@@ -62,10 +84,11 @@ export async function POST(request: Request) {
         actorId: session.userId,
         actorName: session.name,
         actorEmail: session.email,
+        actorRole: tenant.role,
         actionType: "SUBMIT_APPROVAL",
-        summary: `Submitted ${dateStr} attendance batch for approval`,
-        notifyTitle: `Attendance Pending Approval (${dateStr})`,
-        notifyMessage: `${session.name} submitted ${dateStr} daily attendance for review & approval.`,
+        summary: `Submitted ${dateStr} attendance batch for Manager & Senior Manager approval`,
+        notifyTitle: `HR updated attendance — Action Required: Manager & Senior Manager Approval`,
+        notifyMessage: `${session.name} submitted ${dateStr} daily attendance for mandatory Manager & Senior Manager approval.`,
         notifyType: "APPROVAL",
       });
 
@@ -79,7 +102,82 @@ export async function POST(request: Request) {
           { status: 403 }
         );
       }
-      const nextStatus = action === "approve" ? "APPROVED" : "CHANGES_REQUESTED";
+
+      if (action === "request_changes") {
+        const encoded = encodeDualApproval({
+          managerApproved: false,
+          managerName: null,
+          seniorManagerApproved: false,
+          seniorManagerName: null,
+          cleanRemarks: remarks,
+        });
+        const approval = await prisma.attendanceBatchApproval.upsert({
+          where: { companyId_date: { companyId: tenant.companyId, date: targetDate } },
+          create: {
+            companyId: tenant.companyId,
+            date: targetDate,
+            status: "CHANGES_REQUESTED",
+            reviewedById: session.userId,
+            reviewedByName: session.name,
+            reviewedAt: new Date(),
+            reviewRemarks: encoded,
+          },
+          update: {
+            status: "CHANGES_REQUESTED",
+            reviewedById: session.userId,
+            reviewedByName: session.name,
+            reviewedAt: new Date(),
+            reviewRemarks: encoded,
+          },
+        });
+
+        await recordAttendanceAuditAndNotify({
+          companyId: tenant.companyId,
+          date: dateStr,
+          actorId: session.userId,
+          actorName: session.name,
+          actorEmail: session.email,
+          actorRole: tenant.role,
+          actionType: "REQUEST_CHANGES",
+          summary: `Requested changes for ${dateStr} attendance${remarks ? `: ${remarks}` : ""}`,
+          notifyTitle: `Attendance Changes Requested (${dateStr})`,
+          notifyMessage: `${session.name} requested changes on ${dateStr}${remarks ? `: ${remarks}` : "."}`,
+          notifyType: "ALERT",
+        });
+
+        return NextResponse.json({ success: true, approval });
+      }
+
+      const existing = await prisma.attendanceBatchApproval.findUnique({
+        where: { companyId_date: { companyId: tenant.companyId, date: targetDate } },
+      });
+      const state = parseDualApproval(existing);
+      const slot = resolveApproverSlot(session.email, session.role);
+
+      if (slot === "MANAGER") {
+        state.managerApproved = true;
+        state.managerName = session.name || "Manager";
+      } else if (slot === "SENIOR_MANAGER") {
+        state.seniorManagerApproved = true;
+        state.seniorManagerName = session.name || "Senior Manager";
+      } else {
+        // Super Admin completes remaining approvals (or both)
+        if (!state.managerApproved) {
+          state.managerApproved = true;
+          state.managerName = session.name || "Super Admin";
+        }
+        if (!state.seniorManagerApproved) {
+          state.seniorManagerApproved = true;
+          state.seniorManagerName = session.name || "Super Admin";
+        }
+      }
+      if (remarks) state.cleanRemarks = remarks;
+
+      const bothApproved = state.managerApproved && state.seniorManagerApproved;
+      const nextStatus = bothApproved ? "APPROVED" : "PENDING_REVIEW";
+      const encodedRemarks = encodeDualApproval(state);
+      const combinedReviewer = [state.managerName, state.seniorManagerName].filter(Boolean).join(" & ") || session.name;
+
       const approval = await prisma.attendanceBatchApproval.upsert({
         where: { companyId_date: { companyId: tenant.companyId, date: targetDate } },
         create: {
@@ -87,16 +185,16 @@ export async function POST(request: Request) {
           date: targetDate,
           status: nextStatus,
           reviewedById: session.userId,
-          reviewedByName: session.name,
+          reviewedByName: combinedReviewer,
           reviewedAt: new Date(),
-          reviewRemarks: remarks,
+          reviewRemarks: encodedRemarks,
         },
         update: {
           status: nextStatus,
           reviewedById: session.userId,
-          reviewedByName: session.name,
+          reviewedByName: combinedReviewer,
           reviewedAt: new Date(),
-          reviewRemarks: remarks,
+          reviewRemarks: encodedRemarks,
         },
       });
 
@@ -106,23 +204,21 @@ export async function POST(request: Request) {
         actorId: session.userId,
         actorName: session.name,
         actorEmail: session.email,
-        actionType: action === "approve" ? "APPROVE_ATTENDANCE" : "REQUEST_CHANGES",
-        summary:
-          action === "approve"
-            ? `Approved ${dateStr} attendance${remarks ? ` (${remarks})` : ""}`
-            : `Requested changes for ${dateStr} attendance${remarks ? `: ${remarks}` : ""}`,
-        notifyTitle:
-          action === "approve"
-            ? `Attendance Approved (${dateStr})`
-            : `Attendance Changes Requested (${dateStr})`,
-        notifyMessage:
-          action === "approve"
-            ? `${session.name} approved daily attendance for ${dateStr}.`
-            : `${session.name} requested changes on ${dateStr}${remarks ? `: ${remarks}` : "."}`,
-        notifyType: action === "approve" ? "APPROVAL" : "ALERT",
+        actorRole: tenant.role,
+        actionType: "APPROVE_ATTENDANCE",
+        summary: bothApproved
+          ? `FINAL APPROVED ${dateStr} attendance (Manager: ${state.managerName} + Senior Manager: ${state.seniorManagerName})`
+          : `${slot === "MANAGER" ? "Manager" : "Senior Manager"} approved ${dateStr} attendance — awaiting ${slot === "MANAGER" ? "Senior Manager" : "Manager"} approval`,
+        notifyTitle: bothApproved
+          ? `Attendance FINAL APPROVED (${dateStr})`
+          : `Partial Approval (${dateStr}) — Awaiting ${slot === "MANAGER" ? "Senior Manager" : "Manager"}`,
+        notifyMessage: bothApproved
+          ? `Both Manager (${state.managerName}) and Senior Manager (${state.seniorManagerName}) approved ${dateStr} attendance.`
+          : `${session.name} approved ${dateStr}; awaiting ${slot === "MANAGER" ? "Senior Manager" : "Manager"} approval.`,
+        notifyType: "APPROVAL",
       });
 
-      return NextResponse.json({ success: true, approval });
+      return NextResponse.json({ success: true, approval, dualState: state });
     }
 
     return NextResponse.json({ success: false, error: "Unsupported approval action." }, { status: 400 });

@@ -24,6 +24,8 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { exportToExcel, exportToPDF } from "@/lib/exportUtils";
+import { ReportPreviewModal, ReportPreviewConfig } from "@/components/common/ReportPreviewModal";
+import { SiteSpendReportModal } from "@/components/attendance/SiteSpendReportModal";
 import EmployeeMultiYearDossierModal from "@/components/attendance/EmployeeMultiYearDossierModal";
 
 type ReportTab = "OFFICE_STAFF" | "TAMIL_LABOUR" | "HINDI_LABOUR" | "CONTRACTOR";
@@ -116,6 +118,8 @@ export default function WorkforceReportsPage() {
     employeeCode: string;
     category: string;
   } | null>(null);
+  const [reportPreview, setReportPreview] = useState<ReportPreviewConfig | null>(null);
+  const [showSiteReport, setShowSiteReport] = useState(false);
 
   const fetchReport = useCallback(async () => {
     setLoading(true);
@@ -244,21 +248,30 @@ export default function WorkforceReportsPage() {
     }));
   };
 
+  const openReportPreview = () => {
+    const data = buildExportRows();
+    if (!data.length) return;
+    setReportPreview({
+      title: `Workforce Report — ${tab.replace(/_/g, " ")}`,
+      subtitle: `Period: ${periodInfo.startDate || "—"} to ${periodInfo.endDate || "—"} • View: ${viewMode.toUpperCase()}`,
+      filename: `workforce-report-${tab.toLowerCase()}-${periodInfo.startDate || "current"}`,
+      sheetName: "Report",
+      summaryKpis: [
+        { label: "Total Workforce", value: summary.totalWorkforce },
+        { label: "Payable Days", value: summary.payableDays },
+        { label: "OT Hours", value: summary.totalOtHours || 0 },
+      ],
+      columns: Object.keys(data[0]),
+      rows: data,
+    });
+  };
+
   const handleExcelExport = () => {
-    exportToExcel(buildExportRows(), `workforce-report-${tab.toLowerCase()}-${periodInfo.startDate || "current"}`, "Report");
+    openReportPreview();
   };
 
   const handlePdfExport = () => {
-    const data = buildExportRows();
-    if (!data.length) return;
-    const headers = Object.keys(data[0]);
-    const body = data.map((row) => headers.map((h) => String((row as any)[h] ?? "—")));
-    exportToPDF(
-      `Workforce Report - ${tab.replace("_", " ")} (${periodInfo.startDate} to ${periodInfo.endDate})`,
-      headers,
-      body,
-      `workforce-report-${tab.toLowerCase()}.pdf`
-    );
+    openReportPreview();
   };
 
   return (
@@ -285,21 +298,28 @@ export default function WorkforceReportsPage() {
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
+            type="button"
+            onClick={() => setShowSiteReport(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-xs cursor-pointer transition"
+          >
+            Site-Wise Report
+          </button>
+          <button
             onClick={handleExcelExport}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer transition"
           >
             <FileSpreadsheet className="w-4 h-4" />
-            Export Excel
+            Preview &amp; Export Excel
           </button>
           <button
             onClick={handlePdfExport}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs cursor-pointer transition"
           >
             <Download className="w-4 h-4" />
-            Export PDF
+            Clean A4 PDF
           </button>
           <button
-            onClick={() => window.print()}
+            onClick={handlePdfExport}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold cursor-pointer transition"
           >
             <Printer className="w-4 h-4" />
@@ -1317,6 +1337,8 @@ export default function WorkforceReportsPage() {
           employee={dossierEmployee}
         />
       )}
+      <ReportPreviewModal config={reportPreview} onClose={() => setReportPreview(null)} />
+      <SiteSpendReportModal isOpen={showSiteReport} onClose={() => setShowSiteReport(false)} />
     </div>
   );
 }

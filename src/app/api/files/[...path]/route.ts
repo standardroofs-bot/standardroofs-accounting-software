@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
-import { getCurrentUserSession, hasModulePermission, HR_AND_ADMIN_ROLES } from "@/lib/auth";
+import { getCurrentUserSession, hasModulePermission, HR_AND_ADMIN_ROLES, isInternalWorkforceFullAccessEmail } from "@/lib/auth";
 import { isR2Configured, getFromR2, getSignedReadUrl } from "@/lib/r2Storage";
 
 const MIME_MAP: Record<string, string> = {
@@ -39,7 +39,7 @@ export async function GET(
     }
 
     const folder = segments[0]?.toLowerCase() || "";
-    if (folder === "kyc" && !HR_AND_ADMIN_ROLES.has(session.role)) {
+    if (folder === "kyc" && !HR_AND_ADMIN_ROLES.has(session.role) && !isInternalWorkforceFullAccessEmail(session.email)) {
       return NextResponse.json({ success: false, error: "Forbidden: KYC documents are restricted to HR and Admin roles." }, { status: 403 });
     }
     if ((folder === "bills" || folder === "suppliers") && !hasModulePermission(session, "suppliers", "view")) {
@@ -49,12 +49,27 @@ export async function GET(
       return NextResponse.json({ success: false, error: "Forbidden: Missing expense photo access." }, { status: 403 });
     }
 
-    const uploadsRoot = path.resolve(process.cwd(), "public", "uploads");
-    const targetPath = path.resolve(uploadsRoot, ...segments);
+    const candidateRoots = [
+      path.resolve(process.cwd(), "public", "uploads"),
+      path.resolve(process.cwd(), "uploads"),
+      path.resolve(process.cwd(), "..", "public", "uploads"),
+      path.resolve(process.cwd(), "..", "uploads"),
+      path.resolve(process.cwd(), "..", "..", "public", "uploads"),
+      path.resolve(process.cwd(), "..", "..", "uploads"),
+    ];
 
-    // Prevent directory traversal
-    if (!targetPath.startsWith(uploadsRoot + path.sep) && targetPath !== uploadsRoot) {
-      return NextResponse.json({ success: false, error: "Invalid file path." }, { status: 400 });
+    let targetPath = path.resolve(candidateRoots[0], ...segments);
+    let foundFile = false;
+    for (const root of candidateRoots) {
+      const candidate = path.resolve(root, ...segments);
+      if (!candidate.startsWith(root + path.sep) && candidate !== root) {
+        return NextResponse.json({ success: false, error: "Invalid file path." }, { status: 400 });
+      }
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        targetPath = candidate;
+        foundFile = true;
+        break;
+      }
     }
 
     const ext = path.extname(targetPath).toLowerCase();
@@ -63,7 +78,7 @@ export async function GET(
     const r2Key = segments.map((s) => s.replace(/^\/+|\/+$/g, "")).join("/");
 
     let fileBuffer: Buffer;
-    if (fs.existsSync(targetPath) && fs.statSync(targetPath).isFile()) {
+    if (foundFile) {
       fileBuffer = fs.readFileSync(targetPath);
     } else if (isR2Configured()) {
       if (searchParams.get("presign") === "1") {

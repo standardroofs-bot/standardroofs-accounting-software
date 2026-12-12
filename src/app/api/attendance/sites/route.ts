@@ -5,6 +5,7 @@ import { getActiveTenantContext } from "@/lib/tenant";
 import { getCurrentUserSession } from "@/lib/auth";
 import { getSiteScopeForSession, matchesAllowedSite } from "@/lib/siteScope";
 import { NO_CACHE_HEADERS } from "@/lib/noCache";
+import { normalizeSiteKey, formatCanonicalSiteName, encodeLockedStartDate, parseLockedStartDate } from "@/lib/siteNormalization";
 
 export const dynamic = "force-dynamic";
 
@@ -25,27 +26,31 @@ export async function GET() {
       }),
     ]);
 
-    const seen = new Set<string>();
-    const sites: string[] = [];
-    for (const s of customSites) {
-      if (s.name && !seen.has(s.name.toLowerCase())) {
-        seen.add(s.name.toLowerCase());
-        sites.push(s.name);
-      }
-    }
-    for (const p of projects) {
-      if (p.name && !seen.has(p.name.toLowerCase())) {
-        seen.add(p.name.toLowerCase());
-        sites.push(p.name);
-      }
-    }
+    const siteGroups = new Map<string, string[]>();
+    const addVariant = (raw?: string | null) => {
+      const k = normalizeSiteKey(raw);
+      if (!k) return;
+      const arr = siteGroups.get(k) || [];
+      arr.push(String(raw).trim().replace(/\s+/g, " "));
+      siteGroups.set(k, arr);
+    };
+    for (const s of customSites) addVariant(s.name);
+    for (const p of projects) addVariant(p.name);
+
+    const sites = Array.from(siteGroups.values())
+      .map((vars) => formatCanonicalSiteName(vars))
+      .sort((a, b) => a.localeCompare(b));
 
     const scopedSites = siteScope.isSiteScoped
       ? sites.filter((s) => matchesAllowedSite(s, siteScope.allowedSites))
       : sites;
-    const scopedCustomSites = siteScope.isSiteScoped
+    const scopedCustomSites = (siteScope.isSiteScoped
       ? customSites.filter((s) => matchesAllowedSite(s.name, siteScope.allowedSites))
-      : customSites;
+      : customSites
+    ).map((s) => ({
+      ...s,
+      lockedStartDate: parseLockedStartDate(s.location),
+    }));
 
     return NextResponse.json({
       success: true,
@@ -111,10 +116,32 @@ export async function PATCH(request: Request) {
     }
     const body = await request.json();
     const name = String(body?.name || "").trim();
-    const nextStatus = body?.siteStatus === "FINISHED" ? "FINISHED" : "UNFINISHED";
     if (!name) {
       return NextResponse.json({ success: false, error: "Site name is required." }, { status: 400 });
     }
+
+    const existing = await prisma.attendanceSite.findUnique({
+      where: { companyId_name: { companyId: tenant.companyId, name } },
+    });
+
+    if (body?.lockedStartDate) {
+      const lockedDate = String(body.lockedStartDate).slice(0, 10);
+      const nextLoc = encodeLockedStartDate(existing?.location, lockedDate);
+      const site = await prisma.attendanceSite.upsert({
+        where: { companyId_name: { companyId: tenant.companyId, name } },
+        update: { location: nextLoc },
+        create: {
+          companyId: tenant.companyId,
+          name,
+          location: nextLoc,
+          siteStatus: "UNFINISHED",
+          isActive: true,
+        },
+      });
+      return NextResponse.json({ success: true, site, lockedStartDate: lockedDate });
+    }
+
+    const nextStatus = body?.siteStatus === "FINISHED" ? "FINISHED" : "UNFINISHED";
 
     const site = await prisma.attendanceSite.upsert({
       where: { companyId_name: { companyId: tenant.companyId, name } },

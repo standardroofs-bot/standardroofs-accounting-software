@@ -13,6 +13,7 @@ import {
   Building,
 } from "lucide-react";
 import { exportToExcel } from "@/lib/exportUtils";
+import { ReportPreviewModal, ReportPreviewConfig, printCleanA4Report } from "@/components/common/ReportPreviewModal";
 
 interface Props {
   isOpen: boolean;
@@ -42,6 +43,7 @@ export default function UniversalAttendanceExportModal({
   const [customMonth, setCustomMonth] = useState<string>(selectedMonth);
   const [customYear, setCustomYear] = useState<number>(selectedYear);
   const [exporting, setExporting] = useState<boolean>(false);
+  const [previewCfg, setPreviewCfg] = useState<ReportPreviewConfig | null>(null);
 
   if (!isOpen) return null;
 
@@ -135,18 +137,30 @@ export default function UniversalAttendanceExportModal({
         });
       }
 
-      if (format === "PDF") {
-        window.print();
-        onClose();
-        return;
-      }
-
       let filename = `SR_Books_Attendance_${targetScope}_${periodType}`;
       if (periodType === "MONTH") filename += `_${customMonth}`;
       else filename += `_${customYear}`;
 
-      exportToExcel(rows, filename, "AttendanceScorecard");
-      onClose();
+      const columns = Object.keys(rows[0] || {});
+      const cfg: ReportPreviewConfig = {
+        title: "Attendance & Working Days Scorecard",
+        subtitle: `Scope: ${targetScope === "ALL_WORKFORCE" ? "All Workforce" : activeTab.toUpperCase()} • Period: ${periodType === "MONTH" ? customMonth : customYear}`,
+        filename,
+        sheetName: "AttendanceScorecard",
+        summaryKpis: [
+          { label: "Total Personnel", value: rows.length },
+          { label: "Period", value: periodType === "MONTH" ? customMonth : `${periodType} ${customYear}` },
+        ],
+        columns,
+        rows,
+      };
+
+      if (format === "PDF") {
+        setPreviewCfg(cfg);
+        return;
+      }
+
+      setPreviewCfg(cfg);
     } catch (err) {
       console.error(err);
       alert("Failed to generate report.");
@@ -156,8 +170,8 @@ export default function UniversalAttendanceExportModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
-      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-lg w-full p-6 space-y-5">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto animate-in fade-in">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto my-auto p-6 space-y-5">
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 flex items-center justify-center font-bold">
@@ -330,7 +344,7 @@ export default function UniversalAttendanceExportModal({
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 transition cursor-pointer"
             >
               <Printer size={14} />
-              <span>Print A4 PDF</span>
+              <span>Preview &amp; Print A4 PDF</span>
             </button>
             <button
               type="button"
@@ -339,11 +353,12 @@ export default function UniversalAttendanceExportModal({
               className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition shadow-xs cursor-pointer"
             >
               <FileSpreadsheet size={14} />
-              <span>Download (.xlsx)</span>
+              <span>Preview &amp; Download (.xlsx)</span>
             </button>
           </div>
         </div>
       </div>
+      <ReportPreviewModal config={previewCfg} onClose={() => setPreviewCfg(null)} />
     </div>
   );
 }

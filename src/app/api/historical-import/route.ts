@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
+import { notifyManagersOfHrAttendanceUpdate } from "@/lib/attendanceApproval";
+import { recordAttendanceAuditAndNotify } from "@/lib/attendanceActivity";
+import { getTodayISTDateString } from "@/lib/payrollAttendanceSync";
 
 export const dynamic = "force-dynamic";
 
@@ -176,6 +179,27 @@ export async function POST(req: NextRequest) {
             },
           });
           upserted++;
+        }
+        const latestDate = matched.map((m) => m.date).sort().pop() || getTodayISTDateString();
+        await notifyManagersOfHrAttendanceUpdate({
+          companyId: tenant.companyId,
+          dateStr: latestDate,
+          actorName: tenant.session?.name || "HR Manager",
+          detail: `Excel import (${upserted} rows)`,
+        });
+        if (tenant.userId) {
+          await recordAttendanceAuditAndNotify({
+            companyId: tenant.companyId,
+            date: latestDate,
+            actorId: tenant.userId,
+            actorName: tenant.session?.name || "HR Manager",
+            actorEmail: tenant.session?.email || "",
+            actorRole: tenant.role,
+            actionType: "EXCEL_IMPORT",
+            summary: `Imported ${upserted} attendance rows via Excel — awaiting Manager & Senior Manager approval`,
+            notifyTitle: "HR updated attendance — Action Required: Manager & Senior Manager Approval",
+            notifyType: "APPROVAL",
+          }).catch(() => {});
         }
         return NextResponse.json({
           success: true,

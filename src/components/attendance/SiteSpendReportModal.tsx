@@ -17,6 +17,7 @@ import {
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
 import { exportToExcel } from "@/lib/exportUtils";
 import { formatINR } from "@/lib/decimal";
+import { ReportPreviewModal, ReportPreviewConfig } from "@/components/common/ReportPreviewModal";
 
 interface SiteSpendReportModalProps {
   isOpen: boolean;
@@ -24,7 +25,7 @@ interface SiteSpendReportModalProps {
   initialSite?: string;
 }
 
-type PeriodPreset = "all_time" | "daily" | "cycle_1_15" | "cycle_16_end" | "monthly" | "custom";
+type PeriodPreset = "all_time" | "daily" | "cycle_1_15" | "cycle_16_end" | "monthly" | "fy_26_27" | "custom";
 type SiteStatusFilter = "ALL" | "UNFINISHED" | "FINISHED";
 
 function computePresetRange(preset: PeriodPreset, refDate: string): { start: string; end: string } {
@@ -36,6 +37,7 @@ function computePresetRange(preset: PeriodPreset, refDate: string): { start: str
   if (preset === "daily") return { start: refDate, end: refDate };
   if (preset === "cycle_1_15") return { start: `${ym}-01`, end: `${ym}-15` };
   if (preset === "cycle_16_end") return { start: `${ym}-16`, end: `${ym}-${lastStr}` };
+  if (preset === "fy_26_27") return { start: "2026-04-01", end: "2027-03-31" };
   return { start: `${ym}-01`, end: `${ym}-${lastStr}` };
 }
 
@@ -50,6 +52,8 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
   const [endDate, setEndDate] = useState(today);
   const [loading, setLoading] = useState(false);
   const [togglingSite, setTogglingSite] = useState(false);
+  const [lockingStart, setLockingStart] = useState(false);
+  const [previewCfg, setPreviewCfg] = useState<ReportPreviewConfig | null>(null);
   const [data, setData] = useState<any>(null);
 
   useEffect(() => {
@@ -136,25 +140,50 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
     }
   };
 
-  const handleExportExcel = () => {
-    const rows = logs.map((l) => ({
-      Date: l.date,
-      Code: l.employeeCode,
-      Worker: l.employeeName,
-      Role: l.role,
-      Category: l.category === "TAMIL_LABOUR" ? "Tamil Labour" : "Hindi Crew",
-      "Morning Site": l.morningSite,
-      "Evening Site": l.eveningSite,
-      Sessions: l.sessionsWorked,
-      "Man-Days": l.manDays,
-      "Daily Wage (₹)": l.dailyWage,
-      "Spend (₹)": l.spend,
+  const handleLockStartDate = async () => {
+    if (site === "ALL") return;
+    const defaultDate = summary.startDateWorked || today;
+    const chosen = window.prompt(`Set & Lock Fixed Start Date for "${site}" (YYYY-MM-DD):`, defaultDate);
+    if (!chosen || !/^\d{4}-\d{2}-\d{2}$/.test(chosen.trim())) return;
+    try {
+      setLockingStart(true);
+      const res = await fetch("/api/attendance/sites", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: site, lockedStartDate: chosen.trim() }),
+      });
+      if (res.ok) await fetchReport();
+    } finally {
+      setLockingStart(false);
+    }
+  };
+
+  const openPreviewReport = () => {
+    const rows = workers.map((w: any) => ({
+      Code: w.employeeCode,
+      Name: w.name,
+      Role: w.role,
+      "Days Worked": w.manDays,
+      "Daily Wage (₹)": w.dailyWage,
+      "Total Spend (₹)": w.spend,
+      "Last Worked": w.lastDateWorked,
+      Status: w.isCurrentlyWorking ? "Currently Working" : "Previously Worked",
     }));
-    exportToExcel(
+    const columns = Object.keys(rows[0] || { Code: "", Name: "", Role: "", "Days Worked": "", "Daily Wage (₹)": "", "Total Spend (₹)": "", "Last Worked": "", Status: "" });
+    setPreviewCfg({
+      title: `Site-Wise Labour & Spend Report — ${site === "ALL" ? "All Sites" : site}`,
+      subtitle: `Period: ${preset === "all_time" ? "All Time" : `${startDate} to ${endDate}`} • Started: ${summary.startDateWorked || "—"} • Status: ${selectedSiteStatus === "FINISHED" ? "Completed" : "Currently Active"}`,
+      filename: `Site_Labour_Spend_${site}_${preset === "all_time" ? "AllTime" : `${startDate}_to_${endDate}`}`,
+      sheetName: "SiteSpend",
+      summaryKpis: [
+        { label: "Start Date", value: summary.startDateWorked || "—" },
+        { label: "Workers Deployed", value: summary.uniqueWorkersCount || 0 },
+        { label: "Total Man-Days", value: summary.totalManDays || 0 },
+        { label: "Total Spend", value: formatINR(summary.totalSpend || 0) },
+      ],
+      columns,
       rows,
-      `Site_Labour_Spend_${site}_${preset === "all_time" ? "AllTime" : `${startDate}_to_${endDate}`}`,
-      "SiteSpend"
-    );
+    });
   };
 
   return (
@@ -206,18 +235,19 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
 
             <button
               type="button"
-              onClick={handleExportExcel}
-              disabled={logs.length === 0}
+              onClick={openPreviewReport}
+              disabled={workers.length === 0}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
             >
-              <FileSpreadsheet size={14} /> Export Excel
+              <FileSpreadsheet size={14} /> Preview &amp; Export (.xlsx / A4)
             </button>
             <button
               type="button"
-              onClick={() => window.print()}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
+              onClick={openPreviewReport}
+              disabled={workers.length === 0}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold disabled:opacity-50 cursor-pointer"
             >
-              <Printer size={14} /> Print PDF
+              <Printer size={14} /> Clean A4 PDF
             </button>
             <button
               type="button"
@@ -262,26 +292,37 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
             </select>
 
             {site !== "ALL" && (
-              <button
-                type="button"
-                disabled={togglingSite}
-                onClick={handleToggleSiteStatus}
-                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer disabled:opacity-50 ${
-                  selectedSiteStatus === "FINISHED"
-                    ? "bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100"
-                    : "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100"
-                }`}
-              >
-                {selectedSiteStatus === "FINISHED" ? (
-                  <>
-                    <CheckCircle2 size={13} /> Finished (Reopen Site)
-                  </>
-                ) : (
-                  <>
-                    <Clock size={13} /> Mark Site Finished
-                  </>
-                )}
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={lockingStart}
+                  onClick={handleLockStartDate}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100 cursor-pointer disabled:opacity-50"
+                  title="Fix & lock project start date"
+                >
+                  <Calendar size={12} /> {summary.startDateWorked ? `Started: ${summary.startDateWorked}` : "Set / Lock Start Date"}
+                </button>
+                <button
+                  type="button"
+                  disabled={togglingSite}
+                  onClick={handleToggleSiteStatus}
+                  className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer disabled:opacity-50 ${
+                    selectedSiteStatus === "FINISHED"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100"
+                      : "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100"
+                  }`}
+                >
+                  {selectedSiteStatus === "FINISHED" ? (
+                    <>
+                      <CheckCircle2 size={13} /> Completed (Reopen Site)
+                    </>
+                  ) : (
+                    <>
+                      <Clock size={13} /> Currently Working (Mark Completed)
+                    </>
+                  )}
+                </button>
+              </>
             )}
           </div>
 
@@ -293,6 +334,7 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
                 { key: "cycle_1_15", label: "1–15 Cycle" },
                 { key: "cycle_16_end", label: "16–End Cycle" },
                 { key: "monthly", label: "Monthly" },
+                { key: "fy_26_27", label: "FY 2026–27" },
                 { key: "custom", label: "Custom Range" },
               ] as const
             ).map((p) => (
@@ -572,6 +614,7 @@ export function SiteSpendReportModal({ isOpen, onClose, initialSite }: SiteSpend
           )}
         </div>
       </div>
+      <ReportPreviewModal config={previewCfg} onClose={() => setPreviewCfg(null)} />
     </ViewportPortal>
   );
 }

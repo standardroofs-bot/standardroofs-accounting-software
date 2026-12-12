@@ -56,6 +56,7 @@ import QuickEmployeeAdvanceModal from "@/components/advances/QuickEmployeeAdvanc
 import { exportToExcel } from "@/lib/exportUtils";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
 import { useCrossAccountRefresh } from "@/hooks/useCrossAccountRefresh";
+import { ReportPreviewModal, ReportPreviewConfig, printCleanA4Report } from "@/components/common/ReportPreviewModal";
 import { InitialsAvatar } from "@/components/ui/ErpPrimitives";
 import { isOwnerPerson } from "@/lib/workforceOrg";
 import {
@@ -289,7 +290,7 @@ export default function LabourWorkforceMasterPage() {
   const [showRosterDrawer, setShowRosterDrawer] = useState(false);
   const [appraisalWorker, setAppraisalWorker] = useState<{ id: string; name: string; employeeCode: string } | null>(null);
   const [advanceModalWorker, setAdvanceModalWorker] = useState<WorkerKycData | null>(null);
-  const [quickFilter, setQuickFilter] = useState<"ALL" | "KYC_COMPLETE" | "MISSING_KYC" | "ACTIVE" | "RELIEVED">("ALL");
+  const [quickFilter, setQuickFilter] = useState<"ALL" | "KYC_COMPLETE" | "MISSING_KYC" | "ACTIVE" | "INACTIVE" | "RELIEVED" | "ARCHIVED">("ALL");
   const [kycHealth, setKycHealth] = useState({
     srOffice: 0,
     tamil: 0,
@@ -377,6 +378,8 @@ export default function LabourWorkforceMasterPage() {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showAddEditModal, setShowAddEditModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [docPreview, setDocPreview] = useState<{ label: string; url: string; downloadName: string } | null>(null);
+  const [reportPreview, setReportPreview] = useState<ReportPreviewConfig | null>(null);
 
   // Selected Worker state
   const [selectedWorkerForKyc, setSelectedWorkerForKyc] = useState<WorkerKycData | null>(null);
@@ -893,7 +896,18 @@ export default function LabourWorkforceMasterPage() {
       "Status": w.status,
     }));
 
-    exportToExcel(exportRows, `SRBooks_Workforce_${activeSegment}_${statusFilter}`, "Workforce");
+    setReportPreview({
+      title: `Workforce Directory — ${activeSegment.replace(/_/g, " ")}`,
+      subtitle: `Status Filter: ${statusFilter} • ${exportRows.length} Personnel`,
+      filename: `SRBooks_Workforce_${activeSegment}_${statusFilter}`,
+      sheetName: "Workforce",
+      summaryKpis: [
+        { label: "Segment", value: activeSegment.replace(/_/g, " ") },
+        { label: "Total Records", value: exportRows.length },
+      ],
+      columns: Object.keys(exportRows[0] || {}),
+      rows: exportRows,
+    });
   };
 
   // Compute KYC Verification Badge
@@ -1328,14 +1342,18 @@ export default function LabourWorkforceMasterPage() {
                 { key: "KYC_COMPLETE", label: "KYC Complete" },
                 { key: "MISSING_KYC", label: "Missing KYC/Bank" },
                 { key: "ACTIVE", label: "Active" },
+                { key: "INACTIVE", label: "On Leave" },
                 { key: "RELIEVED", label: "Relieved" },
+                { key: "ARCHIVED", label: "Archived" },
               ].map((pill) => (
                 <button
                   key={pill.key}
                   type="button"
                   onClick={() => {
                     setQuickFilter(pill.key as typeof quickFilter);
-                    if (pill.key === "ACTIVE" && statusFilter !== "ACTIVE") {
+                    if (pill.key === "ARCHIVED") {
+                      setStatusFilter("ARCHIVED");
+                    } else if (statusFilter === "ARCHIVED") {
                       setStatusFilter("ACTIVE");
                     }
                   }}
@@ -1465,7 +1483,9 @@ export default function LabourWorkforceMasterPage() {
         const displayedWorkers = workers.filter((w) => {
           const { completedSteps } = getWorkerDocSteps(w);
           const empSt = w.employmentStatus || (w.isActive === false ? "INACTIVE" : "ACTIVE");
+          if (quickFilter === "ARCHIVED") return w.status === "ARCHIVED";
           if (quickFilter === "RELIEVED") return empSt === "RELIEVED";
+          if (quickFilter === "INACTIVE") return empSt === "INACTIVE" && w.status !== "ARCHIVED";
           if (quickFilter === "KYC_COMPLETE") return completedSteps === 3 && empSt !== "RELIEVED";
           if (quickFilter === "MISSING_KYC") return completedSteps < 3 && empSt !== "RELIEVED";
           if (quickFilter === "ACTIVE") return w.status !== "ARCHIVED" && w.active !== false && empSt === "ACTIVE";
@@ -2121,6 +2141,8 @@ export default function LabourWorkforceMasterPage() {
                             {
                               label: "Aadhaar Card",
                               ok: hasId,
+                              url: sw.aadhaarDocUrl || "",
+                              dlName: `${sw.employeeCode || sw.name}_Aadhaar`,
                               detail: sw.aadhaarNumber
                                 ? `•••• ${String(sw.aadhaarNumber).slice(-4)}`
                                 : sw.panNumber
@@ -2128,37 +2150,106 @@ export default function LabourWorkforceMasterPage() {
                                 : "Pending",
                             },
                             {
-                              label: "Bank Account",
+                              label: "PAN Card",
+                              ok: Boolean(sw.panDocUrl || sw.panNumber),
+                              url: sw.panDocUrl || "",
+                              dlName: `${sw.employeeCode || sw.name}_PAN`,
+                              detail: sw.panNumber ? `PAN: ••••${String(sw.panNumber).slice(-4)}` : "Pending",
+                            },
+                            {
+                              label: "Driving License",
+                              ok: Boolean(sw.drivingLicenseDocUrl || sw.drivingLicenseNumber),
+                              url: sw.drivingLicenseDocUrl || "",
+                              dlName: `${sw.employeeCode || sw.name}_DL`,
+                              detail: sw.drivingLicenseNumber ? `DL: ••••${String(sw.drivingLicenseNumber).slice(-4)}` : "Pending",
+                            },
+                            {
+                              label: "Bank Proof",
                               ok: hasBank,
+                              url: sw.bankPassbookDoc || "",
+                              dlName: `${sw.employeeCode || sw.name}_BankProof`,
                               detail: hasBank ? `${sw.bankName || "Bank"} ••${bankAcct.slice(-4)}` : "Pending",
                             },
                             {
                               label: "Signed Soft Copy",
                               ok: hasSoftCopy,
+                              url: sw.signedOfferDoc || sw.signedPolicyDoc || "",
+                              dlName: `${sw.employeeCode || sw.name}_SignedCopy`,
                               detail: hasSoftCopy ? "Uploaded" : "Pending",
                             },
                           ].map((item) => (
                             <div
                               key={item.label}
-                              className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs"
+                              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs"
                             >
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
                                 {item.ok ? (
                                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                                 ) : (
                                   <span className="w-4 h-4 rounded-full border-2 border-slate-300 inline-block shrink-0" />
                                 )}
-                                <span className="font-semibold text-slate-800 dark:text-slate-200">{item.label}</span>
+                                <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">{item.label}</span>
                               </div>
-                              <span
-                                className={`text-[11px] font-medium ${
-                                  item.ok ? "text-emerald-700 font-semibold" : "text-slate-400"
-                                }`}
-                              >
-                                {item.detail}
-                              </span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {item.url ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setDocPreview({
+                                          label: `${sw.name} — ${item.label}`,
+                                          url: item.url,
+                                          downloadName: item.dlName,
+                                        })
+                                      }
+                                      className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold text-[10.5px] cursor-pointer"
+                                    >
+                                      View
+                                    </button>
+                                    <a
+                                      href={`${item.url}${item.url.includes("?") ? "&" : "?"}download=1&filename=${encodeURIComponent(item.dlName)}`}
+                                      className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold text-[10.5px]"
+                                    >
+                                      Download
+                                    </a>
+                                  </>
+                                ) : (
+                                  <span
+                                    className={`text-[11px] font-medium ${
+                                      item.ok ? "text-emerald-700 font-semibold" : "text-slate-400"
+                                    }`}
+                                  >
+                                    {item.detail}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           ))}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              printCleanA4Report({
+                                title: `Employee Profile & KYC Sheet — ${sw.name}`,
+                                subtitle: `${sw.employeeCode || sw.code || ""} • ${sw.designation || sw.role || ""}`,
+                                filename: `${sw.employeeCode || sw.name}_Profile_KYC`,
+                                columns: ["Field", "Value"],
+                                rows: [
+                                  { Field: "Employee Code", Value: sw.employeeCode || sw.code || "—" },
+                                  { Field: "Full Name", Value: sw.name },
+                                  { Field: "Designation / Role", Value: sw.designation || sw.role || "—" },
+                                  { Field: "Phone", Value: sw.phone || "—" },
+                                  { Field: "Aadhaar Status", Value: sw.aadhaarNumber ? `Verified (••••${String(sw.aadhaarNumber).slice(-4)})` : "Pending" },
+                                  { Field: "PAN Status", Value: sw.panNumber ? `Verified (••••${String(sw.panNumber).slice(-4)})` : "Pending" },
+                                  { Field: "Bank Account", Value: hasBank ? `${sw.bankName || "Bank"} (••••${bankAcct.slice(-4)})` : "Pending" },
+                                  { Field: "Signed Soft Copy", Value: hasSoftCopy ? "Uploaded" : "Pending" },
+                                  { Field: "Employment Status", Value: sw.employmentStatus || "ACTIVE" },
+                                ],
+                              })
+                            }
+                            className="w-full mt-1 py-2 px-3 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold cursor-pointer"
+                          >
+                            Download Complete Employee Profile &amp; KYC Sheet (A4)
+                          </button>
                         </div>
                       </div>
 
@@ -3561,6 +3652,52 @@ export default function LabourWorkforceMasterPage() {
         onClose={() => setAppraisalWorker(null)}
         initialEmployee={appraisalWorker}
       />
+
+      {/* 13. IN-APP KYC & DOCUMENT VIEWER MODAL */}
+      {docPreview && (
+        <ViewportPortal onBackdropClick={() => setDocPreview(null)}>
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-3 border-b border-slate-200 dark:border-slate-800">
+              <h3 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 truncate">
+                {docPreview.label}
+              </h3>
+              <div className="flex items-center gap-2">
+                <a
+                  href={`${docPreview.url}${docPreview.url.includes("?") ? "&" : "?"}download=1&filename=${encodeURIComponent(docPreview.downloadName)}`}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                >
+                  Download File
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setDocPreview(null)}
+                  className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-auto p-4 bg-slate-100 dark:bg-slate-950 flex items-center justify-center min-h-[420px]">
+              {docPreview.url.toLowerCase().includes(".pdf") ? (
+                <iframe
+                  src={docPreview.url}
+                  title={docPreview.label}
+                  className="w-full h-[70vh] rounded-xl border border-slate-200 bg-white"
+                />
+              ) : (
+                <img
+                  src={docPreview.url}
+                  alt={docPreview.label}
+                  className="max-w-full max-h-[70vh] object-contain rounded-xl shadow"
+                />
+              )}
+            </div>
+          </div>
+        </ViewportPortal>
+      )}
+
+      {/* 14. REPORT PREVIEW & REVIEW MODAL */}
+      <ReportPreviewModal config={reportPreview} onClose={() => setReportPreview(null)} />
     </div>
   );
 }

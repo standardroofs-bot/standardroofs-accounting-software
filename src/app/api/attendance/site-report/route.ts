@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext } from "@/lib/tenant";
 import { NO_CACHE_HEADERS } from "@/lib/noCache";
+import { normalizeSiteKey, formatCanonicalSiteName, parseLockedStartDate } from "@/lib/siteNormalization";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,7 @@ export async function GET(request: Request) {
       recordWhere.date = { gte: startDate, lte: endDate };
     }
 
-    const [records, distinctSites, customSites, projects] = await Promise.all([
+    const [records, allTimeSiteRecords, customSites, projects] = await Promise.all([
       prisma.attendanceRecord.findMany({
         where: recordWhere,
         include: {
@@ -63,45 +64,96 @@ export async function GET(request: Request) {
         where: {
           companyId: tenant.companyId,
           category: { in: ["TAMIL_LABOUR", "HINDI_LABOUR"] },
+          status: { in: ["P", "H", "1H", "PL"] },
         },
-        select: { siteName: true, morningSite: true, eveningSite: true },
-        distinct: ["siteName", "morningSite", "eveningSite"],
+        select: { employeeId: true, date: true, siteName: true, morningSite: true, eveningSite: true },
+        orderBy: { date: "asc" },
       }),
       prisma.attendanceSite.findMany({
         where: { companyId: tenant.companyId, isActive: true },
-        select: { name: true, siteStatus: true, completedAt: true },
+        select: { name: true, location: true, siteStatus: true, completedAt: true },
       }),
       prisma.project.findMany({
         select: { name: true, status: true },
       }),
     ]);
 
-    const siteSet = new Set<string>();
-    for (const s of distinctSites) {
-      if (s.morningSite) siteSet.add(s.morningSite);
-      if (s.eveningSite) siteSet.add(s.eveningSite);
-      if (s.siteName && !s.siteName.includes("→")) siteSet.add(s.siteName);
+    const siteVariants = new Map<string, string[]>();
+    const addSiteVariant = (raw?: string | null) => {
+      const k = normalizeSiteKey(raw);
+      if (!k) return;
+      const arr = siteVariants.get(k) || [];
+      arr.push(String(raw).trim().replace(/\s+/g, " "));
+      siteVariants.set(k, arr);
+    };
+
+    const earliestSiteDateMap = new Map<string, string>();
+    const latestWorkerSiteMap = new Map<
+      string,
+      { date: string; morningKey: string; eveningKey: string }
+    >();
+
+    for (const s of allTimeSiteRecords) {
+      const arrowParts =
+        s.siteName && s.siteName.includes("→")
+          ? s.siteName.split("→").map((p) => p.trim()).filter(Boolean)
+          : null;
+      const mRaw = s.morningSite || (arrowParts ? arrowParts[0] : s.siteName) || "";
+      const eRaw = s.eveningSite || (arrowParts ? arrowParts[1] || arrowParts[0] : mRaw) || "";
+      addSiteVariant(mRaw);
+      addSiteVariant(eRaw);
+
+      const dIso = s.date.toISOString().slice(0, 10);
+      const mKey = normalizeSiteKey(mRaw);
+      const eKey = normalizeSiteKey(eRaw);
+      for (const k of [mKey, eKey]) {
+        if (k) {
+          const prev = earliestSiteDateMap.get(k);
+          if (!prev || dIso < prev) earliestSiteDateMap.set(k, dIso);
+        }
+      }
+      const prevLatest = latestWorkerSiteMap.get(s.employeeId);
+      if (!prevLatest || dIso >= prevLatest.date) {
+        latestWorkerSiteMap.set(s.employeeId, {
+          date: dIso,
+          morningKey: mKey,
+          eveningKey: eKey,
+        });
+      }
     }
     for (const cs of customSites) {
-      if (cs.name) siteSet.add(cs.name);
+      addSiteVariant(cs.name);
     }
 
-    const customStatusMap = new Map(
-      customSites.map((c) => [c.name.toLowerCase(), c.siteStatus || "UNFINISHED"])
-    );
+    const canonicalNameByKey = new Map<string, string>();
+    for (const [k, vars] of siteVariants.entries()) {
+      canonicalNameByKey.set(k, formatCanonicalSiteName(vars));
+    }
+
+    const customStatusMap = new Map<string, string>();
+    const lockedStartMap = new Map<string, string>();
+    for (const c of customSites) {
+      const k = normalizeSiteKey(c.name);
+      if (!k) continue;
+      if (c.siteStatus) customStatusMap.set(k, c.siteStatus);
+      const locked = parseLockedStartDate(c.location);
+      if (locked) lockedStartMap.set(k, locked);
+    }
     const projectStatusMap = new Map(
-      projects.map((p) => [p.name.toLowerCase(), p.status])
+      projects.map((p) => [normalizeSiteKey(p.name), p.status])
     );
 
-    const availableSites = Array.from(siteSet).sort();
+    const availableSites = Array.from(canonicalNameByKey.values()).sort((a, b) => a.localeCompare(b));
     const siteMeta = availableSites.map((name) => {
-      const explicit = customStatusMap.get(name.toLowerCase());
-      const prjSt = projectStatusMap.get(name.toLowerCase());
+      const k = normalizeSiteKey(name);
+      const explicit = customStatusMap.get(k);
+      const prjSt = projectStatusMap.get(k);
       const status: "UNFINISHED" | "FINISHED" =
         explicit === "FINISHED" || (!explicit && prjSt === "COMPLETED")
           ? "FINISHED"
           : "UNFINISHED";
-      return { name, status };
+      const fixedStartDate = lockedStartMap.get(k) || earliestSiteDateMap.get(k) || null;
+      return { name, status, fixedStartDate };
     });
 
     const activeDates = new Set<string>();
@@ -143,25 +195,35 @@ export async function GET(request: Request) {
     const refMs = new Date(`${today}T00:00:00.000Z`).getTime();
     const recentCutoffMs = refMs - 3 * 24 * 60 * 60 * 1000;
 
+    const selectedSiteKey = site === "ALL" ? "ALL" : normalizeSiteKey(site);
+    const selectedSiteMeta =
+      selectedSiteKey === "ALL"
+        ? null
+        : siteMeta.find((m) => normalizeSiteKey(m.name) === selectedSiteKey) || null;
+
     for (const rec of records) {
       const arrowParts =
         rec.siteName && rec.siteName.includes("→")
           ? rec.siteName.split("→").map((p) => p.trim()).filter(Boolean)
           : null;
-      const mSite = rec.morningSite || (arrowParts ? arrowParts[0] : rec.siteName) || "Unassigned";
-      const eSite = rec.eveningSite || (arrowParts ? arrowParts[1] || arrowParts[0] : mSite) || "Unassigned";
+      const mRaw = rec.morningSite || (arrowParts ? arrowParts[0] : rec.siteName) || "Unassigned";
+      const eRaw = rec.eveningSite || (arrowParts ? arrowParts[1] || arrowParts[0] : mRaw) || "Unassigned";
+      const mKey = normalizeSiteKey(mRaw);
+      const eKey = normalizeSiteKey(eRaw);
+      const mSite = canonicalNameByKey.get(mKey) || mRaw;
+      const eSite = canonicalNameByKey.get(eKey) || eRaw;
       const dayWeight = rec.status === "H" ? 0.5 : 1.0;
       const halfWeight = dayWeight / 2;
 
       let matchedManDays = 0;
       let sessionLabel = "";
 
-      if (site === "ALL") {
+      if (selectedSiteKey === "ALL") {
         matchedManDays = dayWeight;
         sessionLabel = mSite === eSite ? `Full Day (${mSite})` : `AM: ${mSite} → PM: ${eSite}`;
       } else {
-        const amMatch = mSite.toLowerCase() === site.toLowerCase();
-        const pmMatch = eSite.toLowerCase() === site.toLowerCase();
+        const amMatch = mKey === selectedSiteKey;
+        const pmMatch = eKey === selectedSiteKey;
         if (!amMatch && !pmMatch) continue;
         if (amMatch && pmMatch) {
           matchedManDays = dayWeight;
@@ -184,7 +246,15 @@ export async function GET(request: Request) {
       const bucket = classifyWorkerRole(rec.employee.designation, rec.employee.role);
       const isEmpActive =
         rec.employee.isActive !== false && rec.employee.employmentStatus !== "RELIEVED";
-      const isRecent = rec.date.getTime() >= recentCutoffMs;
+      const latestDeploy = latestWorkerSiteMap.get(rec.employeeId);
+      const isLatestAtSelectedSite =
+        selectedSiteKey === "ALL"
+          ? Boolean(latestDeploy && rec.date.getTime() >= recentCutoffMs)
+          : Boolean(
+              latestDeploy &&
+                (latestDeploy.morningKey === selectedSiteKey || latestDeploy.eveningKey === selectedSiteKey) &&
+                selectedSiteMeta?.status !== "FINISHED"
+            );
 
       totalManDays += matchedManDays;
       totalSpend += spend;
@@ -194,7 +264,7 @@ export async function GET(request: Request) {
         existing.manDays = Math.round((existing.manDays + matchedManDays) * 100) / 100;
         existing.spend = Math.round((existing.spend + spend) * 100) / 100;
         if (dateIso > existing.lastDateWorked) existing.lastDateWorked = dateIso;
-        if (isEmpActive && isRecent) existing.isCurrentlyWorking = true;
+        existing.isCurrentlyWorking = isEmpActive && isLatestAtSelectedSite;
       } else {
         workerAgg.set(rec.employeeId, {
           id: rec.employee.id,
@@ -206,7 +276,7 @@ export async function GET(request: Request) {
           manDays: matchedManDays,
           spend,
           lastDateWorked: dateIso,
-          isCurrentlyWorking: isEmpActive && isRecent,
+          isCurrentlyWorking: isEmpActive && isLatestAtSelectedSite,
         });
       }
 
@@ -254,22 +324,17 @@ export async function GET(request: Request) {
       };
     };
 
-    const selectedSiteMeta =
-      site !== "ALL"
-        ? siteMeta.find((s) => s.name.toLowerCase() === site.toLowerCase()) || {
-            name: site,
-            status: "UNFINISHED" as const,
-          }
-        : null;
-
+    const fixedStartDate = selectedSiteMeta?.fixedStartDate || startWorked;
     return NextResponse.json({
       success: true,
       filters: { site, allTime, startDate: startDateStr, endDate: endDateStr },
       availableSites,
       siteMeta,
       selectedSiteStatus: selectedSiteMeta?.status || null,
+      fixedStartDate,
       summary: {
-        startDateWorked: startWorked,
+        startDateWorked: fixedStartDate,
+        firstActiveInRange: startWorked,
         finishDateWorked: finishWorked,
         calendarDurationDays,
         activeSiteDays: sortedDates.length,

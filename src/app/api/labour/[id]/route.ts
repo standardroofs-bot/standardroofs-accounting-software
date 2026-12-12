@@ -171,6 +171,7 @@ export async function PUT(
         reportingManagerId: body.reportingManagerId !== undefined ? body.reportingManagerId || null : undefined,
         secondaryManagerId: body.secondaryManagerId !== undefined ? body.secondaryManagerId || null : undefined,
         employmentStatus: body.employmentStatus !== undefined ? body.employmentStatus : undefined,
+        isActive: body.employmentStatus !== undefined ? body.employmentStatus === "ACTIVE" : undefined,
         dateOfJoining: dateOfJoining ? new Date(dateOfJoining) : undefined,
         location: body.location !== undefined ? String(body.location || "ERODE").toUpperCase() : undefined,
         state: body.state !== undefined ? String(body.state || "TAMIL NADU").toUpperCase() : undefined,

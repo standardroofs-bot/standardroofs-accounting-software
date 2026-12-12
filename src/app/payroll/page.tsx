@@ -32,6 +32,7 @@ import EmployeeSalaryHistoryModal from "@/components/payroll/EmployeeSalaryHisto
 import { HistoricalExcelImportModal } from "@/components/payroll/HistoricalExcelImportModal";
 import { AppraisalArchiveModal } from "@/components/payroll/AppraisalArchiveModal";
 import { SiteSpendReportModal } from "@/components/attendance/SiteSpendReportModal";
+import { ReportPreviewModal, ReportPreviewConfig } from "@/components/common/ReportPreviewModal";
 import { ModuleHeroBanner } from "@/components/ui/ModuleHeroBanner";
 import { TactileKpiCard, InitialsAvatar } from "@/components/ui/ErpPrimitives";
 import { ViewportPortal } from "@/components/ui/ViewportPortal";
@@ -287,6 +288,7 @@ export default function StandardPayrollPage() {
   const [showHistoricalImportModal, setShowHistoricalImportModal] = useState(false);
   const [showAppraisalArchiveModal, setShowAppraisalArchiveModal] = useState(false);
   const [showSiteSpendModal, setShowSiteSpendModal] = useState(false);
+  const [reportPreview, setReportPreview] = useState<ReportPreviewConfig | null>(null);
 
   const showToast = (msg: string, type: "success" | "error" = "success") => {
     setToast({ msg, type });
@@ -686,43 +688,45 @@ export default function StandardPayrollPage() {
   };
 
   const handleExportCombinedReports = () => {
-    if (officeReportItems.length > 0) {
-      const officeRows = officeReportItems.map((it) => ({
-        "Employee Code": it.employeeCode,
+    const combinedRows: Array<Record<string, any>> = [
+      ...officeReportItems.map((it) => ({
+        Group: "Office Staff",
+        Code: it.employeeCode,
         Name: it.employeeName,
         Designation: it.designation,
-        "Working Days": it.totalWorkingDays,
-        "Present / Paid Days": it.daysPresent,
+        "Days Worked": it.daysPresent,
         "OT Hours": it.otHours,
-        "Base Salary": it.baseRate,
+        "Base Rate": it.baseRate,
         "Earned Gross": it.earnedGross,
         "Advance Deducted": it.advanceDeducted,
         "Net Payable": it.netSalary,
         "Paid Amount": it.paidAmount,
         "Balance Due": it.balanceDue,
-        Status: it.paymentStatus,
-      }));
-      exportToExcel(officeRows, `SR_Office_Salary_Report_${month}`, "Office Salary Report");
-    }
-    if (labourReportItems.length > 0) {
-      const labourRows = labourReportItems.map((it) => ({
-        "Worker Code": it.employeeCode,
+      })),
+      ...labourReportItems.map((it) => ({
+        Group: it.category === "TAMIL_LABOUR" ? "Tamil Labour" : "Hindi Crew",
+        Code: it.employeeCode,
         Name: it.employeeName,
-        Category: it.category === "TAMIL_LABOUR" ? "Tamil Labour" : "Hindi Crew",
-        Trade: it.designation,
-        Site: it.site,
-        "Half Period": it.halfPeriod,
+        Designation: it.designation,
         "Days Worked": it.daysPresent,
         "OT Hours": it.otHours,
-        "Daily Rate": it.baseRate,
-        "Earned Wages": it.grossSalary,
-        "Advances Deducted": it.advanceDeducted,
+        "Base Rate": it.baseRate,
+        "Earned Gross": it.grossSalary,
+        "Advance Deducted": it.advanceDeducted,
         "Net Payable": it.netSalary,
         "Paid Amount": it.paidAmount,
         "Balance Due": it.balanceDue,
-      }));
-      exportToExcel(labourRows, `SR_Labours_Salary_Report_${month}`, "Labours Salary Report");
-    }
+      })),
+    ];
+    if (combinedRows.length === 0) return;
+    setReportPreview({
+      title: `Monthly Salary Summary — ${formatMonthLabel(month)}`,
+      subtitle: `Office Staff (${officeReportItems.length}) + Labours/Crew (${labourReportItems.length})`,
+      filename: `SR_Salary_Summary_${month}`,
+      sheetName: "SalarySummary",
+      columns: Object.keys(combinedRows[0]),
+      rows: combinedRows,
+    });
   };
 
   const handleExportExcel = () => {
@@ -773,7 +777,14 @@ export default function StandardPayrollPage() {
       Balance: visibleItems.reduce((s, it) => s + (it.carryForwardBalance || 0), 0),
       Notes: `Salary details for the Month of ${formatMonthLabel(month)}`,
     });
-    exportToExcel(rows, `SR_Salary_Details_${formatMonthLabel(month).replace(/\s+/g, "_")}_${cycleType}`, "Salary Summary");
+    setReportPreview({
+      title: `Salary Register — ${formatMonthLabel(month)} (${cycleType.replace(/_/g, " ")})`,
+      subtitle: `${visibleItems.length} personnel • Status: ${run.status}`,
+      filename: `SR_Salary_Details_${formatMonthLabel(month).replace(/\s+/g, "_")}_${cycleType}`,
+      sheetName: "Salary Summary",
+      columns: Object.keys(rows[0] || {}),
+      rows,
+    });
   };
 
   const visibleItems = (run?.items || []).filter((it) => {
@@ -2357,6 +2368,8 @@ export default function StandardPayrollPage() {
         isOpen={showSiteSpendModal}
         onClose={() => setShowSiteSpendModal(false)}
       />
+
+      <ReportPreviewModal config={reportPreview} onClose={() => setReportPreview(null)} />
 
       {/* ITEMIZED ADVANCE DEDUCTION BREAKDOWN MODAL */}
       {advBreakdownItem && (

@@ -665,7 +665,7 @@ export function Header({ onQuickCreate }: HeaderProps) {
           >
             <Bell size={17} />
             {unreadCount > 0 ? (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-black flex items-center justify-center shadow">
+              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-black flex items-center justify-center shadow animate-pulse">
                 {unreadCount > 99 ? "99+" : unreadCount}
               </span>
             ) : (
