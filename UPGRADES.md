@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-12 | Safe Blob View & Download in Worker KYC Drawer (Prevent Broken .json Downloads)**
+  Replaced direct `<a download>` links in `WorkerKycProfileDrawer.tsx` with `handleSafeFileAction` so View/Download checks the server response first, downloads with the proper extension via Blob URL, and shows a clear re-upload prompt if an older pre-fix file was wiped during an earlier deployment.
+  Files: `src/components/labour/WorkerKycProfileDrawer.tsx`
+
 - **2026-12-12 | Permanent Root KYC Storage Outside Standalone & Graceful Document Viewer**
   Added `src/lib/uploadPaths.ts` so `POST /api/upload/kyc`, `GET /api/files/[...path]`, and `GET /api/labour/[id]/dossier` resolve the true repository root outside `.next/standalone` (preventing `deploy-sr-books.sh` rebuilds from wiping uploaded KYC files), added URI-decoded lookup + R2 dossier fallback, added `View` / `Download` buttons to Edit Employee KYC fields, and added a clean missing-file notice in `/people` document preview modal.
   Files: `src/lib/uploadPaths.ts`, `src/app/api/upload/kyc/route.ts`, `src/app/api/files/[...path]/route.ts`, `src/app/api/labour/[id]/dossier/route.ts`, `src/app/people/page.tsx`

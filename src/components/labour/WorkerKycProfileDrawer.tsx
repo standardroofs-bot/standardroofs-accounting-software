@@ -241,6 +241,39 @@ export default function WorkerKycProfileDrawer({
 
   const empFilePrefix = `${worker.employeeCode || "EMP"}_${(worker.name || "Employee").replace(/\s+/g, "_")}`;
 
+  const handleSafeFileAction = async (
+    url: string,
+    mode: "view" | "download",
+    cleanDownload: string
+  ) => {
+    try {
+      const targetUrl = mode === "download" ? buildFileDownloadUrl(url, cleanDownload) : url;
+      const res = await fetch(targetUrl, { method: "GET", cache: "no-store" });
+      if (!res.ok) {
+        alert("Document file not found on server storage. It was likely removed during an earlier deployment before permanent storage was enabled — please click 'Replace' to re-upload it once.");
+        return;
+      }
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      if (mode === "view") {
+        window.open(blobUrl, "_blank", "noopener,noreferrer");
+      } else {
+        const extMatch = url.split("?")[0]?.match(/\.([a-zA-Z0-9]+)$/);
+        const ext = extMatch ? `.${extMatch[1].toLowerCase()}` : "";
+        const filename = ext && !cleanDownload.toLowerCase().endsWith(ext) ? `${cleanDownload}${ext}` : cleanDownload;
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
+    } catch {
+      alert("Unable to load document file. Please try again or re-upload via 'Replace'.");
+    }
+  };
+
   const renderDocActions = (
     docType:
       | "aadhaar"
@@ -268,23 +301,22 @@ export default function WorkerKycProfileDrawer({
       <div className="flex flex-wrap items-center gap-1.5 shrink-0">
         {url && (
           <>
-            <a
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold transition flex items-center gap-1"
+            <button
+              type="button"
+              onClick={() => handleSafeFileAction(url, "view", cleanDownload)}
+              className="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold transition flex items-center gap-1 cursor-pointer"
             >
               <ExternalLink size={12} />
               <span>View</span>
-            </a>
-            <a
-              href={buildFileDownloadUrl(url, cleanDownload)}
-              download={cleanDownload}
-              className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold transition flex items-center gap-1"
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSafeFileAction(url, "download", cleanDownload)}
+              className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold transition flex items-center gap-1 cursor-pointer"
             >
               <Download size={12} />
               <span>Download</span>
-            </a>
+            </button>
           </>
         )}
         <label className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 text-slate-700 dark:text-slate-300 text-[11px] font-bold transition cursor-pointer flex items-center gap-1">
