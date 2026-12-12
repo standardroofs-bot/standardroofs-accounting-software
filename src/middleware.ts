@@ -110,6 +110,16 @@ const ROUTE_MODULE_MAP: Record<string, ModuleKey> = {
   "/api/approvals": "approvals",
   "/e-sign": "esign",
   "/api/esign": "esign",
+  "/crm": "estimates",
+  "/api/crm": "estimates",
+  "/tasks": "projects",
+  "/api/tasks": "projects",
+  "/maintenance": "machines",
+  "/api/maintenance": "machines",
+  "/recruitment": "labour",
+  "/api/recruitment": "labour",
+  "/manufacturing": "inventory",
+  "/api/manufacturing": "inventory",
 };
 
 /**
