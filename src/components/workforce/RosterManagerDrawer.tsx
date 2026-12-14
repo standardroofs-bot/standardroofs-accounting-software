@@ -74,17 +74,23 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
             category: normalizeRosterCategory(e),
           }));
 
+        const normalizeContractorKey = (name: string) =>
+          String(name || "")
+            .toLowerCase()
+            .replace(/\bteam\b/g, "")
+            .replace(/[^a-z0-9]/g, "");
+
         const contractorMap = new Map<string, RosterWorker>();
         for (const w of workforce) {
           if (w.category === "CONTRACTOR_TEAM") {
-            const key = w.name.trim().toLowerCase();
-            if (!contractorMap.has(key)) contractorMap.set(key, w);
+            const key = normalizeContractorKey(w.name);
+            if (key && !contractorMap.has(key)) contractorMap.set(key, w);
           }
         }
         const nonContractorWorkforce = workforce.filter((w: RosterWorker) => w.category !== "CONTRACTOR_TEAM");
         if (Array.isArray(data.contractors)) {
           for (const c of data.contractors) {
-            const key = String(c.name || "").trim().toLowerCase();
+            const key = normalizeContractorKey(c.name || "");
             if (!key) continue;
             const row: RosterWorker = {
               id: c.id,
@@ -97,7 +103,10 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
               isContractorRecord: true,
             };
             const existing = contractorMap.get(key);
-            if (!existing || (row.employeeCode.startsWith("CONT-") && !existing.employeeCode.startsWith("CONT-"))) {
+            if (
+              !existing ||
+              (row.name.toLowerCase().includes("team") && !existing.name.toLowerCase().includes("team"))
+            ) {
               contractorMap.set(key, row);
             }
           }

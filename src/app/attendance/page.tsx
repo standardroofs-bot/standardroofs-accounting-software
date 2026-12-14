@@ -427,31 +427,29 @@ export default function AttendancePage() {
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
-  // Canonical 6 Contractor Teams + DB Contractors
-  const defaultContractorTeams = [
-    { id: "Nandeeshwaran Team", name: "Nandeeshwaran Team", code: "CONT-001", role: "Fabrication & Erection" },
-    { id: "Contractor Sakthi", name: "Contractor Sakthi", code: "CONT-002", role: "Sheeting & Purlin Crew" },
-    { id: "Prashop Team", name: "Prashop Team", code: "CONT-003", role: "Welding & Site Installation" },
-    { id: "Monier Suresh Team", name: "Monier Suresh Team", code: "CONT-004", role: "Heavy PEB Specialists" },
-    { id: "Suthish Team", name: "Suthish Team", code: "CONT-005", role: "Truss & Fabrication Work" },
-    { id: "Hydarali Team", name: "Hydarali Team", code: "CONT-006", role: "High-Roof Site Installation" },
-  ];
+  const normalizeContractorKey = (name: string) =>
+    String(name || "")
+      .toLowerCase()
+      .replace(/\bteam\b/g, "")
+      .replace(/[^a-z0-9]/g, "");
 
   const contractorTeamList = useMemo(() => {
-    const list = [...defaultContractorTeams];
-    const names = new Set(defaultContractorTeams.map((c) => c.name.toLowerCase()));
+    const map = new Map<string, { id: string; name: string; code: string; role: string }>();
     contractorsFromDb.forEach((c) => {
-      if (!names.has((c.name || "").toLowerCase())) {
-        list.push({
-          id: c.name,
-          name: c.name,
-          code: c.code || "CONT",
-          role: c.specialty || "Contractor Team",
-        });
-        names.add(c.name.toLowerCase());
+      const key = normalizeContractorKey(c.name || "");
+      if (!key) return;
+      const existing = map.get(key);
+      const entry = {
+        id: c.name,
+        name: c.name,
+        code: c.code || "CONT",
+        role: c.specialty || "Contractor Team",
+      };
+      if (!existing || (c.name.toLowerCase().includes("team") && !existing.name.toLowerCase().includes("team"))) {
+        map.set(key, entry);
       }
     });
-    return list;
+    return Array.from(map.values());
   }, [contractorsFromDb]);
 
   // Filters & Search
@@ -673,7 +671,13 @@ export default function AttendancePage() {
               if (data.activeCompany) {
                 setActiveCompany(data.activeCompany);
               }
-              setEmployees(data.employees || []);
+              setEmployees(
+                (data.employees || []).filter(
+                  (e: any) =>
+                    activeFilter !== "active" ||
+                    (e.isActive !== false && e.employmentStatus !== "INACTIVE" && e.employmentStatus !== "RELIEVED")
+                )
+              );
               setContractorLogs(data.contractorLogs || []);
               setContractorsFromDb(data.contractors || []);
               setHolidays(data.holidays || []);

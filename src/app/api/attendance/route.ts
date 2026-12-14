@@ -273,6 +273,26 @@ export async function GET(request: Request) {
       actorRole: resolveActorRoleLabel(l.actorEmail),
     }));
 
+    const normalizeContractorKey = (name: string) =>
+      String(name || "")
+        .toLowerCase()
+        .replace(/\bteam\b/g, "")
+        .replace(/[^a-z0-9]/g, "");
+    const dedupContractorsMap = new Map<string, any>();
+    for (const c of contractorList) {
+      const key = normalizeContractorKey(c.name || "");
+      if (!key) continue;
+      const existing = dedupContractorsMap.get(key);
+      if (
+        !existing ||
+        (String(c.name || "").toLowerCase().includes("team") &&
+          !String(existing.name || "").toLowerCase().includes("team"))
+      ) {
+        dedupContractorsMap.set(key, c);
+      }
+    }
+    const dedupedContractors = Array.from(dedupContractorsMap.values());
+
     return NextResponse.json({
       success: true,
       date: dateStr,
@@ -286,7 +306,7 @@ export async function GET(request: Request) {
         tagline: tenant.companyTagline,
       },
       employees: safeEmployees,
-      contractors: contractorList,
+      contractors: dedupedContractors,
       contractorLogs,
       holidays,
       leaveRequests,
@@ -315,7 +335,7 @@ export async function GET(request: Request) {
         siteBreakdown,
         totalHindiLabours: hindiLabours.length,
         activeHindiToday: activeHindi,
-        totalContractorTeams: contractorList.length,
+        totalContractorTeams: dedupedContractors.length,
         contractorHeadcountToday: contractorHeadcount,
         contractorsOnDate,
       },
