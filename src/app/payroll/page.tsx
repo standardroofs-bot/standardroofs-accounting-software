@@ -1974,6 +1974,7 @@ export default function StandardPayrollPage() {
                 month={run.month}
                 halfPeriod={run.halfPeriod}
                 status={run.status}
+                registerMode={registerMode}
               />
             </div>
           </div>

@@ -113,6 +113,21 @@ export default function WorkerKycProfileDrawer({
 }: Props) {
   const [activeTab, setActiveTab] = useState<"DOCS" | "BANK" | "EDUCATION" | "EXPERIENCE" | "WAGE">("DOCS");
   const [uploadingDoc, setUploadingDoc] = useState<string | null>(null);
+  const [fileFeedback, setFileFeedback] = useState<{
+    type: "error" | "success";
+    message: string;
+    docType?:
+      | "photo"
+      | "pan"
+      | "aadhaar"
+      | "driving_license"
+      | "bankPassbookDoc"
+      | "edu10thDoc"
+      | "edu12thDoc"
+      | "eduDegreeDoc"
+      | "experienceLetterDoc";
+    label?: string;
+  } | null>(null);
   const [showSalaryHistory, setShowSalaryHistory] = useState(false);
   const [customDocLabel, setCustomDocLabel] = useState("");
   const [vaultDocs, setVaultDocs] = useState<Array<{ id?: string; label: string; url: string; fileName?: string; ext?: string; uploadedAt?: string }>>(() => {
@@ -201,13 +216,14 @@ export default function WorkerKycProfileDrawer({
       });
       const data = await res.json();
       if (data.success) {
+        setFileFeedback({ type: "success", message: "Document uploaded and saved to persistent storage." });
         onRefresh();
       } else {
-        alert(data.error || "Failed to upload document.");
+        setFileFeedback({ type: "error", message: data.error || "Failed to upload document.", docType });
       }
     } catch (err: any) {
       console.error("Upload error:", err);
-      alert("Error uploading file.");
+      setFileFeedback({ type: "error", message: "Error uploading file. Please try again.", docType });
     } finally {
       setUploadingDoc(null);
     }
@@ -244,13 +260,35 @@ export default function WorkerKycProfileDrawer({
   const handleSafeFileAction = async (
     url: string,
     mode: "view" | "download",
-    cleanDownload: string
+    cleanDownload: string,
+    docType?:
+      | "photo"
+      | "pan"
+      | "aadhaar"
+      | "driving_license"
+      | "bankPassbookDoc"
+      | "edu10thDoc"
+      | "edu12thDoc"
+      | "eduDegreeDoc"
+      | "experienceLetterDoc",
+    label?: string
   ) => {
     try {
+      setFileFeedback(null);
       const targetUrl = mode === "download" ? buildFileDownloadUrl(url, cleanDownload) : url;
       const res = await fetch(targetUrl, { method: "GET", cache: "no-store" });
       if (!res.ok) {
-        alert("Document file not found on server storage. It was likely removed during an earlier deployment before permanent storage was enabled — please click 'Replace' to re-upload it once.");
+        let errMsg = "Document file not found on server storage. Please re-upload this document once to save it permanently.";
+        try {
+          const errJson = await res.json();
+          if (errJson?.error) errMsg = errJson.error;
+        } catch {}
+        setFileFeedback({
+          type: "error",
+          message: errMsg,
+          docType,
+          label: label || "Document",
+        });
         return;
       }
       const blob = await res.blob();
@@ -270,7 +308,12 @@ export default function WorkerKycProfileDrawer({
       }
       setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
     } catch {
-      alert("Unable to load document file. Please try again or re-upload via 'Replace'.");
+      setFileFeedback({
+        type: "error",
+        message: "Unable to load document file. Please re-upload or replace the document below.",
+        docType,
+        label: label || "Document",
+      });
     }
   };
 
@@ -303,7 +346,7 @@ export default function WorkerKycProfileDrawer({
           <>
             <button
               type="button"
-              onClick={() => handleSafeFileAction(url, "view", cleanDownload)}
+              onClick={() => handleSafeFileAction(url, "view", cleanDownload, docType, downloadLabel)}
               className="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold transition flex items-center gap-1 cursor-pointer"
             >
               <ExternalLink size={12} />
@@ -311,7 +354,7 @@ export default function WorkerKycProfileDrawer({
             </button>
             <button
               type="button"
-              onClick={() => handleSafeFileAction(url, "download", cleanDownload)}
+              onClick={() => handleSafeFileAction(url, "download", cleanDownload, docType, downloadLabel)}
               className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold transition flex items-center gap-1 cursor-pointer"
             >
               <Download size={12} />
@@ -644,6 +687,49 @@ export default function WorkerKycProfileDrawer({
             </button>
           </div>
         </div>
+
+        {fileFeedback && (
+          <div
+            className={`mx-5 mt-3 px-3.5 py-2.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+              fileFeedback.type === "error"
+                ? "bg-amber-50 border-amber-300 text-amber-900 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-200"
+                : "bg-emerald-50 border-emerald-300 text-emerald-900 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-200"
+            }`}
+          >
+            <div className="flex-1 min-w-[200px]">
+              <span className="font-bold">{fileFeedback.label ? `${fileFeedback.label}: ` : ""}</span>
+              <span>{fileFeedback.message}</span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {fileFeedback.type === "error" && fileFeedback.docType && (
+                <label className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] cursor-pointer flex items-center gap-1.5 shadow-xs">
+                  <Upload size={12} />
+                  <span>{uploadingDoc === fileFeedback.docType ? "Uploading..." : "Re-upload / Replace Document"}</span>
+                  <input
+                    type="file"
+                    accept=".png,.jpg,.jpeg,.webp,.pdf"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f && fileFeedback.docType) {
+                        handleQuickUpload(fileFeedback.docType, f);
+                      }
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              )}
+              <button
+                type="button"
+                onClick={() => setFileFeedback(null)}
+                className="p-1 rounded-lg hover:bg-black/5 cursor-pointer"
+                aria-label="Dismiss notice"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Navigation Tabs */}
         <div className="flex items-center gap-1.5 px-5 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-850 text-xs font-bold overflow-x-auto">

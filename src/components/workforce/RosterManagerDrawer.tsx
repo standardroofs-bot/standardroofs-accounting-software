@@ -28,6 +28,15 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
   const [categoryTab, setCategoryTab] = useState<"ALL" | "OFFICE_STAFF" | "TAMIL_LABOUR" | "HINDI_LABOUR">("ALL");
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
+  const normalizeRosterCategory = (w: RosterWorker): "OFFICE_STAFF" | "TAMIL_LABOUR" | "HINDI_LABOUR" => {
+    const code = String(w.employeeCode || "").toUpperCase();
+    if (w.category === "OFFICE_STAFF" || code.startsWith("SR-") || code.startsWith("SRE-")) {
+      return "OFFICE_STAFF";
+    }
+    if (w.category === "TAMIL_LABOUR") return "TAMIL_LABOUR";
+    return "HINDI_LABOUR";
+  };
+
   const loadRoster = async () => {
     try {
       setLoading(true);
@@ -39,11 +48,19 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
       if (!res.ok) return;
       const data = await res.json();
       if (data?.success && Array.isArray(data.employees)) {
-        const workforce = data.employees.filter(
-          (e: RosterWorker) =>
-            (e.category === "OFFICE_STAFF" || e.category === "TAMIL_LABOUR" || e.category === "HINDI_LABOUR") &&
-            !["SR-CEO", "SR-CTO"].includes(String(e.employeeCode || "").toUpperCase())
-        );
+        const workforce = data.employees
+          .filter(
+            (e: RosterWorker) =>
+              (e.category === "OFFICE_STAFF" ||
+                e.category === "TAMIL_LABOUR" ||
+                e.category === "HINDI_LABOUR" ||
+                /^SRE?-/i.test(String(e.employeeCode || ""))) &&
+              !["SR-CEO", "SR-CTO"].includes(String(e.employeeCode || "").toUpperCase())
+          )
+          .map((e: RosterWorker) => ({
+            ...e,
+            category: normalizeRosterCategory(e),
+          }));
         setWorkers(workforce);
       }
     } catch {
@@ -106,14 +123,18 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
   const counts = useMemo(() => {
     const active = workers.filter((w) => w.isActive !== false).length;
     const inactive = workers.length - active;
-    return { total: workers.length, active, inactive };
+    const office = workers.filter((w) => normalizeRosterCategory(w) === "OFFICE_STAFF").length;
+    const tamil = workers.filter((w) => normalizeRosterCategory(w) === "TAMIL_LABOUR").length;
+    const hindi = workers.filter((w) => normalizeRosterCategory(w) === "HINDI_LABOUR").length;
+    return { total: workers.length, active, inactive, office, tamil, hindi };
   }, [workers]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return workers.filter((w) => {
       const isAct = w.isActive !== false;
-      if (categoryTab !== "ALL" && w.category !== categoryTab) return false;
+      const effCat = normalizeRosterCategory(w);
+      if (categoryTab !== "ALL" && effCat !== categoryTab) return false;
       if (statusTab === "active" && !isAct) return false;
       if (statusTab === "inactive" && isAct) return false;
       if (!q) return true;
@@ -171,10 +192,10 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
           <div className="flex flex-wrap items-center gap-1">
             {(
               [
-                { key: "ALL", label: "All Teams" },
-                { key: "OFFICE_STAFF", label: "Office Staff" },
-                { key: "TAMIL_LABOUR", label: "Tamil Labour" },
-                { key: "HINDI_LABOUR", label: "Hindi Crew" },
+                { key: "ALL", label: `All Teams (${counts.total})` },
+                { key: "OFFICE_STAFF", label: `Office Staff (${counts.office})` },
+                { key: "TAMIL_LABOUR", label: `Tamil Labour (${counts.tamil})` },
+                { key: "HINDI_LABOUR", label: `Hindi Crew (${counts.hindi})` },
               ] as const
             ).map((cat) => (
               <button
@@ -254,7 +275,13 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
                       </span>
                     </div>
                     <div className="text-[10.5px] text-slate-500 mt-0.5 flex items-center gap-2">
-                      <span>{w.category === "TAMIL_LABOUR" ? "Tamil Labour" : "Hindi Crew"}</span>
+                      <span>
+                        {normalizeRosterCategory(w) === "OFFICE_STAFF"
+                          ? "Office Staff"
+                          : normalizeRosterCategory(w) === "TAMIL_LABOUR"
+                          ? "Tamil Labour"
+                          : "Hindi Crew"}
+                      </span>
                       {(w.designation || w.role) && <span>• {w.designation || w.role}</span>}
                     </div>
                   </div>

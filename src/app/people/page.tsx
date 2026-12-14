@@ -380,8 +380,16 @@ export default function LabourWorkforceMasterPage() {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showAddEditModal, setShowAddEditModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [docPreview, setDocPreview] = useState<{ label: string; url: string; downloadName: string } | null>(null);
+  const [docPreview, setDocPreview] = useState<{
+    label: string;
+    url: string;
+    downloadName: string;
+    docType?: string;
+    workerId?: string;
+    employeeCode?: string;
+  } | null>(null);
   const [docPreviewStatus, setDocPreviewStatus] = useState<"loading" | "ok" | "missing">("loading");
+  const [docReuploading, setDocReuploading] = useState(false);
   const [reportPreview, setReportPreview] = useState<ReportPreviewConfig | null>(null);
 
   useEffect(() => {
@@ -2240,6 +2248,7 @@ export default function LabourWorkforceMasterPage() {
                           {[
                             {
                               label: "Aadhaar Card",
+                              docType: "aadhaar",
                               ok: hasId,
                               url: sw.aadhaarDocUrl || "",
                               dlName: `${sw.employeeCode || sw.name}_Aadhaar`,
@@ -2251,6 +2260,7 @@ export default function LabourWorkforceMasterPage() {
                             },
                             {
                               label: "PAN Card",
+                              docType: "pan",
                               ok: Boolean(sw.panDocUrl || sw.panNumber),
                               url: sw.panDocUrl || "",
                               dlName: `${sw.employeeCode || sw.name}_PAN`,
@@ -2258,6 +2268,7 @@ export default function LabourWorkforceMasterPage() {
                             },
                             {
                               label: "Driving License",
+                              docType: "driving_license",
                               ok: Boolean(sw.drivingLicenseDocUrl || sw.drivingLicenseNumber),
                               url: sw.drivingLicenseDocUrl || "",
                               dlName: `${sw.employeeCode || sw.name}_DL`,
@@ -2265,6 +2276,7 @@ export default function LabourWorkforceMasterPage() {
                             },
                             {
                               label: "Bank Proof",
+                              docType: "bankPassbookDoc",
                               ok: hasBank,
                               url: sw.bankPassbookDoc || "",
                               dlName: `${sw.employeeCode || sw.name}_BankProof`,
@@ -2300,18 +2312,58 @@ export default function LabourWorkforceMasterPage() {
                                           label: `${sw.name} — ${item.label}`,
                                           url: item.url,
                                           downloadName: item.dlName,
+                                          docType: (item as any).docType,
+                                          workerId: sw.id,
+                                          employeeCode: sw.employeeCode,
                                         })
                                       }
                                       className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold text-[10.5px] cursor-pointer"
                                     >
                                       View
                                     </button>
-                                    <a
-                                      href={`${item.url}${item.url.includes("?") ? "&" : "?"}download=1&filename=${encodeURIComponent(item.dlName)}`}
-                                      className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold text-[10.5px]"
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        try {
+                                          const dlUrl = `${item.url}${item.url.includes("?") ? "&" : "?"}download=1&filename=${encodeURIComponent(item.dlName)}`;
+                                          const res = await fetch(dlUrl, { method: "GET", cache: "no-store" });
+                                          if (!res.ok) {
+                                            setDocPreview({
+                                              label: `${sw.name} — ${item.label}`,
+                                              url: item.url,
+                                              downloadName: item.dlName,
+                                              docType: (item as any).docType,
+                                              workerId: sw.id,
+                                              employeeCode: sw.employeeCode,
+                                            });
+                                            return;
+                                          }
+                                          const blob = await res.blob();
+                                          const blobUrl = URL.createObjectURL(blob);
+                                          const extMatch = item.url.split("?")[0]?.match(/\.([a-zA-Z0-9]+)$/);
+                                          const ext = extMatch ? `.${extMatch[1].toLowerCase()}` : "";
+                                          const a = document.createElement("a");
+                                          a.href = blobUrl;
+                                          a.download = ext && !item.dlName.toLowerCase().endsWith(ext) ? `${item.dlName}${ext}` : item.dlName;
+                                          document.body.appendChild(a);
+                                          a.click();
+                                          a.remove();
+                                          setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
+                                        } catch {
+                                          setDocPreview({
+                                            label: `${sw.name} — ${item.label}`,
+                                            url: item.url,
+                                            downloadName: item.dlName,
+                                            docType: (item as any).docType,
+                                            workerId: sw.id,
+                                            employeeCode: sw.employeeCode,
+                                          });
+                                        }
+                                      }}
+                                      className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold text-[10.5px] cursor-pointer"
                                     >
                                       Download
-                                    </a>
+                                    </button>
                                   </>
                                 ) : (
                                   <span
@@ -3874,13 +3926,47 @@ export default function LabourWorkforceMasterPage() {
               {docPreviewStatus === "loading" ? (
                 <div className="text-sm font-semibold text-slate-500">Loading document preview...</div>
               ) : docPreviewStatus === "missing" ? (
-                <div className="max-w-md text-center bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded-2xl p-6 shadow-sm space-y-2">
+                <div className="max-w-md text-center bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 rounded-2xl p-6 shadow-sm space-y-3">
                   <p className="text-sm font-bold text-amber-700 dark:text-amber-400">
                     Document file not found on server storage
                   </p>
                   <p className="text-xs text-slate-600 dark:text-slate-400">
-                    This file was previously uploaded inside temporary standalone storage before a deployment rebuild. Please re-upload the document once — all new uploads are now saved permanently outside <code className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">.next/standalone</code>.
+                    This file was previously uploaded inside temporary standalone storage before a deployment rebuild. Re-upload it once below — all new uploads are saved permanently outside <code className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">.next/standalone</code>.
                   </p>
+                  {docPreview.docType && docPreview.workerId && (
+                    <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer shadow-xs">
+                      <Upload size={14} />
+                      <span>{docReuploading ? "Uploading..." : "Re-upload / Replace Document"}</span>
+                      <input
+                        type="file"
+                        accept=".png,.jpg,.jpeg,.webp,.pdf"
+                        className="hidden"
+                        disabled={docReuploading}
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          if (!f || !docPreview.docType || !docPreview.workerId) return;
+                          try {
+                            setDocReuploading(true);
+                            const fd = new FormData();
+                            fd.append("file", f);
+                            fd.append("documentType", docPreview.docType);
+                            fd.append("employeeId", docPreview.workerId);
+                            if (docPreview.employeeCode) fd.append("employeeCode", docPreview.employeeCode);
+                            const res = await fetch("/api/upload/kyc", { method: "POST", body: fd });
+                            const json = await res.json();
+                            if (json?.success && json?.url) {
+                              setDocPreview((prev) => (prev ? { ...prev, url: json.url } : null));
+                              setDocPreviewStatus("ok");
+                              fetchWorkers();
+                            }
+                          } finally {
+                            setDocReuploading(false);
+                            e.target.value = "";
+                          }
+                        }}
+                      />
+                    </label>
+                  )}
                 </div>
               ) : docPreview.url.toLowerCase().includes(".pdf") ? (
                 <iframe

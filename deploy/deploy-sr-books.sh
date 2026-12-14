@@ -16,7 +16,10 @@ npx prisma generate
 echo "[deploy] Building Next.js standalone bundle..."
 npx next build
 
-echo "[deploy] Refreshing standalone static & public assets (preserving .env*)..."
+echo "[deploy] Ensuring persistent uploads/kyc directory exists (never wiped)..."
+mkdir -p "$APP_DIR/uploads/kyc"
+
+echo "[deploy] Refreshing standalone static & public assets (preserving .env* and uploads/)..."
 rm -rf .next/standalone/.next/static .next/standalone/public
 node scripts/copy-standalone-assets.mjs
 

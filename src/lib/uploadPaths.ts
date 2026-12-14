@@ -45,12 +45,14 @@ export function resolveUploadFile(segments: string[]): {
     new Set([
       path.resolve(projectRoot, "uploads"),
       path.resolve(projectRoot, "public", "uploads"),
-      path.resolve(cwd, "public", "uploads"),
+      path.resolve(projectRoot, ".next", "standalone", "uploads"),
+      path.resolve(projectRoot, ".next", "standalone", "public", "uploads"),
       path.resolve(cwd, "uploads"),
-      path.resolve(cwd, "..", "public", "uploads"),
+      path.resolve(cwd, "public", "uploads"),
       path.resolve(cwd, "..", "uploads"),
-      path.resolve(cwd, "..", "..", "public", "uploads"),
+      path.resolve(cwd, "..", "public", "uploads"),
       path.resolve(cwd, "..", "..", "uploads"),
+      path.resolve(cwd, "..", "..", "public", "uploads"),
     ])
   );
 

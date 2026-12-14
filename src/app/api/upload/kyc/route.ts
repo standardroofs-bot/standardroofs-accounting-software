@@ -63,7 +63,10 @@ export async function POST(request: Request) {
         buffer,
         file.type || "application/octet-stream"
       );
-    } else {
+    }
+
+    // Always persist a copy into persistent root uploads/kyc outside .next/standalone
+    try {
       const uploadDirs = getUploadWriteDirs("kyc");
       for (const uploadDir of uploadDirs) {
         if (!fs.existsSync(uploadDir)) {
@@ -71,6 +74,8 @@ export async function POST(request: Request) {
         }
         fs.writeFileSync(path.join(uploadDir, filename), buffer);
       }
+    } catch (diskErr) {
+      if (!isR2Configured()) throw diskErr;
     }
     const publicUrl = `/api/files/kyc/${filename}`;
 

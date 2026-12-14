@@ -523,7 +523,7 @@ export async function GET(request: Request) {
     const incentiveTotal = Math.round(
       empPayrollItems
         .filter((p) => p.payrollRun?.status === "APPROVED" || p.payrollRun?.status === "PAID")
-        .reduce((s, p) => s + Number(p.performanceIncentive || 0) + Number(p.otAndIncentive || 0), 0) * 100
+        .reduce((s, p) => s + Number(p.performanceIncentive || 0), 0) * 100
     ) / 100;
 
     const advancesList = [

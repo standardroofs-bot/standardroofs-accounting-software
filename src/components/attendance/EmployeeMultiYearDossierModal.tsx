@@ -103,7 +103,11 @@ export default function EmployeeMultiYearDossierModal({
 
   const currentYearData = dossierData?.yearlyData?.[activeYear];
   const activeMonthData = currentYearData?.months?.[selectedMonthIndex];
-  const isOffice = employee.category === "OFFICE_STAFF";
+  const codeUpper = String(employee.employeeCode || employee.empCode || "").toUpperCase();
+  const isOffice =
+    employee.category === "OFFICE_STAFF" ||
+    codeUpper.startsWith("SR-") ||
+    codeUpper.startsWith("SRE-");
 
   // Exact HRIS calendar math for selected activeYear (Standard Roofs 6-Day Work Week Rule)
   const yearNum = parseInt(activeYear, 10);
@@ -444,6 +448,30 @@ export default function EmployeeMultiYearDossierModal({
       totalOt += Number(r.otHours || 0);
       const dayAdvance = Math.max(Number(r.dailyAdvance || 0), advanceByDate.get(dStr) || 0);
 
+      if (isOffice) {
+        const permMins = Number(r.permissionMinutes || 0);
+        const otHrs = Number(r.otHours || 0);
+        const permOtParts: string[] = [];
+        if (permMins > 0) permOtParts.push(`${permMins}m Perm`);
+        if (otHrs > 0) permOtParts.push(`+${otHrs}h OT`);
+        const isPresentLike = ["P", "H", "1H", "PL"].includes(String(r.status || "").toUpperCase());
+        const inOutTime = isPresentLike
+          ? `${r.inTime || "09:00 AM"} – ${r.outTime || "07:00 PM"}`
+          : "—";
+
+        return {
+          Date: dStr,
+          Day: dayName,
+          Month: monthLabel,
+          Status: r.status,
+          "In / Out Time": inOutTime,
+          "Permission / OT": permOtParts.length > 0 ? permOtParts.join(" • ") : "—",
+          "Advance (₹)": dayAdvance,
+          "Earned Pay (₹)": wageEarned,
+          _raw: r,
+        };
+      }
+
       return {
         Date: dStr,
         Day: dayName,
@@ -468,19 +496,33 @@ export default function EmployeeMultiYearDossierModal({
         const monthLabel = Number.isNaN(dtObj.getTime())
           ? "—"
           : dtObj.toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
-        rows.push({
-          Date: dStr,
-          Day: dayName,
-          Month: monthLabel,
-          Status: "ADV",
-          "Morning Site (AM)": "—",
-          "Evening Site (PM)": "—",
-          "Split Day": "No",
-          "OT Hours": 0,
-          "Advance (₹)": advAmt,
-          "Wage Earned (₹)": 0,
-          _raw: { date: dStr, status: "ADV" },
-        });
+        if (isOffice) {
+          rows.push({
+            Date: dStr,
+            Day: dayName,
+            Month: monthLabel,
+            Status: "ADV",
+            "In / Out Time": "—",
+            "Permission / OT": "—",
+            "Advance (₹)": advAmt,
+            "Earned Pay (₹)": 0,
+            _raw: { date: dStr, status: "ADV" },
+          });
+        } else {
+          rows.push({
+            Date: dStr,
+            Day: dayName,
+            Month: monthLabel,
+            Status: "ADV",
+            "Morning Site (AM)": "—",
+            "Evening Site (PM)": "—",
+            "Split Day": "No",
+            "OT Hours": 0,
+            "Advance (₹)": advAmt,
+            "Wage Earned (₹)": 0,
+            _raw: { date: dStr, status: "ADV" },
+          });
+        }
       }
     });
     rows.sort((a, b) => a.Date.localeCompare(b.Date));
@@ -533,24 +575,36 @@ export default function EmployeeMultiYearDossierModal({
   const openDrillDownPreview = () => {
     if (!dossierData || !employee) return;
     const cleanRows = periodData.rows.map(({ _raw, ...rest }) => rest);
+    const roleLabel = employee.designation || employee.role || (isOffice ? "Office Staff" : "Worker");
     const kpis: Array<{ label: string; value: string | number }> = [
-      { label: "Name & Role", value: `${employee.name} (${employee.designation || employee.role || "Worker"})` },
+      { label: "Name & Role", value: `${employee.name} (${roleLabel})` },
       { label: "Days Worked", value: isContractorTeam ? `${periodData.daysWorked} Headcount-Days` : `${periodData.daysWorked} Days` },
       { label: "Total OT Hours", value: `${periodData.totalOt}h` },
-      { label: "Per-Day Wage", value: formatINR(periodData.effectiveRate) },
-      { label: "Earned Wages", value: formatINR(periodData.earnedWages) },
+      { label: isOffice ? "Effective Daily Rate" : "Per-Day Wage", value: formatINR(periodData.effectiveRate) },
+      { label: isOffice ? "Earned Salary" : "Earned Wages", value: formatINR(periodData.earnedWages) },
       ...(periodData.incentive > 0 ? [{ label: "Incentive", value: formatINR(periodData.incentive) }] : []),
       { label: "Advance Deducted", value: formatINR(periodData.totalAdvance) },
       { label: "Net Payable", value: formatINR(periodData.netPayable) },
       { label: "Total Cost to Company", value: formatINR(periodData.totalCostToCompany) },
     ];
     setPreviewCfg({
-      title: `Labour Site & Earnings Report — ${employee.name} (${employee.employeeCode})`,
-      subtitle: `Period: ${periodData.periodTitle} • Sites Worked: ${periodData.uniqueSites.join(", ") || "—"}`,
-      filename: `Labour_Report_${employee.employeeCode}_${downloadPeriod}_${activeYear}`,
-      sheetName: "LabourSiteReport",
+      title: isOffice
+        ? `Office Staff Attendance & Salary Report — ${employee.name} (${employee.employeeCode})`
+        : `Labour Site & Deployment Report — ${employee.name} (${employee.employeeCode})`,
+      subtitle: isOffice
+        ? `Period: ${periodData.periodTitle} • Role: ${roleLabel}`
+        : `Period: ${periodData.periodTitle} • Sites Worked: ${periodData.uniqueSites.join(", ") || "—"}`,
+      filename: isOffice
+        ? `Office_Staff_Report_${employee.employeeCode}_${downloadPeriod}_${activeYear}`
+        : `Labour_Report_${employee.employeeCode}_${downloadPeriod}_${activeYear}`,
+      sheetName: isOffice ? "OfficeStaffReport" : "LabourSiteReport",
       summaryKpis: kpis,
-      columns: cleanRows.length > 0 ? Object.keys(cleanRows[0]) : ["Date", "Day", "Month", "Status", "Morning Site (AM)", "Evening Site (PM)", "Split Day", "OT Hours", "Advance (₹)", "Wage Earned (₹)"],
+      columns:
+        cleanRows.length > 0
+          ? Object.keys(cleanRows[0])
+          : isOffice
+          ? ["Date", "Day", "Month", "Status", "In / Out Time", "Permission / OT", "Advance (₹)", "Earned Pay (₹)"]
+          : ["Date", "Day", "Month", "Status", "Morning Site (AM)", "Evening Site (PM)", "Split Day", "OT Hours", "Advance (₹)", "Wage Earned (₹)"],
       rows: cleanRows,
     });
   };
@@ -974,15 +1028,27 @@ export default function EmployeeMultiYearDossierModal({
                     <span className="text-[10px] text-emerald-600 block mt-0.5 truncate">{periodData.periodTitle}</span>
                   </div>
 
-                  <div className="p-3 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 text-center">
-                    <span className="text-[10px] uppercase font-bold text-blue-700 dark:text-blue-300 block">Currently Assigned</span>
-                    <span className="text-xs font-black text-blue-700 block mt-1 truncate" title={periodData.currentSite}>
-                      {periodData.currentSite}
-                    </span>
-                    <span className="text-[10px] text-blue-500 block mt-0.5 truncate" title={periodData.pastSites}>
-                      Past: {periodData.pastSites}
-                    </span>
-                  </div>
+                  {isOffice ? (
+                    <div className="p-3 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 text-center">
+                      <span className="text-[10px] uppercase font-bold text-blue-700 dark:text-blue-300 block">Department &amp; Role</span>
+                      <span className="text-xs font-black text-blue-700 block mt-1 truncate">
+                        {employee.designation || employee.role || "Office Staff"}
+                      </span>
+                      <span className="text-[10px] text-blue-500 block mt-0.5 truncate">
+                        Office Staff
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="p-3 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 text-center">
+                      <span className="text-[10px] uppercase font-bold text-blue-700 dark:text-blue-300 block">Currently Assigned</span>
+                      <span className="text-xs font-black text-blue-700 block mt-1 truncate" title={periodData.currentSite}>
+                        {periodData.currentSite}
+                      </span>
+                      <span className="text-[10px] text-blue-500 block mt-0.5 truncate" title={periodData.pastSites}>
+                        Past: {periodData.pastSites}
+                      </span>
+                    </div>
+                  )}
 
                   {!isContractorTeam && (
                     <>
@@ -1035,25 +1101,42 @@ export default function EmployeeMultiYearDossierModal({
                 <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
                   <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                      Date-by-Date Work &amp; Site Log ({periodData.periodTitle}) — {periodData.rows.length} record(s)
+                      {isOffice
+                        ? `Date-by-Date Attendance & Salary Log (${periodData.periodTitle}) — ${periodData.rows.length} record(s)`
+                        : `Date-by-Date Work & Site Log (${periodData.periodTitle}) — ${periodData.rows.length} record(s)`}
                     </span>
-                    <span className="text-[11px] font-semibold text-slate-500">
-                      Sites: {periodData.uniqueSites.join(", ") || "—"}
-                    </span>
+                    {!isOffice && (
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        Sites: {periodData.uniqueSites.join(", ") || "—"}
+                      </span>
+                    )}
                   </div>
                   <div className="max-h-64 overflow-y-auto">
                     <table className="w-full text-left text-xs">
                       <thead className="sticky top-0 bg-slate-100 dark:bg-slate-800 text-[10px] uppercase font-bold text-slate-500">
-                        <tr>
-                          <th className="py-2 px-3">Date</th>
-                          <th className="py-2 px-2">Day</th>
-                          <th className="py-2 px-2">Status</th>
-                          <th className="py-2 px-3">Morning Site (AM)</th>
-                          <th className="py-2 px-3">Evening Site (PM)</th>
-                          <th className="py-2 px-2">OT</th>
-                          <th className="py-2 px-2 text-right">Advance</th>
-                          {!isContractorTeam && <th className="py-2 px-3 text-right">Earned</th>}
-                        </tr>
+                        {isOffice ? (
+                          <tr>
+                            <th className="py-2 px-3">Date</th>
+                            <th className="py-2 px-2">Day</th>
+                            <th className="py-2 px-2">Month</th>
+                            <th className="py-2 px-2">Status</th>
+                            <th className="py-2 px-3">In / Out Time</th>
+                            <th className="py-2 px-3">Permission / OT</th>
+                            <th className="py-2 px-2 text-right">Advance (₹)</th>
+                            <th className="py-2 px-3 text-right">Earned Pay (₹)</th>
+                          </tr>
+                        ) : (
+                          <tr>
+                            <th className="py-2 px-3">Date</th>
+                            <th className="py-2 px-2">Day</th>
+                            <th className="py-2 px-2">Status</th>
+                            <th className="py-2 px-3">Morning Site (AM)</th>
+                            <th className="py-2 px-3">Evening Site (PM)</th>
+                            <th className="py-2 px-2">OT</th>
+                            <th className="py-2 px-2 text-right">Advance</th>
+                            {!isContractorTeam && <th className="py-2 px-3 text-right">Earned</th>}
+                          </tr>
+                        )}
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                         {periodData.rows.length === 0 ? (
@@ -1062,8 +1145,25 @@ export default function EmployeeMultiYearDossierModal({
                               No attendance records in {periodData.periodTitle}. Try switching Year/Month or FY.
                             </td>
                           </tr>
+                        ) : isOffice ? (
+                          periodData.rows.map((r: any, idx) => (
+                            <tr key={`${r.Date}-${idx}`} className="hover:bg-slate-50/70">
+                              <td className="py-1.5 px-3 font-mono font-bold text-slate-800">{r.Date}</td>
+                              <td className="py-1.5 px-2 text-slate-500">{r.Day}</td>
+                              <td className="py-1.5 px-2 text-slate-500">{r.Month}</td>
+                              <td className="py-1.5 px-2 font-black">{r.Status}</td>
+                              <td className="py-1.5 px-3 font-mono text-slate-700">{r["In / Out Time"]}</td>
+                              <td className="py-1.5 px-3 text-slate-700">{r["Permission / OT"]}</td>
+                              <td className="py-1.5 px-2 text-right font-mono text-rose-600">
+                                {r["Advance (₹)"] > 0 ? formatINR(r["Advance (₹)"]) : "—"}
+                              </td>
+                              <td className="py-1.5 px-3 text-right font-mono font-bold text-emerald-700">
+                                {formatINR(r["Earned Pay (₹)"])}
+                              </td>
+                            </tr>
+                          ))
                         ) : (
-                          periodData.rows.map((r, idx) => (
+                          periodData.rows.map((r: any, idx) => (
                             <tr key={`${r.Date}-${idx}`} className="hover:bg-slate-50/70">
                               <td className="py-1.5 px-3 font-mono font-bold text-slate-800">{r.Date}</td>
                               <td className="py-1.5 px-2 text-slate-500">{r.Day}</td>
@@ -1071,7 +1171,7 @@ export default function EmployeeMultiYearDossierModal({
                               <td className="py-1.5 px-3 font-semibold text-slate-700">{r["Morning Site (AM)"]}</td>
                               <td className="py-1.5 px-3 font-semibold text-slate-700">
                                 {r["Evening Site (PM)"]}
-                                {r["Split Day"].startsWith("Yes") && (
+                                {String(r["Split Day"] || "").startsWith("Yes") && (
                                   <span className="ml-1.5 text-[9.5px] px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 font-bold">Split</span>
                                 )}
                               </td>

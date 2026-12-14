@@ -73,10 +73,24 @@ export async function GET(
       try {
         fileBuffer = await getFromR2(r2Key);
       } catch {
-        return NextResponse.json({ success: false, error: "File not found." }, { status: 404 });
+        return NextResponse.json(
+          {
+            success: false,
+            missingFile: true,
+            error: "Document file not found on disk. Please re-upload this document.",
+          },
+          { status: 404 }
+        );
       }
     } else {
-      return NextResponse.json({ success: false, error: "File not found." }, { status: 404 });
+      return NextResponse.json(
+        {
+          success: false,
+          missingFile: true,
+          error: "Document file not found on disk. Please re-upload this document.",
+        },
+        { status: 404 }
+      );
     }
 
     const isDownload = searchParams.get("download") === "1" || searchParams.get("download") === "true";

@@ -50,11 +50,26 @@ export interface BrandedPayslipItem {
     accountNumber?: string | null;
     ifscCode?: string | null;
     aadharNumber?: string | null;
+    panNumber?: string | null;
     joiningDate?: string | null;
     designation?: string | null;
     role?: string | null;
+    category?: string | null;
     baseLocation?: string | null;
     companyUnit?: string | null;
+  } | null;
+  isDailyRate?: boolean;
+  payCycle?: string;
+  actualMarkedDays?: number;
+  earnedTillDate?: number;
+  projectedPaidDays?: number;
+  projectedGrossSalary?: number;
+  actualLopDays?: number;
+  attendanceSummary?: {
+    absentCount?: number;
+    markedPayableSoFar?: number;
+    projectedPayableDays?: number;
+    totalRecords?: number;
   } | null;
 }
 
@@ -140,6 +155,7 @@ export function BrandedPayslip({
   status,
   serialNo,
   slipIndex,
+  registerMode = "accrued",
 }: {
   item: BrandedPayslipItem;
   run?: BrandedPayslipRun;
@@ -148,6 +164,7 @@ export function BrandedPayslip({
   status?: string;
   serialNo?: number;
   slipIndex?: number;
+  registerMode?: "accrued" | "projected";
 }) {
   const effectiveRun: BrandedPayslipRun = run || {
     month: month || "2026-11",
@@ -168,7 +185,52 @@ export function BrandedPayslip({
   const isDriver = roleStr.toLowerCase().includes("driver");
   const showVehicle = isDriver || Number(item.vehicleAllowance || 0) > 0;
 
-  const grossEarned = Number(item.grossSalary || 0);
+  const isDailyBasis = Boolean(item.isDailyRate || item.payCycle === "DAILY" || item.category === "LABOUR");
+  const payBasisLabel = isDailyBasis
+    ? `Per-Day Rate ${formatINR(item.baseRate)}/day`
+    : `Fixed Monthly ${formatINR(item.baseRate)}/mo`;
+
+  const deptLabel =
+    item.category === "OFFICE" || item.employee?.category === "OFFICE_STAFF"
+      ? `Office Staff — ${isInvi ? "Invi Creation" : "Standard Roofs"}`
+      : item.employee?.category === "TAMIL_LABOUR"
+      ? `Tamil Labour — ${isInvi ? "Invi Creation" : "Standard Roofs"}`
+      : item.employee?.category === "HINDI_LABOUR"
+      ? `Hindi Crew — ${isInvi ? "Invi Creation" : "Standard Roofs"}`
+      : companyName;
+
+  const rawAcct = (item.employee?.accountNumber || "").trim();
+  const maskedAcct = rawAcct
+    ? rawAcct.length > 4
+      ? `••${rawAcct.slice(-4)}`
+      : rawAcct
+    : "";
+  const bankDisplay = item.employee?.bankName
+    ? `${item.employee.bankName}${maskedAcct ? ` ${maskedAcct}` : ""}`
+    : maskedAcct || "—";
+
+  const idLast4 = item.employee?.panNumber
+    ? `PAN: ••••${item.employee.panNumber.slice(-4)}`
+    : item.employee?.aadharNumber
+    ? `Aadhaar: ••••${item.employee.aadharNumber.slice(-4)}`
+    : null;
+
+  const hasAttendanceRecords = Boolean(item.attendanceSummary && (item.attendanceSummary.totalRecords || 0) > 0);
+  const lopDays =
+    typeof item.actualLopDays === "number"
+      ? item.actualLopDays
+      : hasAttendanceRecords
+      ? Number(item.attendanceSummary?.absentCount || 0)
+      : Number(item.leaveDays || 0);
+
+  const isAccruedMode = registerMode === "accrued" && item.category === "OFFICE" && hasAttendanceRecords;
+  const displayPaidDays = isAccruedMode
+    ? Number(item.actualMarkedDays ?? item.attendanceSummary?.markedPayableSoFar ?? item.daysPresent)
+    : Number(item.projectedPaidDays ?? Math.max(0, item.totalWorkingDays - lopDays));
+
+  const grossEarned = isAccruedMode
+    ? Number(item.earnedTillDate ?? item.grossSalary ?? 0)
+    : Number(item.projectedGrossSalary ?? item.grossSalary ?? 0);
   const perfInc = Number(item.performanceIncentive || 0);
   const otInc = Number(item.otAndIncentive || 0);
   const vehAllow = showVehicle ? Number(item.vehicleAllowance || 0) : 0;
@@ -176,7 +238,7 @@ export function BrandedPayslip({
   const advDed = Number(item.advanceDeduction || 0);
   const expDed = Number(item.expenseBalanceDeduction || 0);
   const totalDeductions = advDed + expDed;
-  const netPayable = Number(item.netSalary || 0);
+  const netPayable = Math.max(0, Math.round(grossEarned + totalReimbursements - totalDeductions));
 
   const ytdGross = Number(item.ytd?.grossSalary ?? grossEarned);
   const ytdAdv = Number(item.ytd?.advanceDeduction ?? advDed);
@@ -259,7 +321,7 @@ export function BrandedPayslip({
               </div>
               <div className="flex justify-between gap-2 border-b border-slate-100 pb-1">
                 <span className="text-slate-500">Department</span>
-                <span className="font-medium text-slate-800 text-right">{companyName}</span>
+                <span className="font-medium text-slate-800 text-right">{deptLabel}</span>
               </div>
               <div className="flex justify-between gap-2 border-b border-slate-100 pb-1">
                 <span className="text-slate-500">Date of Joining</span>
@@ -269,12 +331,16 @@ export function BrandedPayslip({
                 <span className="text-slate-500">Mobile Number</span>
                 <span className="font-mono text-slate-800">{item.employee?.phone || "—"}</span>
               </div>
-              <div className="col-span-2 flex justify-between gap-2 pt-0.5">
+              <div className="flex justify-between gap-2 border-b border-slate-100 pb-1">
                 <span className="text-slate-500">Bank Name &amp; A/C</span>
-                <span className="font-mono text-slate-800 font-semibold">
-                  {item.employee?.bankName ? `${item.employee.bankName} • ` : ""}
-                  {item.employee?.accountNumber || "—"}
+                <span className="font-mono text-slate-800 font-semibold text-right">
+                  {bankDisplay}
+                  {idLast4 ? ` • ${idLast4}` : ""}
                 </span>
+              </div>
+              <div className="flex justify-between gap-2 border-b border-slate-100 pb-1">
+                <span className="text-slate-500">Pay Basis</span>
+                <span className="font-semibold text-slate-800 text-right">{payBasisLabel}</span>
               </div>
             </div>
           </div>
@@ -290,12 +356,16 @@ export function BrandedPayslip({
                 <span className="text-right font-bold text-slate-900 tabular-nums">{item.totalWorkingDays}</span>
               </div>
               <div className="grid grid-cols-2 px-3 py-2 items-center bg-slate-50/70">
-                <span className="font-medium text-slate-600">Paid Days</span>
-                <span className="text-right font-extrabold text-slate-900 tabular-nums">{item.daysPresent}</span>
+                <span className="font-medium text-slate-600">
+                  {isAccruedMode ? "Paid Days (So Far)" : "Paid Days"}
+                </span>
+                <span className="text-right font-extrabold text-slate-900 tabular-nums">{displayPaidDays}</span>
               </div>
               <div className="grid grid-cols-2 px-3 py-2 items-center">
                 <span className="font-medium text-slate-600">LOP / Unpaid Days</span>
-                <span className="text-right font-bold text-slate-900 tabular-nums">{item.leaveDays}</span>
+                <span className={`text-right font-bold tabular-nums ${lopDays > 0 ? "text-rose-600" : "text-slate-900"}`}>
+                  {lopDays}
+                </span>
               </div>
             </div>
           </div>
@@ -326,11 +396,13 @@ export function BrandedPayslip({
                     <span className="text-right font-semibold text-slate-900 tabular-nums">{formatINR(otInc)}</span>
                     <span className="text-right text-slate-500 tabular-nums">{formatINR(ytdOt)}</span>
                   </div>
-                  <div className="px-3 py-2.5 grid grid-cols-[1.6fr_1fr_1fr] gap-2 items-center">
-                    <span className="font-medium text-slate-700">Performance / KPI Incentive</span>
-                    <span className="text-right font-semibold text-slate-900 tabular-nums">{formatINR(perfInc)}</span>
-                    <span className="text-right text-slate-500 tabular-nums">{formatINR(ytdPerf)}</span>
-                  </div>
+                  {perfInc > 0 && (
+                    <div className="px-3 py-2.5 grid grid-cols-[1.6fr_1fr_1fr] gap-2 items-center">
+                      <span className="font-medium text-slate-700">Performance / KPI Incentive</span>
+                      <span className="text-right font-semibold text-slate-900 tabular-nums">{formatINR(perfInc)}</span>
+                      <span className="text-right text-slate-500 tabular-nums">{formatINR(ytdPerf)}</span>
+                    </div>
+                  )}
                   {showVehicle && (
                     <div className="px-3 py-2.5 grid grid-cols-[1.6fr_1fr_1fr] gap-2 items-center">
                       <span className="font-medium text-slate-700">Driver / Vehicle Allowance</span>
@@ -367,7 +439,7 @@ export function BrandedPayslip({
                     <span className="text-right text-slate-500 tabular-nums">{formatINR(ytdExp)}</span>
                   </div>
                   <div className="px-3 py-2.5 grid grid-cols-[1.6fr_1fr_1fr] gap-2 items-center text-slate-500">
-                    <span>LOP Unpaid Adjustment ({item.leaveDays}d)</span>
+                    <span>LOP Unpaid Adjustment ({lopDays}d)</span>
                     <span className="text-right tabular-nums">In Basic</span>
                     <span className="text-right tabular-nums">—</span>
                   </div>

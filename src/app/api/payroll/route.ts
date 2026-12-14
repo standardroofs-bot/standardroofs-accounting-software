@@ -288,7 +288,26 @@ export async function GET(req: NextRequest) {
       empIds.length > 0
         ? prisma.employeeOrLabour.findMany({
             where: { id: { in: empIds } },
-            select: { id: true, payCycle: true, dailyWage: true, monthlySalary: true },
+            select: {
+              id: true,
+              payCycle: true,
+              dailyWage: true,
+              monthlySalary: true,
+              baseWage: true,
+              phone: true,
+              bankName: true,
+              bankAccountNo: true,
+              bankAccountNumber: true,
+              ifscCode: true,
+              bankIfsc: true,
+              aadhaarNumber: true,
+              panNumber: true,
+              dateOfJoining: true,
+              designation: true,
+              role: true,
+              category: true,
+              companyUnit: true,
+            },
           })
         : Promise.resolve([]),
     ]);
@@ -308,9 +327,21 @@ export async function GET(req: NextRequest) {
         isOfficeItem && hasAtt
           ? Math.max(0, Math.min(att!.remainingScheduledDays, Math.max(0, it.totalWorkingDays - actualMarkedDays)))
           : 0;
-      const isDaily = isDailyRateEmployee(empPayMap.get(it.employeeId));
+      const empRow = empPayMap.get(it.employeeId);
+      const isDaily = isDailyRateEmployee(empRow);
       const earnedTillDate = isOfficeItem
         ? computeGrossForCycle(!isDaily, it.baseRate, actualMarkedDays, it.totalWorkingDays)
+        : it.grossSalary;
+      const liveAbsentCount = att ? Number(att.absentCount || 0) : 0;
+      const liveProjectedPaidDays =
+        isOfficeItem && hasAtt
+          ? Math.max(0, Math.min(it.totalWorkingDays, att!.projectedPayableDays))
+          : it.daysPresent;
+      const liveLopDays = hasAtt
+        ? Math.max(liveAbsentCount, Math.max(0, Math.round((it.totalWorkingDays - liveProjectedPaidDays) * 100) / 100))
+        : it.leaveDays;
+      const liveProjectedGross = isOfficeItem
+        ? computeGrossForCycle(!isDaily, it.baseRate, liveProjectedPaidDays, it.totalWorkingDays)
         : it.grossSalary;
 
       return {
@@ -320,6 +351,24 @@ export async function GET(req: NextRequest) {
         actualMarkedDays,
         remainingWorkingDays,
         earnedTillDate,
+        projectedPaidDays: liveProjectedPaidDays,
+        projectedGrossSalary: liveProjectedGross,
+        actualLopDays: liveLopDays,
+        employee: empRow
+          ? {
+              phone: empRow.phone || null,
+              bankName: empRow.bankName || null,
+              accountNumber: empRow.bankAccountNumber || empRow.bankAccountNo || null,
+              ifscCode: empRow.ifscCode || empRow.bankIfsc || null,
+              aadharNumber: empRow.aadhaarNumber || null,
+              panNumber: empRow.panNumber || null,
+              joiningDate: empRow.dateOfJoining ? empRow.dateOfJoining.toISOString() : null,
+              designation: empRow.designation || null,
+              role: empRow.role || null,
+              category: empRow.category || null,
+              companyUnit: empRow.companyUnit || null,
+            }
+          : null,
         advanceBreakdown: empAdvMap.get(it.employeeId)?.items || [],
         attendanceSummary: att || {
           presentCount: 0,
