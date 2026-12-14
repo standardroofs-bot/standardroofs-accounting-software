@@ -23,6 +23,19 @@ async function nextFreeEmployeeCode(db: any, requested: string | null | undefine
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toDecimal } from "@/lib/decimal";
+import { resolveUploadFile } from "@/lib/uploadPaths";
+import { isR2Configured } from "@/lib/r2Storage";
+
+function checkKycFileExists(url?: string | null): boolean {
+  if (!url) return false;
+  if (isR2Configured()) return true;
+  if (url.startsWith("/api/files/")) {
+    const segments = url.replace(/^\/api\/files\//, "").split("?")[0].split("/").filter(Boolean);
+    if (segments.length === 0) return false;
+    return resolveUploadFile(segments).found;
+  }
+  return true;
+}
 import { serverCache, invalidateRouteCache } from "@/lib/cache";
 import {
   syncEmployeeToOpenDraftRuns,
@@ -502,7 +515,15 @@ export async function GET(request: Request) {
         dedupMap.set(codeKey, item);
       }
     }
-    const dedupedLabourers = Array.from(dedupMap.values());
+    const dedupedLabourers = Array.from(dedupMap.values()).map((item) => ({
+      ...item,
+      kycFileStatus: {
+        aadhaar: checkKycFileExists(item.aadhaarDocUrl),
+        pan: checkKycFileExists(item.panDocUrl),
+        drivingLicense: checkKycFileExists(item.drivingLicenseDocUrl),
+        bankPassbook: checkKycFileExists(item.bankPassbookDoc),
+      },
+    }));
 
     return NextResponse.json(
       {

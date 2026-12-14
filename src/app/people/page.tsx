@@ -2249,7 +2249,8 @@ export default function LabourWorkforceMasterPage() {
                             {
                               label: "Aadhaar Card",
                               docType: "aadhaar",
-                              ok: hasId,
+                              fileExists: sw.aadhaarDocUrl ? sw.kycFileStatus?.aadhaar !== false : false,
+                              ok: Boolean(sw.aadhaarDocUrl ? sw.kycFileStatus?.aadhaar !== false : sw.aadhaarNumber),
                               url: sw.aadhaarDocUrl || "",
                               dlName: `${sw.employeeCode || sw.name}_Aadhaar`,
                               detail: sw.aadhaarNumber
@@ -2261,7 +2262,8 @@ export default function LabourWorkforceMasterPage() {
                             {
                               label: "PAN Card",
                               docType: "pan",
-                              ok: Boolean(sw.panDocUrl || sw.panNumber),
+                              fileExists: sw.panDocUrl ? sw.kycFileStatus?.pan !== false : false,
+                              ok: Boolean(sw.panDocUrl ? sw.kycFileStatus?.pan !== false : sw.panNumber),
                               url: sw.panDocUrl || "",
                               dlName: `${sw.employeeCode || sw.name}_PAN`,
                               detail: sw.panNumber ? `PAN: ••••${String(sw.panNumber).slice(-4)}` : "Pending",
@@ -2269,7 +2271,8 @@ export default function LabourWorkforceMasterPage() {
                             {
                               label: "Driving License",
                               docType: "driving_license",
-                              ok: Boolean(sw.drivingLicenseDocUrl || sw.drivingLicenseNumber),
+                              fileExists: sw.drivingLicenseDocUrl ? sw.kycFileStatus?.drivingLicense !== false : false,
+                              ok: Boolean(sw.drivingLicenseDocUrl ? sw.kycFileStatus?.drivingLicense !== false : sw.drivingLicenseNumber),
                               url: sw.drivingLicenseDocUrl || "",
                               dlName: `${sw.employeeCode || sw.name}_DL`,
                               detail: sw.drivingLicenseNumber ? `DL: ••••${String(sw.drivingLicenseNumber).slice(-4)}` : "Pending",
@@ -2277,13 +2280,15 @@ export default function LabourWorkforceMasterPage() {
                             {
                               label: "Bank Proof",
                               docType: "bankPassbookDoc",
-                              ok: hasBank,
+                              fileExists: sw.bankPassbookDoc ? sw.kycFileStatus?.bankPassbook !== false : false,
+                              ok: Boolean(sw.bankPassbookDoc ? sw.kycFileStatus?.bankPassbook !== false : bankAcct),
                               url: sw.bankPassbookDoc || "",
                               dlName: `${sw.employeeCode || sw.name}_BankProof`,
                               detail: hasBank ? `${sw.bankName || "Bank"} ••${bankAcct.slice(-4)}` : "Pending",
                             },
                             {
                               label: "Signed Soft Copy",
+                              fileExists: hasSoftCopy,
                               ok: hasSoftCopy,
                               url: sw.signedOfferDoc || sw.signedPolicyDoc || "",
                               dlName: `${sw.employeeCode || sw.name}_SignedCopy`,
@@ -2295,7 +2300,9 @@ export default function LabourWorkforceMasterPage() {
                               className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs"
                             >
                               <div className="flex items-center gap-2 min-w-0">
-                                {item.ok ? (
+                                {item.url && (item as any).fileExists === false ? (
+                                  <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                                ) : item.ok ? (
                                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                                 ) : (
                                   <span className="w-4 h-4 rounded-full border-2 border-slate-300 inline-block shrink-0" />
@@ -2303,7 +2310,31 @@ export default function LabourWorkforceMasterPage() {
                                 <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">{item.label}</span>
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
-                                {item.url ? (
+                                {item.url && (item as any).fileExists === false && (item as any).docType ? (
+                                  <label className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 hover:bg-amber-200 font-bold text-[10.5px] cursor-pointer flex items-center gap-1">
+                                    <span>File Missing • Re-upload</span>
+                                    <input
+                                      type="file"
+                                      accept=".png,.jpg,.jpeg,.webp,.pdf"
+                                      className="hidden"
+                                      onChange={async (e) => {
+                                        const f = e.target.files?.[0];
+                                        if (!f) return;
+                                        const fd = new FormData();
+                                        fd.append("file", f);
+                                        fd.append("documentType", (item as any).docType);
+                                        fd.append("employeeId", sw.id);
+                                        if (sw.employeeCode) fd.append("employeeCode", sw.employeeCode);
+                                        const res = await fetch("/api/upload/kyc", { method: "POST", body: fd });
+                                        const json = await res.json();
+                                        if (json?.success) {
+                                          fetchWorkers();
+                                        }
+                                        e.target.value = "";
+                                      }}
+                                    />
+                                  </label>
+                                ) : item.url ? (
                                   <>
                                     <button
                                       type="button"
