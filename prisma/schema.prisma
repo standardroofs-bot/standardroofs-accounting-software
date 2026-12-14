@@ -184,6 +184,15 @@ model User {
   passwordHash           String
   role                   UserRole          @default(VIEWER)
   phone                  String?
+  twoFactorEnabled       Boolean           @default(true)
+  twoFactorSecret        String?
+  twoFactorPhone         String?
+  loginOtpHash           String?
+  loginOtpExpiresAt      DateTime?
+  loginOtpAttempts       Int               @default(0)
+  resetOtpHash           String?
+  resetOtpExpiresAt      DateTime?
+  resetOtpAttempts       Int               @default(0)
   permissions            Json?
   employeeId             String?
   defaultCompanyId       String            @default("standard-roofs")

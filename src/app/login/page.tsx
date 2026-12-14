@@ -31,7 +31,23 @@ export default function LoginPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [logoSrc, setLogoSrc] = useState("/logo.png");
   const [logoFailed, setLogoFailed] = useState(false);
-  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
+  const [authMode, setAuthMode] = useState<"signin" | "signup" | "2fa" | "forgot">("signin");
+  const [infoMsg, setInfoMsg] = useState("");
+  const [twoFaChallenge, setTwoFaChallenge] = useState<{
+    challengeToken: string;
+    maskedPhone: string;
+    userLabel: string;
+    email: string;
+    deliveryChannel: string;
+  } | null>(null);
+  const [twoFaCode, setTwoFaCode] = useState("");
+  const [showQrSetup, setShowQrSetup] = useState(false);
+  const [qrSetupData, setQrSetupData] = useState<{ qrDataUrl: string; manualKey: string } | null>(null);
+  const [forgotStep, setForgotStep] = useState<1 | 2>(1);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotOtp, setForgotOtp] = useState("");
+  const [forgotNewPassword, setForgotNewPassword] = useState("");
+  const [forgotConfirmPassword, setForgotConfirmPassword] = useState("");
   const [signupName, setSignupName] = useState("");
   const [signupWorkspace, setSignupWorkspace] = useState("");
   const [signupEmail, setSignupEmail] = useState("");
@@ -90,10 +106,31 @@ export default function LoginPage() {
     }
   };
 
+  const completeLoginRedirect = (user: any) => {
+    if (user?.mustChangePassword) {
+      router.push("/change-password");
+      router.refresh();
+      return;
+    }
+    const searchParams = new URLSearchParams(window.location.search);
+    const from = searchParams.get("from");
+    if (from && from !== "/login" && from !== "/") {
+      router.push(from);
+    } else if (user?.role === "EMPLOYEE") {
+      router.push("/my-attendance");
+    } else if (user?.role === "HR_MANAGER") {
+      router.push("/attendance");
+    } else {
+      router.push("/");
+    }
+    router.refresh();
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setErrorMsg("");
+    setInfoMsg("");
 
     try {
       const res = await fetch("/api/auth/login", {
@@ -103,26 +140,134 @@ export default function LoginPage() {
       });
 
       const data = await res.json();
-      if (data.success) {
-        if (data.user?.mustChangePassword) {
-          router.push("/change-password");
-          router.refresh();
-          return;
-        }
-        const searchParams = new URLSearchParams(window.location.search);
-        const from = searchParams.get("from");
-        if (from && from !== "/login" && from !== "/") {
-          router.push(from);
-        } else if (data.user?.role === "EMPLOYEE") {
-          router.push("/my-attendance");
-        } else if (data.user?.role === "HR_MANAGER") {
-          router.push("/attendance");
-        } else {
-          router.push("/");
-        }
-        router.refresh();
+      if (data.success && data.requires2fa && data.challengeToken) {
+        setTwoFaChallenge({
+          challengeToken: data.challengeToken,
+          maskedPhone: data.maskedPhone || "Registered Mobile",
+          userLabel: data.userLabel || loginId,
+          email: data.email || loginId,
+          deliveryChannel: data.deliveryChannel || "TOTP_ONLY",
+        });
+        setTwoFaCode("");
+        setShowQrSetup(false);
+        setQrSetupData(null);
+        setAuthMode("2fa");
+      } else if (data.success && data.user) {
+        completeLoginRedirect(data.user);
       } else {
         setErrorMsg(data.error || "Invalid Employee ID or password. Please verify credentials.");
+      }
+    } catch (err: any) {
+      setErrorMsg("Network connection error: " + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerify2fa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!twoFaChallenge) return;
+    setLoading(true);
+    setErrorMsg("");
+    try {
+      const res = await fetch("/api/auth/verify-2fa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          challengeToken: twoFaChallenge.challengeToken,
+          code: twoFaCode,
+        }),
+      });
+      const data = await res.json();
+      if (data.success && data.user) {
+        completeLoginRedirect(data.user);
+      } else {
+        setErrorMsg(data.error || "Invalid 6-digit verification code.");
+      }
+    } catch (err: any) {
+      setErrorMsg("Network connection error: " + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleToggleQrSetup = async () => {
+    if (!twoFaChallenge) return;
+    if (showQrSetup) {
+      setShowQrSetup(false);
+      return;
+    }
+    setShowQrSetup(true);
+    if (!qrSetupData) {
+      try {
+        const res = await fetch(
+          `/api/auth/2fa-setup?challengeToken=${encodeURIComponent(twoFaChallenge.challengeToken)}`,
+          { cache: "no-store" }
+        );
+        const data = await res.json();
+        if (data.success && data.qrDataUrl) {
+          setQrSetupData({ qrDataUrl: data.qrDataUrl, manualKey: data.manualKey });
+        }
+      } catch {}
+    }
+  };
+
+  const handleForgotSendOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setErrorMsg("");
+    setInfoMsg("");
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: forgotEmail }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setInfoMsg(data.message);
+        setForgotStep(2);
+      } else {
+        setErrorMsg(data.error || "Failed to send recovery OTP.");
+      }
+    } catch (err: any) {
+      setErrorMsg("Network connection error: " + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg("");
+    setInfoMsg("");
+    if (forgotNewPassword !== forgotConfirmPassword) {
+      setErrorMsg("New passwords do not match.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: forgotEmail,
+          otp: forgotOtp,
+          newPassword: forgotNewPassword,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setInfoMsg(data.message || "Password updated. Please sign in.");
+        setLoginId(forgotEmail);
+        setPassword("");
+        setForgotStep(1);
+        setForgotOtp("");
+        setForgotNewPassword("");
+        setForgotConfirmPassword("");
+        setAuthMode("signin");
+      } else {
+        setErrorMsg(data.error || "Failed to reset password.");
       }
     } catch (err: any) {
       setErrorMsg("Network connection error: " + err.message);
@@ -320,14 +465,31 @@ export default function LoginPage() {
               </button>
             </div>
             <h2 className="text-2xl lg:text-3xl font-extrabold tracking-tight text-slate-900">
-              {authMode === "signin" ? "Sign in to your account" : "Create your free trial workspace"}
+              {authMode === "signin"
+                ? "Sign in to your account"
+                : authMode === "2fa"
+                ? "2-Step Verification"
+                : authMode === "forgot"
+                ? "Reset your password"
+                : "Create your free trial workspace"}
             </h2>
             <p className="text-xs text-slate-500 leading-normal">
               {authMode === "signin"
                 ? "Enter your official Standard Roofs Employee ID or Email address to access your workspace."
+                : authMode === "2fa"
+                ? `Enter the 6-digit code from Zoho OneAuth or the OTP sent to ${twoFaChallenge?.maskedPhone || "your registered mobile"}.`
+                : authMode === "forgot"
+                ? "Enter your official email address to receive a 6-digit recovery OTP."
                 : "Start an isolated 7-day free trial workspace. Password must be > 12 characters (13+)."}
             </p>
           </div>
+
+          {infoMsg && (
+            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2.5">
+              <CheckCircle2 size={16} className="shrink-0 text-emerald-600" />
+              <span className="font-semibold">{infoMsg}</span>
+            </div>
+          )}
 
           {errorMsg && (
             <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2.5 animate-in fade-in">
@@ -336,7 +498,186 @@ export default function LoginPage() {
             </div>
           )}
 
-          {authMode === "signup" ? (
+          {authMode === "2fa" && twoFaChallenge ? (
+            <form onSubmit={handleVerify2fa} className="space-y-4 pt-1">
+              <div className="p-3.5 rounded-xl bg-blue-50/80 border border-blue-200 text-xs space-y-1">
+                <div className="font-bold text-slate-900">
+                  Verifying: {twoFaChallenge.userLabel} ({twoFaChallenge.email})
+                </div>
+                <div className="text-slate-600">
+                  Bound Mobile: <strong className="font-mono text-blue-800">{twoFaChallenge.maskedPhone}</strong>
+                  {twoFaChallenge.deliveryChannel === "SMS" && " • SMS OTP dispatched"}
+                  {twoFaChallenge.deliveryChannel === "EMAIL" && " • Email OTP dispatched"}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1.5">
+                  6-Digit Verification Code (Zoho OneAuth / OTP)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  autoFocus
+                  required
+                  value={twoFaCode}
+                  onChange={(e) => setTwoFaCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="Enter 6-digit code"
+                  className="w-full px-4 py-3 text-center text-lg font-mono font-extrabold tracking-[0.4em] rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:outline-hidden focus:bg-white focus:ring-4 focus:ring-blue-600/10 focus:border-blue-600"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading || twoFaCode.length !== 6}
+                className="w-full py-3 px-4 rounded-xl font-bold text-sm bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-600/20 disabled:opacity-50 transition flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <span>{loading ? "Verifying 2FA..." : "Verify & Sign In"}</span>
+                <ArrowRight size={16} />
+              </button>
+
+              <div className="flex items-center justify-between text-xs pt-1">
+                <button
+                  type="button"
+                  onClick={handleToggleQrSetup}
+                  className="font-bold text-blue-700 hover:underline cursor-pointer"
+                >
+                  {showQrSetup ? "Hide Zoho OneAuth QR" : "Pair Zoho OneAuth (QR Code)"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("signin");
+                    setTwoFaChallenge(null);
+                    setErrorMsg("");
+                  }}
+                  className="font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  Back to Sign In
+                </button>
+              </div>
+
+              {showQrSetup && qrSetupData && (
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200 text-center space-y-2">
+                  <div className="text-[11px] font-bold text-slate-700">
+                    Scan in Zoho OneAuth / Google Authenticator
+                  </div>
+                  <div className="flex justify-center">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={qrSetupData.qrDataUrl} alt="Zoho OneAuth QR" className="w-36 h-36" />
+                  </div>
+                  <div className="text-[10px] font-mono text-slate-500 break-all select-all">
+                    Key: {qrSetupData.manualKey}
+                  </div>
+                </div>
+              )}
+            </form>
+          ) : authMode === "forgot" ? (
+            forgotStep === 1 ? (
+              <form onSubmit={handleForgotSendOtp} className="space-y-4 pt-1">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1.5">
+                    Official Email Address
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    autoFocus
+                    value={forgotEmail}
+                    onChange={(e) => setForgotEmail(e.target.value)}
+                    placeholder="e.g. Accounts@standardroofs.in"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50/80 border border-slate-200 text-slate-900 focus:outline-hidden focus:bg-white focus:ring-4 focus:ring-blue-600/10 focus:border-blue-600"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-3 px-4 rounded-xl font-bold text-sm bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-600/20 disabled:opacity-50 transition flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>{loading ? "Sending Email OTP..." : "Send 6-Digit Email OTP"}</span>
+                  <ArrowRight size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("signin");
+                    setErrorMsg("");
+                    setInfoMsg("");
+                  }}
+                  className="w-full py-2 text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  Back to Sign In
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleResetPassword} className="space-y-3.5 pt-1">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    6-Digit Email OTP (sent to {forgotEmail})
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    autoFocus
+                    value={forgotOtp}
+                    onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="Enter 6-digit OTP"
+                    className="w-full px-3.5 py-2.5 text-sm font-mono font-bold tracking-widest rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:outline-hidden focus:bg-white focus:border-blue-600"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    New Password (min 8 chars, letters + number/symbol)
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    autoComplete="new-password"
+                    value={forgotNewPassword}
+                    onChange={(e) => setForgotNewPassword(e.target.value)}
+                    placeholder="Enter new password"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:outline-hidden focus:bg-white focus:border-blue-600"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    Confirm New Password
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    autoComplete="new-password"
+                    value={forgotConfirmPassword}
+                    onChange={(e) => setForgotConfirmPassword(e.target.value)}
+                    placeholder="Confirm new password"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:outline-hidden focus:bg-white focus:border-blue-600"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-3 px-4 rounded-xl font-bold text-sm bg-emerald-600 hover:bg-emerald-700 text-white shadow-md disabled:opacity-50 transition flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>{loading ? "Updating Password..." : "Verify OTP & Save New Password"}</span>
+                  <ArrowRight size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForgotStep(1);
+                    setErrorMsg("");
+                  }}
+                  className="w-full py-2 text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  Use a different email
+                </button>
+              </form>
+            )
+          ) : authMode === "signup" ? (
             <form onSubmit={handleRegister} className="space-y-3.5 pt-1">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -426,6 +767,7 @@ export default function LoginPage() {
                 <User size={16} className="absolute left-3.5 top-3.5 text-slate-400" />
                 <input
                   type="text"
+                  name="email"
                   value={loginId}
                   onChange={(e) => setLoginId(e.target.value)}
                   placeholder="Enter Employee ID (e.g. SR001) or Email"
@@ -443,11 +785,25 @@ export default function LoginPage() {
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-xs font-bold text-slate-700">Password</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("forgot");
+                    setForgotStep(1);
+                    setForgotEmail(loginId.includes("@") ? loginId : "");
+                    setErrorMsg("");
+                    setInfoMsg("");
+                  }}
+                  className="text-[11px] font-bold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer"
+                >
+                  Forgot Password?
+                </button>
               </div>
               <div className="relative">
                 <Lock size={16} className="absolute left-3.5 top-3.5 text-slate-400" />
                 <input
                   type={showPassword ? "text" : "password"}
+                  name="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your confidential password"

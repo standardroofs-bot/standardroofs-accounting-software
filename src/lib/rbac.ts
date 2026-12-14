@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { UserRole } from "@prisma/client";
-import { getCurrentUserSession, hasModulePermission, ModuleKey, SessionPayload } from "@/lib/auth";
+import { getCurrentUserSession, hasModulePermission, isEffectiveSuperAdmin, ModuleKey, SessionPayload } from "@/lib/auth";
 import { getActiveTenantContext } from "@/lib/tenant";
 import { enforceTrialWriteAccess } from "@/lib/trial";
 
@@ -47,7 +47,7 @@ export async function requireAuthorizedSession(
     };
   }
 
-  if (action === "BACKUP_RESTORE" && session.role !== UserRole.SUPER_ADMIN) {
+  if (action === "BACKUP_RESTORE" && !isEffectiveSuperAdmin(session.role, session.email)) {
     return {
       error: NextResponse.json(
         { success: false, error: "Forbidden: Full backup & restore is restricted to SUPER_ADMIN." },
@@ -93,7 +93,7 @@ export function enforceMakerChecker(
   actor: SessionPayload,
   entityLabel = "transaction"
 ): NextResponse | null {
-  if (createdById && createdById === actor.userId && actor.role !== UserRole.SUPER_ADMIN) {
+  if (createdById && createdById === actor.userId && !isEffectiveSuperAdmin(actor.role, actor.email)) {
     return NextResponse.json(
       {
         success: false,

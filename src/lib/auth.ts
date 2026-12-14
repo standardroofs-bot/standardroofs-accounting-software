@@ -265,12 +265,27 @@ export function isInternalWorkforceFullAccessEmail(email?: string | null): boole
   return INTERNAL_WORKFORCE_FULL_ACCESS_EMAILS.has(String(email || "").trim().toLowerCase());
 }
 
+const SUPER_ADMIN_EMAILS = new Set([
+  "superadmin@standardroofs.in",
+  "info@standardroofs.in",
+  "technical@standardroofs.in",
+]);
+
+export function isSuperAdminEmail(email?: string | null): boolean {
+  return SUPER_ADMIN_EMAILS.has(String(email || "").trim().toLowerCase());
+}
+
+export function isEffectiveSuperAdmin(role?: string | null, email?: string | null): boolean {
+  const r = String(role || "").toUpperCase();
+  return r === "SUPER_ADMIN" || r === "MANAGING_DIRECTOR" || isSuperAdminEmail(email);
+}
+
 export function resolveEffectivePermissions(
   role: UserRole,
   customPermissions?: Partial<UserPermissions> | null,
   email?: string | null
 ): UserPermissions {
-  if (role === UserRole.SUPER_ADMIN || role === UserRole.MANAGING_DIRECTOR) {
+  if (isEffectiveSuperAdmin(role, email)) {
     return getFullPermissions();
   }
   const base: UserPermissions = customPermissions
@@ -303,7 +318,7 @@ export function hasModulePermission(
   module: ModuleKey,
   action: "view" | "create" | "edit" | "approve" = "view"
 ): boolean {
-  if (user.role === UserRole.SUPER_ADMIN || user.role === UserRole.MANAGING_DIRECTOR) {
+  if (isEffectiveSuperAdmin(user.role, user.email)) {
     return true;
   }
   const perms = resolveEffectivePermissions(user.role, user.permissions, user.email);

@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUserSession, SessionPayload } from "@/lib/auth";
+import { getCurrentUserSession, isEffectiveSuperAdmin, isSuperAdminEmail, SessionPayload } from "@/lib/auth";
 
 export const STANDARD_ROOFS_COMPANY_ID = "standard-roofs";
 export const INVI_CREATION_COMPANY_ID = "invi-creation";
@@ -411,15 +411,17 @@ export async function getActiveTenantContext(): Promise<TenantContext> {
 
   const companyId = activeEntry.id;
   const meta = DEFAULT_COMPANIES[companyId];
-  const effectiveRole = activeEntry.role || session.role;
+  const effectiveRole = isSuperAdminEmail(session.email)
+    ? UserRole.SUPER_ADMIN
+    : activeEntry.role || session.role;
 
   return {
     session,
     userId: session.userId,
     role: effectiveRole,
-    isSuperAdmin: String(effectiveRole).toUpperCase() === "SUPER_ADMIN",
+    isSuperAdmin: isEffectiveSuperAdmin(effectiveRole, session.email),
     isGroupSuperAdmin:
-      allowedCompanies.length > 1 && String(effectiveRole).toUpperCase() === "SUPER_ADMIN",
+      allowedCompanies.length > 1 && isEffectiveSuperAdmin(effectiveRole, session.email),
     companyId,
     companyCode: activeEntry.code || meta?.code || "",
     companyName: activeEntry.name || meta?.name || "",

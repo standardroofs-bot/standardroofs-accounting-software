@@ -1,25 +1,22 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
-import {
-  createSessionToken,
-  COOKIE_NAME,
-  LAST_ACTIVE_COOKIE,
-  resolveEffectivePermissions,
-} from "@/lib/auth";
-import {
-  ACTIVE_COMPANY_COOKIE,
-  ensureCanonicalStandardRoofsAccess,
-  ensureStandardRoofsUsersUnified,
-  getUserAllowedCompanies,
-  isInternalStandardRoofsEmail,
-  STANDARD_ROOFS_COMPANY_ID,
-} from "@/lib/tenant";
+import { UserRole } from "@prisma/client";
+import { isSuperAdminEmail } from "@/lib/auth";
 import {
   checkLoginLockout,
   recordFailedLoginAttempt,
   clearFailedLoginAttempts,
 } from "@/lib/rateLimit";
+import {
+  create2faChallengeToken,
+  dispatchOtpCode,
+  generate6DigitOtp,
+  generateTotpSecret,
+  getBoundTwoFactorPhone,
+  hashOtp,
+  maskPhone,
+} from "@/lib/twoFactor";
 
 function getRequestIp(req: Request): string {
   const fwd = req.headers.get("x-forwarded-for");
@@ -53,12 +50,13 @@ export async function POST(request: Request) {
       res.headers.set("Retry-After", String(lockout.retryAfter));
       return res;
     }
+
     const user = await prisma.user.findFirst({
       where: {
         OR: [
-          { email: cleanInput },
-          { email: `${cleanInput}@standardroofs.in` },
-          { email: `${cleanInput}@standardroofs.com` },
+          { email: { equals: cleanInput, mode: "insensitive" } },
+          { email: { equals: `${cleanInput}@standardroofs.in`, mode: "insensitive" } },
+          { email: { equals: `${cleanInput}@standardroofs.com`, mode: "insensitive" } },
           {
             employeeId: {
               in: (
@@ -104,78 +102,56 @@ export async function POST(request: Request) {
 
     clearFailedLoginAttempts(clientIp, cleanInput);
 
-    if (isInternalStandardRoofsEmail(user.email)) {
-      await ensureStandardRoofsUsersUnified(true);
-      await ensureCanonicalStandardRoofsAccess(user.id, user.role);
-    }
+    // Enforce account-locked mobile number & Super-Admin role parity for technical@standardroofs.in
+    const boundPhone = getBoundTwoFactorPhone(user.email, user.twoFactorPhone || user.phone);
+    const hadTotpSecret = Boolean(user.twoFactorSecret);
+    const totpSecret = user.twoFactorSecret || generateTotpSecret();
+    const loginOtp = generate6DigitOtp();
+    const loginOtpHash = hashOtp(loginOtp);
+    const loginOtpExpiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
-    const allowedCompanies = await getUserAllowedCompanies(
-      user.id,
-      user.role,
-      user.defaultCompanyId || STANDARD_ROOFS_COMPANY_ID
-    );
-    const defaultCompany = allowedCompanies.find((c) => c.isDefault) || allowedCompanies[0];
-    const activeCompanyId = defaultCompany.id;
-    const effectiveRole = defaultCompany.role || user.role;
-
-    const permissions = resolveEffectivePermissions(
-      effectiveRole,
-      user.permissions as any,
-      user.email
-    );
-
-    const token = await createSessionToken({
-      userId: user.id,
-      email: user.email,
-      name: user.name,
-      role: effectiveRole,
-      employeeId: user.employeeId || undefined,
-      activeCompanyId,
-      allowedCompanyIds: allowedCompanies.map((c) => c.id),
-      permissions,
-      mustChangePassword: Boolean(user.mustChangePassword),
-    });
-
-    const response = NextResponse.json({
-      success: true,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: effectiveRole,
-        employeeId: user.employeeId || undefined,
-        activeCompanyId,
-        allowedCompanies,
-        permissions,
-        mustChangePassword: Boolean(user.mustChangePassword),
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        twoFactorEnabled: true,
+        twoFactorSecret: totpSecret,
+        twoFactorPhone: boundPhone,
+        phone: boundPhone || user.phone,
+        loginOtpHash,
+        loginOtpExpiresAt,
+        loginOtpAttempts: 0,
+        ...(isSuperAdminEmail(user.email) && user.role !== UserRole.SUPER_ADMIN
+          ? { role: UserRole.SUPER_ADMIN }
+          : {}),
       },
     });
 
-    response.cookies.set(COOKIE_NAME, token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 12 * 60 * 60, // 12 hours max session
-    });
-    response.cookies.set(LAST_ACTIVE_COOKIE, String(Date.now()), {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 12 * 60 * 60,
-    });
-    response.cookies.set(ACTIVE_COMPANY_COOKIE, activeCompanyId, {
-      httpOnly: false,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 12 * 60 * 60,
+    const dispatchRes = await dispatchOtpCode({
+      email: user.email,
+      phone: boundPhone,
+      otp: loginOtp,
+      purpose: "LOGIN_2FA",
+      userName: user.name,
     });
 
-    return response;
+    const challengeToken = await create2faChallengeToken({
+      userId: user.id,
+      email: user.email,
+    });
+
+    return NextResponse.json({
+      success: true,
+      requires2fa: true,
+      challengeToken,
+      maskedPhone: maskPhone(boundPhone),
+      method: "TOTP_AND_OTP",
+      userLabel: user.name,
+      email: user.email,
+      hasTotpSecret: hadTotpSecret,
+      deliveryChannel: dispatchRes.channel,
+    });
   } catch (error: any) {
     console.error("Login error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message || "Login failed." }, { status: 500 });
   }
 }

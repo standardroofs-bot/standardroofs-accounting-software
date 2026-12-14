@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getCurrentUserSession, resolveEffectivePermissions } from "@/lib/auth";
+import { getCurrentUserSession, isSuperAdminEmail, resolveEffectivePermissions } from "@/lib/auth";
+import { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { NO_CACHE_HEADERS } from "@/lib/noCache";
 import {
@@ -53,8 +54,9 @@ export async function GET() {
       return NextResponse.json({ success: false, error: "Forbidden: No active company workspace." }, { status: 403 });
     }
 
+    const resolvedRole = isSuperAdminEmail(user.email) ? UserRole.SUPER_ADMIN : tenant.role;
     const effectivePermissions = resolveEffectivePermissions(
-      tenant.role,
+      resolvedRole,
       user.permissions as any,
       user.email
     );
@@ -66,7 +68,7 @@ export async function GET() {
       success: true,
       user: {
         ...user,
-        role: tenant.role,
+        role: resolvedRole,
         permissions: effectivePermissions,
         modules: allowedModules,
         activeCompanyId: tenant.companyId,

@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import ModuleHeaderWithAnalytics from "@/components/common/ModuleHeaderWithAnalytics";
 import EmployeeHrMasterTab from "@/components/settings/EmployeeHrMasterTab";
+import TwoFactorSecurityTab from "@/components/settings/TwoFactorSecurityTab";
 
 export default function SettingsPage() {
   const [form, setForm] = useState({
@@ -58,7 +59,7 @@ export default function SettingsPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
-  const [activeSettingsTab, setActiveSettingsTab] = useState<"company" | "hr-master">("company");
+  const [activeSettingsTab, setActiveSettingsTab] = useState<"company" | "hr-master" | "security-2fa">("company");
   const [isSuperAdminUser, setIsSuperAdminUser] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -67,6 +68,8 @@ export default function SettingsPage() {
       const sp = new URLSearchParams(window.location.search);
       if (sp.get("tab") === "hr-master") {
         setActiveSettingsTab("hr-master");
+      } else if (sp.get("tab") === "security-2fa") {
+        setActiveSettingsTab("security-2fa");
       }
     } catch {}
     fetch("/api/auth/me", { cache: "no-store" })
@@ -307,10 +310,25 @@ export default function SettingsPage() {
         >
           Employee &amp; HR Master
         </button>
+        {isSuperAdminUser && (
+          <button
+            type="button"
+            onClick={() => setActiveSettingsTab("security-2fa")}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+              activeSettingsTab === "security-2fa"
+                ? "bg-indigo-600 text-white shadow-xs"
+                : "bg-card text-muted-foreground border border-border hover:bg-muted/40"
+            }`}
+          >
+            Security &amp; 2FA (Zoho OneAuth)
+          </button>
+        )}
       </div>
 
       {activeSettingsTab === "hr-master" ? (
         <EmployeeHrMasterTab />
+      ) : activeSettingsTab === "security-2fa" && isSuperAdminUser ? (
+        <TwoFactorSecurityTab />
       ) : (
         <>
       {successMsg && (
