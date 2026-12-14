@@ -315,6 +315,49 @@ export default function AttendancePage() {
   const [inlineNewSiteName, setInlineNewSiteName] = useState("");
   const [inlineNewSiteLocation, setInlineNewSiteLocation] = useState("");
   const [savingInlineSite, setSavingInlineSite] = useState(false);
+  const DEFAULT_WORK_STATUS_OPTIONS = [
+    "Fabrication Work",
+    "Purlin Work Welding",
+    "Roof Sheeting",
+    "High-Roof Truss Erection",
+    "Rain season / Standby",
+    "Site Standby / No Work",
+  ];
+  const [workStatusOptions, setWorkStatusOptions] = useState<string[]>(DEFAULT_WORK_STATUS_OPTIONS);
+  const [inlineNewWorkStatusTarget, setInlineNewWorkStatusTarget] = useState<"contractor_form" | "contractor_cell" | null>(null);
+  const [inlineNewWorkStatusName, setInlineNewWorkStatusName] = useState("");
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("sr_custom_work_statuses");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setWorkStatusOptions(Array.from(new Set([...DEFAULT_WORK_STATUS_OPTIONS, ...parsed])));
+        }
+      }
+    } catch {}
+  }, []);
+
+  const handleSaveInlineWorkStatus = () => {
+    const trimmed = inlineNewWorkStatusName.trim();
+    if (!trimmed) return;
+    const next = Array.from(new Set([...workStatusOptions, trimmed]));
+    setWorkStatusOptions(next);
+    try {
+      localStorage.setItem(
+        "sr_custom_work_statuses",
+        JSON.stringify(next.filter((s) => !DEFAULT_WORK_STATUS_OPTIONS.includes(s)))
+      );
+    } catch {}
+    if (inlineNewWorkStatusTarget === "contractor_form") {
+      setContractorForm((prev) => ({ ...prev, siteWorkStatus: trimmed }));
+    } else if (inlineNewWorkStatusTarget === "contractor_cell") {
+      setSelectedContractorCell((prev) => (prev ? { ...prev, siteWorkStatus: trimmed } : null));
+    }
+    setInlineNewWorkStatusTarget(null);
+    setInlineNewWorkStatusName("");
+  };
 
   useEffect(() => {
     fetch("/api/attendance/sites", { cache: "no-store" })
@@ -3067,7 +3110,7 @@ export default function AttendancePage() {
                                     {site}
                                   </option>
                                 ))}
-                                <option value="__ADD_NEW_SITE__">+ Add New Site...</option>
+                                <option value="__ADD_NEW_SITE__" className="font-bold text-blue-700 bg-blue-50">+ Add New Site...</option>
                               </select>
                             </div>
                             <div className="flex items-center gap-1.5">
@@ -3090,7 +3133,7 @@ export default function AttendancePage() {
                                     {site}
                                   </option>
                                 ))}
-                                <option value="__ADD_NEW_SITE__">+ Add New Site...</option>
+                                <option value="__ADD_NEW_SITE__" className="font-bold text-blue-700 bg-blue-50">+ Add New Site...</option>
                               </select>
                               <button
                                 type="button"
@@ -4487,7 +4530,7 @@ export default function AttendancePage() {
                           {st}
                         </option>
                       ))}
-                      <option value="__ADD_NEW_SITE__">+ Add New Site...</option>
+                      <option value="__ADD_NEW_SITE__" className="font-bold text-blue-700 bg-blue-50">+ Add New Site...</option>
                     </select>
                   ) : (
                     <div className="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800">
@@ -4511,7 +4554,7 @@ export default function AttendancePage() {
                               {st}
                             </option>
                           ))}
-                          <option value="__ADD_NEW_SITE__">+ Add New Site...</option>
+                          <option value="__ADD_NEW_SITE__" className="font-bold text-blue-700 bg-blue-50">+ Add New Site...</option>
                         </select>
                       </div>
                       <div>
@@ -4534,7 +4577,7 @@ export default function AttendancePage() {
                               {st}
                             </option>
                           ))}
-                          <option value="__ADD_NEW_SITE__">+ Add New Site...</option>
+                          <option value="__ADD_NEW_SITE__" className="font-bold text-blue-700 bg-blue-50">+ Add New Site...</option>
                         </select>
                       </div>
                     </div>
@@ -5588,15 +5631,57 @@ export default function AttendancePage() {
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Site Work Status</label>
                   <select
                     value={contractorForm.siteWorkStatus}
-                    onChange={(e) => setContractorForm({ ...contractorForm, siteWorkStatus: e.target.value })}
+                    onChange={(e) => {
+                      if (e.target.value === "__ADD_NEW_WORK_STATUS__") {
+                        setInlineNewWorkStatusTarget("contractor_form");
+                        return;
+                      }
+                      setContractorForm({ ...contractorForm, siteWorkStatus: e.target.value });
+                    }}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold focus:outline-hidden"
                   >
-                    <option value="Fabrication Work">Fabrication Work</option>
-                    <option value="Purlin Work Welding">Purlin Work Welding</option>
-                    <option value="Roofing Sheeting">Roofing Sheeting</option>
-                    <option value="Rain Season Delay">Rain Season Delay</option>
-                    <option value="No Work / Absent">No Work / Absent</option>
+                    {workStatusOptions.map((ws) => (
+                      <option key={ws} value={ws}>
+                        {ws}
+                      </option>
+                    ))}
+                    {contractorForm.siteWorkStatus && !workStatusOptions.includes(contractorForm.siteWorkStatus) && (
+                      <option value={contractorForm.siteWorkStatus}>{contractorForm.siteWorkStatus}</option>
+                    )}
+                    <option value="__ADD_NEW_WORK_STATUS__" className="font-bold text-blue-700 bg-blue-50">
+                      + Add New Work Status...
+                    </option>
                   </select>
+                  {inlineNewWorkStatusTarget === "contractor_form" && (
+                    <div className="mt-2 p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 space-y-2">
+                      <div className="text-[11px] font-bold text-blue-800 dark:text-blue-300">Add New Work Status</div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          autoFocus
+                          value={inlineNewWorkStatusName}
+                          onChange={(e) => setInlineNewWorkStatusName(e.target.value)}
+                          placeholder="e.g. Ridge Cap & Gutter"
+                          className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleSaveInlineWorkStatus}
+                          disabled={!inlineNewWorkStatusName.trim()}
+                          className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                        >
+                          Add
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setInlineNewWorkStatusTarget(null)}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -5785,7 +5870,7 @@ export default function AttendancePage() {
                   {selectedContractorCell.siteName && !siteOptions.includes(selectedContractorCell.siteName) && (
                     <option value={selectedContractorCell.siteName}>{selectedContractorCell.siteName}</option>
                   )}
-                  <option value="__ADD_NEW_SITE__">+ Add New Site...</option>
+                  <option value="__ADD_NEW_SITE__" className="font-bold text-blue-700 bg-blue-50">+ Add New Site...</option>
                 </select>
                 {inlineNewSiteTarget?.scope === "contractor_cell" && (
                   <div className="mt-2 p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 space-y-2">
@@ -5835,18 +5920,60 @@ export default function AttendancePage() {
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Site Work Status</label>
                 <select
                   value={selectedContractorCell.siteWorkStatus}
-                  onChange={(e) =>
-                    setSelectedContractorCell({ ...selectedContractorCell, siteWorkStatus: e.target.value })
-                  }
+                  onChange={(e) => {
+                    if (e.target.value === "__ADD_NEW_WORK_STATUS__") {
+                      setInlineNewWorkStatusTarget("contractor_cell");
+                      return;
+                    }
+                    setSelectedContractorCell({ ...selectedContractorCell, siteWorkStatus: e.target.value });
+                  }}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-medium focus:outline-hidden"
                 >
-                  <option value="Fabrication Work">Fabrication Work</option>
-                  <option value="Purlin Work Welding">Purlin Work Welding</option>
-                  <option value="Roof Sheeting">Roof Sheeting</option>
-                  <option value="High-Roof Truss Erection">High-Roof Truss Erection</option>
-                  <option value="Rain season / Standby">Rain season / Standby</option>
-                  <option value="Site Standby / No Work">Site Standby / No Work</option>
+                  {workStatusOptions.map((ws) => (
+                    <option key={ws} value={ws}>
+                      {ws}
+                    </option>
+                  ))}
+                  {selectedContractorCell.siteWorkStatus &&
+                    !workStatusOptions.includes(selectedContractorCell.siteWorkStatus) && (
+                      <option value={selectedContractorCell.siteWorkStatus}>
+                        {selectedContractorCell.siteWorkStatus}
+                      </option>
+                    )}
+                  <option value="__ADD_NEW_WORK_STATUS__" className="font-bold text-blue-700 bg-blue-50">
+                    + Add New Work Status...
+                  </option>
                 </select>
+                {inlineNewWorkStatusTarget === "contractor_cell" && (
+                  <div className="mt-2 p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 space-y-2">
+                    <div className="text-[11px] font-bold text-blue-800 dark:text-blue-300">Add New Work Status</div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        autoFocus
+                        value={inlineNewWorkStatusName}
+                        onChange={(e) => setInlineNewWorkStatusName(e.target.value)}
+                        placeholder="e.g. Ridge Cap & Gutter"
+                        className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSaveInlineWorkStatus}
+                        disabled={!inlineNewWorkStatusName.trim()}
+                        className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                      >
+                        Add
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setInlineNewWorkStatusTarget(null)}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Overtime (OT) */}

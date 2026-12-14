@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-14 | Highlighted `+ Add New Work Status` & `+ Add New Site` Dropdowns, Per-Category Roster Active/Leave/Relieved Counts & Active-Only Attendance Grid**
+  Added highlighted `+ Add New Work Status...` (persisted in `localStorage`) and highlighted `+ Add New Site...` across `/attendance` dropdowns; updated `RosterManagerDrawer.tsx` to display per-category `All / Active / On Leave / Relieved` counts for Office Staff, Tamil Labour, Hindi Crew, and Contractors (with contractor deduplication); enforced strict `isActive: true` + `employmentStatus: "ACTIVE"` filtering for employees and `status: "ACTIVE", active: true` for contractors in `/api/attendance` so only active people appear in Attendance.
+  Files: `src/app/attendance/page.tsx`, `src/components/workforce/RosterManagerDrawer.tsx`, `src/app/api/attendance/route.ts`
+
 - **2026-12-14 | Fixed-Monthly Salary Pro-ration in Dossier/Reports, Contractor Modal Scroll + Add New Site, Total vs Currently Active Labours & Contractors Roster**
   Fixed `EmployeeMultiYearDossierModal.tsx` and `/api/attendance/history` so fixed-monthly Office Staff (`payCycle !== "DAILY"`, e.g. Sri Manikandan ₹18,000/mo) pro-rate by actual working days in the month (`₹18,000 / 27 = ₹666.67/day` -> `12d = ₹8,000`) instead of falling back to legacy `dailyWage = 850` or `/26`; wrapped Contractor Day Cell modal in `ViewportPortal` with `max-h-[90vh] overflow-y-auto` and added `siteOptions` + `+ Add New Site...` inline creation; split `/people` summary bar into `Total Labours` vs `Currently Active Labours` (`isActive && employmentStatus === "ACTIVE"`); added `Contractors` tab and status toggling to `RosterManagerDrawer.tsx` & `/api/attendance`.
   Files: `src/app/api/attendance/history/route.ts`, `src/components/attendance/EmployeeMultiYearDossierModal.tsx`, `src/app/attendance/page.tsx`, `src/app/api/labour/route.ts`, `src/app/people/page.tsx`, `src/components/workforce/RosterManagerDrawer.tsx`, `src/app/api/attendance/route.ts`

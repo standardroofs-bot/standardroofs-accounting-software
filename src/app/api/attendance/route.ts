@@ -57,16 +57,14 @@ export async function GET(request: Request) {
     };
     if (activeFilter === "active") {
       whereEmployee.isActive = true;
-      whereEmployee.employmentStatus = { not: "RELIEVED" };
+      whereEmployee.employmentStatus = "ACTIVE";
     } else if (activeFilter === "inactive") {
       whereEmployee.isActive = false;
       whereEmployee.employmentStatus = { not: "RELIEVED" };
     } else if (activeFilter === "relieved") {
       whereEmployee.employmentStatus = "RELIEVED";
-    } else {
-      // "all" active/on-leave roster excludes relieved unless explicitly requested
-      whereEmployee.employmentStatus = { not: "RELIEVED" };
     }
+    // Note: when activeFilter === "all", include ACTIVE, INACTIVE (On Leave), and RELIEVED for RosterManagerDrawer
     if (category) whereEmployee.category = category;
 
     let employees: any[] = [];
@@ -126,7 +124,7 @@ export async function GET(request: Request) {
           }),
           prisma.contractor.findMany({
             where: {
-              ...(activeFilter === "all" ? {} : { status: "ACTIVE" }),
+              ...(activeFilter === "all" ? {} : { status: "ACTIVE", active: true }),
               companyId: tenant.companyId,
             },
             orderBy: { code: "asc" },

@@ -25,7 +25,7 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
   const [workers, setWorkers] = useState<RosterWorker[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
-  const [statusTab, setStatusTab] = useState<"all" | "active" | "inactive">("all");
+  const [statusTab, setStatusTab] = useState<"all" | "active" | "inactive" | "relieved">("all");
   const [categoryTab, setCategoryTab] = useState<"ALL" | "OFFICE_STAFF" | "TAMIL_LABOUR" | "HINDI_LABOUR" | "CONTRACTOR_TEAM">("ALL");
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
@@ -74,23 +74,36 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
             category: normalizeRosterCategory(e),
           }));
 
-        const seenNames = new Set(workforce.map((w: RosterWorker) => w.name.trim().toLowerCase()));
-        const contractorRows: RosterWorker[] = Array.isArray(data.contractors)
-          ? data.contractors
-              .filter((c: any) => !seenNames.has(String(c.name || "").trim().toLowerCase()))
-              .map((c: any) => ({
-                id: c.id,
-                name: c.name,
-                employeeCode: c.code || "CONT",
-                category: "CONTRACTOR_TEAM",
-                designation: c.specialty || "Contractor Team",
-                isActive: c.status === "ACTIVE" || c.active === true,
-                employmentStatus: c.status || (c.active ? "ACTIVE" : "INACTIVE"),
-                isContractorRecord: true,
-              }))
-          : [];
+        const contractorMap = new Map<string, RosterWorker>();
+        for (const w of workforce) {
+          if (w.category === "CONTRACTOR_TEAM") {
+            const key = w.name.trim().toLowerCase();
+            if (!contractorMap.has(key)) contractorMap.set(key, w);
+          }
+        }
+        const nonContractorWorkforce = workforce.filter((w: RosterWorker) => w.category !== "CONTRACTOR_TEAM");
+        if (Array.isArray(data.contractors)) {
+          for (const c of data.contractors) {
+            const key = String(c.name || "").trim().toLowerCase();
+            if (!key) continue;
+            const row: RosterWorker = {
+              id: c.id,
+              name: c.name,
+              employeeCode: c.code || "CONT",
+              category: "CONTRACTOR_TEAM",
+              designation: c.specialty || "Contractor Team",
+              isActive: c.status === "ACTIVE" || c.active === true,
+              employmentStatus: c.status || (c.active ? "ACTIVE" : "INACTIVE"),
+              isContractorRecord: true,
+            };
+            const existing = contractorMap.get(key);
+            if (!existing || (row.employeeCode.startsWith("CONT-") && !existing.employeeCode.startsWith("CONT-"))) {
+              contractorMap.set(key, row);
+            }
+          }
+        }
 
-        setWorkers([...workforce, ...contractorRows]);
+        setWorkers([...nonContractorWorkforce, ...Array.from(contractorMap.values())]);
       }
     } catch {
       // ignore
@@ -150,24 +163,54 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
     }
   };
 
+  const getEffectiveEmpStatus = (w: RosterWorker): "ACTIVE" | "INACTIVE" | "RELIEVED" => {
+    const st = String(w.employmentStatus || "").toUpperCase();
+    if (st === "RELIEVED") return "RELIEVED";
+    if (st === "INACTIVE" || w.isActive === false) return "INACTIVE";
+    return "ACTIVE";
+  };
+
   const counts = useMemo(() => {
-    const active = workers.filter((w) => w.isActive !== false).length;
-    const inactive = workers.length - active;
+    const active = workers.filter((w) => getEffectiveEmpStatus(w) === "ACTIVE").length;
+    const inactive = workers.filter((w) => getEffectiveEmpStatus(w) === "INACTIVE").length;
+    const relieved = workers.filter((w) => getEffectiveEmpStatus(w) === "RELIEVED").length;
     const office = workers.filter((w) => normalizeRosterCategory(w) === "OFFICE_STAFF").length;
     const tamil = workers.filter((w) => normalizeRosterCategory(w) === "TAMIL_LABOUR").length;
     const hindi = workers.filter((w) => normalizeRosterCategory(w) === "HINDI_LABOUR").length;
     const contractor = workers.filter((w) => normalizeRosterCategory(w) === "CONTRACTOR_TEAM").length;
-    return { total: workers.length, active, inactive, office, tamil, hindi, contractor };
-  }, [workers]);
+
+    const categoryWorkers =
+      categoryTab === "ALL" ? workers : workers.filter((w) => normalizeRosterCategory(w) === categoryTab);
+    const catTotal = categoryWorkers.length;
+    const catActive = categoryWorkers.filter((w) => getEffectiveEmpStatus(w) === "ACTIVE").length;
+    const catInactive = categoryWorkers.filter((w) => getEffectiveEmpStatus(w) === "INACTIVE").length;
+    const catRelieved = categoryWorkers.filter((w) => getEffectiveEmpStatus(w) === "RELIEVED").length;
+
+    return {
+      total: workers.length,
+      active,
+      inactive,
+      relieved,
+      office,
+      tamil,
+      hindi,
+      contractor,
+      catTotal,
+      catActive,
+      catInactive,
+      catRelieved,
+    };
+  }, [workers, categoryTab]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return workers.filter((w) => {
-      const isAct = w.isActive !== false;
+      const empSt = getEffectiveEmpStatus(w);
       const effCat = normalizeRosterCategory(w);
       if (categoryTab !== "ALL" && effCat !== categoryTab) return false;
-      if (statusTab === "active" && !isAct) return false;
-      if (statusTab === "inactive" && isAct) return false;
+      if (statusTab === "active" && empSt !== "ACTIVE") return false;
+      if (statusTab === "inactive" && empSt !== "INACTIVE") return false;
+      if (statusTab === "relieved" && empSt !== "RELIEVED") return false;
       if (!q) return true;
       return (
         w.name.toLowerCase().includes(q) ||
@@ -193,7 +236,7 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
                 Manage Active / Leave Roster
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Toggle Office Staff, Labours &amp; Contractors in 1 click ({counts.active} Active • {counts.inactive} On Leave)
+                Toggle Office Staff, Labours &amp; Contractors in 1 click ({counts.active} Active • {counts.inactive} On Leave{counts.relieved > 0 ? ` • ${counts.relieved} Relieved` : ""})
               </p>
             </div>
           </div>
@@ -246,12 +289,13 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
           </div>
 
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1 bg-slate-200/70 dark:bg-slate-800 p-0.5 rounded-lg">
+            <div className="flex flex-wrap items-center gap-1 bg-slate-200/70 dark:bg-slate-800 p-0.5 rounded-lg">
               {(
                 [
-                  { key: "all", label: `All (${counts.total})` },
-                  { key: "active", label: `Active (${counts.active})` },
-                  { key: "inactive", label: `On Leave (${counts.inactive})` },
+                  { key: "all", label: `All (${counts.catTotal})` },
+                  { key: "active", label: `Active (${counts.catActive})` },
+                  { key: "inactive", label: `On Leave (${counts.catInactive})` },
+                  { key: "relieved", label: `Relieved (${counts.catRelieved})` },
                 ] as const
               ).map((tab) => (
                 <button
