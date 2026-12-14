@@ -400,8 +400,31 @@ export default function EmployeeMultiYearDossierModal({
 
     const dailyRate = Number(dossierData?.employee?.dailyWage || 0);
     const monthlyRate = Number(dossierData?.employee?.monthlySalary || 0);
-    const effectiveRate =
-      dailyRate > 0 ? dailyRate : monthlyRate > 0 ? Math.round((monthlyRate / 26) * 100) / 100 : 0;
+    const isDailyRate =
+      dossierData?.employee?.payCycle === "DAILY" ||
+      (!isOffice && dailyRate > 0) ||
+      (dailyRate > 0 && monthlyRate === 0);
+
+    const getWorkingDaysInMonth = (ym: string): number => {
+      const [yStr, mStr] = ym.split("-");
+      const yr = Number(yStr);
+      const mo = Number(mStr);
+      if (!yr || !mo) return 26;
+      const lastDay = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
+      let working = 0;
+      for (let d = 1; d <= lastDay; d++) {
+        if (new Date(Date.UTC(yr, mo - 1, d)).getUTCDay() !== 0) working++;
+      }
+      return working || 26;
+    };
+
+    const refYm = `${activeYear}-${String(selectedMonthIndex + 1).padStart(2, "0")}`;
+    const refMonthWorkingDays = getWorkingDaysInMonth(refYm);
+    const effectiveRate = isDailyRate
+      ? dailyRate
+      : monthlyRate > 0
+      ? Math.round((monthlyRate / refMonthWorkingDays) * 100) / 100
+      : 0;
 
     const allAdvances: any[] = dossierData?.advancesList || [];
     const advancesInPeriod = allAdvances.filter((a) => a.date >= startIso && a.date <= endIso);
@@ -416,6 +439,7 @@ export default function EmployeeMultiYearDossierModal({
     let daysWorked = 0;
     let earnedWages = 0;
     let totalOt = 0;
+    const monthWorkedMap = new Map<string, number>();
     const siteList: string[] = [];
     const seenDates = new Set<string>();
 
@@ -442,9 +466,20 @@ export default function EmployeeMultiYearDossierModal({
         : r.status === "H"
         ? 0.5
         : 0;
-      const wageEarned = isContractorTeam ? 0 : Math.round(effectiveRate * wt * 100) / 100;
+      const ym = dStr.slice(0, 7);
+      const rowRate = isDailyRate
+        ? dailyRate
+        : monthlyRate > 0
+        ? monthlyRate / getWorkingDaysInMonth(ym)
+        : 0;
+      const wageEarned = isContractorTeam ? 0 : Math.round(rowRate * wt * 100) / 100;
       daysWorked += wt;
-      earnedWages = Math.round((earnedWages + wageEarned) * 100) / 100;
+      if (ym) {
+        monthWorkedMap.set(ym, (monthWorkedMap.get(ym) || 0) + wt);
+      }
+      if (isDailyRate) {
+        earnedWages = Math.round((earnedWages + wageEarned) * 100) / 100;
+      }
       totalOt += Number(r.otHours || 0);
       const dayAdvance = Math.max(Number(r.dailyAdvance || 0), advanceByDate.get(dStr) || 0);
 
@@ -526,6 +561,19 @@ export default function EmployeeMultiYearDossierModal({
       }
     });
     rows.sort((a, b) => a.Date.localeCompare(b.Date));
+
+    if (!isContractorTeam && !isDailyRate && monthlyRate > 0) {
+      let monthlyEarnedTotal = 0;
+      monthWorkedMap.forEach((mWt, ym) => {
+        const mWorkingDays = getWorkingDaysInMonth(ym);
+        if (Math.abs(mWt - mWorkingDays) < 0.001 || mWt >= mWorkingDays) {
+          monthlyEarnedTotal += monthlyRate;
+        } else {
+          monthlyEarnedTotal += (monthlyRate / mWorkingDays) * mWt;
+        }
+      });
+      earnedWages = Math.round(monthlyEarnedTotal * 100) / 100;
+    }
 
     const totalAdvance = Math.round(
       advancesInPeriod.reduce((s, a) => s + Number(a.amount || 0), 0) * 100

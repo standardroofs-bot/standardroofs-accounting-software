@@ -295,7 +295,17 @@ export async function GET(request: Request) {
 
     // Contractors handling (strictly scoped by tenant.companyId)
     if (category === "CONTRACTOR_TEAM" || category === "CONTRACTOR") {
-      const [contractors, srOfficeCount, tamilCount, hindiCount, contractorCount, kycMetrics] = await Promise.all([
+      const [
+        contractors,
+        srOfficeCount,
+        tamilCount,
+        hindiCount,
+        contractorCount,
+        srOfficeActiveCount,
+        tamilActiveCount,
+        hindiActiveCount,
+        kycMetrics,
+      ] = await Promise.all([
         prisma.contractor.findMany({
           where: {
             companyId: tenant.companyId,
@@ -323,6 +333,9 @@ export async function GET(request: Request) {
         prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, companyUnit: tenant.companyUnit, status: "ACTIVE", category: "TAMIL_LABOUR" } }),
         prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, companyUnit: tenant.companyUnit, status: "ACTIVE", category: "HINDI_LABOUR" } }),
         prisma.contractor.count({ where: { companyId: tenant.companyId, status: "ACTIVE" } }),
+        prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, companyUnit: tenant.companyUnit, status: "ACTIVE", category: "OFFICE_STAFF", isActive: true, employmentStatus: "ACTIVE" } }),
+        prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, companyUnit: tenant.companyUnit, status: "ACTIVE", category: "TAMIL_LABOUR", isActive: true, employmentStatus: "ACTIVE" } }),
+        prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, companyUnit: tenant.companyUnit, status: "ACTIVE", category: "HINDI_LABOUR", isActive: true, employmentStatus: "ACTIVE" } }),
         computeOrgKycMetrics(tenant.companyId, tenant.companyUnit),
       ]);
 
@@ -382,7 +395,12 @@ export async function GET(request: Request) {
           tamil: tamilCount,
           hindi: hindiCount,
           contractor: contractorCount,
+          srOfficeActive: srOfficeActiveCount,
+          tamilActive: tamilActiveCount,
+          hindiActive: hindiActiveCount,
+          contractorActive: contractorCount,
           total: srOfficeCount + tamilCount + hindiCount + contractorCount,
+          totalActive: srOfficeActiveCount + tamilActiveCount + hindiActiveCount + contractorCount,
         },
         kycHealth: kycMetrics.kycHealth,
         kycSummary: kycMetrics.kycSummary,
@@ -417,7 +435,17 @@ export async function GET(request: Request) {
 
     const isSuperAdmin = tenant.isSuperAdmin;
 
-    const [rawLabourers, srOfficeCount, tamilCount, hindiCount, contractorCount, kycMetrics] = await Promise.all([
+    const [
+      rawLabourers,
+      srOfficeCount,
+      tamilCount,
+      hindiCount,
+      contractorCount,
+      srOfficeActiveCount,
+      tamilActiveCount,
+      hindiActiveCount,
+      kycMetrics,
+    ] = await Promise.all([
       prisma.employeeOrLabour.findMany({
         where,
         include: {
@@ -453,6 +481,9 @@ export async function GET(request: Request) {
       prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, companyUnit: tenant.companyUnit, status: "ACTIVE", category: "TAMIL_LABOUR" } }),
       prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, companyUnit: tenant.companyUnit, status: "ACTIVE", category: "HINDI_LABOUR" } }),
       prisma.contractor.count({ where: { companyId: tenant.companyId, status: "ACTIVE" } }),
+      prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, companyUnit: tenant.companyUnit, status: "ACTIVE", category: "OFFICE_STAFF", isActive: true, employmentStatus: "ACTIVE" } }),
+      prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, companyUnit: tenant.companyUnit, status: "ACTIVE", category: "TAMIL_LABOUR", isActive: true, employmentStatus: "ACTIVE" } }),
+      prisma.employeeOrLabour.count({ where: { companyId: tenant.companyId, companyUnit: tenant.companyUnit, status: "ACTIVE", category: "HINDI_LABOUR", isActive: true, employmentStatus: "ACTIVE" } }),
       computeOrgKycMetrics(tenant.companyId, tenant.companyUnit),
     ]);
 
@@ -542,7 +573,12 @@ export async function GET(request: Request) {
           tamil: tamilCount,
           hindi: hindiCount,
           contractor: contractorCount,
+          srOfficeActive: srOfficeActiveCount,
+          tamilActive: tamilActiveCount,
+          hindiActive: hindiActiveCount,
+          contractorActive: contractorCount,
           total: srOfficeCount + tamilCount + hindiCount + contractorCount,
+          totalActive: srOfficeActiveCount + tamilActiveCount + hindiActiveCount + contractorCount,
         },
         kycHealth: kycMetrics.kycHealth,
         kycSummary: kycMetrics.kycSummary,

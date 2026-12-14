@@ -1184,6 +1184,11 @@ export default function LabourWorkforceMasterPage() {
           ? workers.filter((w) => w.status !== "ARCHIVED" && w.active !== false && (w.employmentStatus || "ACTIVE") === "ACTIVE").length
           : segmentCounts.srOffice;
         const totalLaboursCount = segmentCounts.tamil + segmentCounts.hindi;
+        const activeLaboursCount =
+          ((segmentCounts as any).tamilActive ?? segmentCounts.tamil) +
+          ((segmentCounts as any).hindiActive ?? segmentCounts.hindi);
+        const tamilActiveVal = (segmentCounts as any).tamilActive ?? segmentCounts.tamil;
+        const hindiActiveVal = (segmentCounts as any).hindiActive ?? segmentCounts.hindi;
         return (
           <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs">
             <div className="flex flex-wrap items-center gap-3">
@@ -1192,8 +1197,13 @@ export default function LabourWorkforceMasterPage() {
               </span>
               <span className="text-slate-300">|</span>
               <span className="font-bold text-slate-700 dark:text-slate-200">
-                Total Labours (Tamil + Hindi): <strong className="text-emerald-600">{totalLaboursCount} Active</strong>{" "}
+                Total Labours: <strong className="text-slate-900 dark:text-slate-100">{totalLaboursCount}</strong>{" "}
                 <span className="text-[11px] text-slate-500">({segmentCounts.tamil} Tamil + {segmentCounts.hindi} Hindi)</span>
+              </span>
+              <span className="text-slate-300">|</span>
+              <span className="font-bold text-slate-700 dark:text-slate-200">
+                Currently Active Labours: <strong className="text-emerald-600">{activeLaboursCount} Active</strong>{" "}
+                <span className="text-[11px] text-slate-500">({tamilActiveVal} Tamil + {hindiActiveVal} Hindi)</span>
               </span>
               <span className="text-slate-300">|</span>
               <span className="font-bold text-slate-700 dark:text-slate-200">
@@ -1201,7 +1211,7 @@ export default function LabourWorkforceMasterPage() {
               </span>
             </div>
             <span className="text-[11px] font-semibold text-slate-500">
-              Total Active Workforce: <strong className="text-slate-900 dark:text-slate-100">{segmentCounts.total}</strong>
+              Total Workforce: <strong className="text-slate-900 dark:text-slate-100">{segmentCounts.total}</strong>
             </span>
           </div>
         );

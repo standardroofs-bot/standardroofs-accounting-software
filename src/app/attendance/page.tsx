@@ -308,7 +308,7 @@ export default function AttendancePage() {
   const [bulkEveningSite, setBulkEveningSite] = useState<string>("SSM School");
   const [siteOptions, setSiteOptions] = useState<string[]>(COMMON_SITES);
   const [inlineNewSiteTarget, setInlineNewSiteTarget] = useState<{
-    scope: "modal_single" | "modal_am" | "modal_pm" | "daily_am" | "daily_pm" | "bulk_am" | "bulk_pm";
+    scope: "modal_single" | "modal_am" | "modal_pm" | "daily_am" | "daily_pm" | "bulk_am" | "bulk_pm" | "contractor_cell";
     employeeId?: string;
     otherSite?: string;
   } | null>(null);
@@ -1361,6 +1361,8 @@ export default function AttendancePage() {
           setMorningSiteInput(trimmed);
         } else if (scope === "modal_pm") {
           setEveningSiteInput(trimmed);
+        } else if (scope === "contractor_cell") {
+          setSelectedContractorCell((prev) => (prev ? { ...prev, siteName: trimmed } : null));
         } else if (scope === "bulk_am") {
           setBulkMorningSite(trimmed);
         } else if (scope === "bulk_pm") {
@@ -5651,8 +5653,8 @@ export default function AttendancePage() {
 
       {/* 11. MODAL: CONTRACTOR DAY CELL EDIT MODAL */}
       {selectedContractorCell && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-md w-full p-5 space-y-4">
+        <ViewportPortal onBackdropClick={() => setSelectedContractorCell(null)}>
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
                 <h4 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -5766,17 +5768,66 @@ export default function AttendancePage() {
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Site Location</label>
                 <select
                   value={selectedContractorCell.siteName}
-                  onChange={(e) =>
-                    setSelectedContractorCell({ ...selectedContractorCell, siteName: e.target.value })
-                  }
+                  onChange={(e) => {
+                    if (e.target.value === "__ADD_NEW_SITE__") {
+                      setInlineNewSiteTarget({ scope: "contractor_cell" });
+                      return;
+                    }
+                    setSelectedContractorCell({ ...selectedContractorCell, siteName: e.target.value });
+                  }}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-medium focus:outline-hidden"
                 >
-                  {COMMON_SITES.map((site) => (
+                  {siteOptions.map((site) => (
                     <option key={site} value={site}>
                       {site}
                     </option>
                   ))}
+                  {selectedContractorCell.siteName && !siteOptions.includes(selectedContractorCell.siteName) && (
+                    <option value={selectedContractorCell.siteName}>{selectedContractorCell.siteName}</option>
+                  )}
+                  <option value="__ADD_NEW_SITE__">+ Add New Site...</option>
                 </select>
+                {inlineNewSiteTarget?.scope === "contractor_cell" && (
+                  <div className="mt-2 p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 space-y-2">
+                    <div className="text-[11px] font-bold text-blue-800 dark:text-blue-300">
+                      Add New Site (Contractor Location)
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        autoFocus
+                        value={inlineNewSiteName}
+                        onChange={(e) => setInlineNewSiteName(e.target.value)}
+                        placeholder="Site Name (e.g. Salem PEB Shed)"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={inlineNewSiteLocation}
+                        onChange={(e) => setInlineNewSiteLocation(e.target.value)}
+                        placeholder="Location / City (optional)"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={savingInlineSite || !inlineNewSiteName.trim()}
+                        onClick={handleSaveInlineSite}
+                        className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                      >
+                        {savingInlineSite ? "Saving..." : "Save & Select Site"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setInlineNewSiteTarget(null)}
+                        className="px-3 py-1 rounded-lg border border-slate-200 bg-white text-xs font-bold cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Site Work Status */}
@@ -5887,7 +5938,7 @@ export default function AttendancePage() {
               </div>
             </div>
           </div>
-        </div>
+        </ViewportPortal>
       )}
 
       {/* 11. MODAL: EDIT LEAVE REQUEST - ROOT LEVEL z-[100000] ALWAYS ABOVE DRAWER */}

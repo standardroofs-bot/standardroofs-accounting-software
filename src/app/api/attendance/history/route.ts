@@ -570,7 +570,15 @@ export async function GET(request: Request) {
         category: employee.category,
         companyUnit: employee.companyUnit,
         dateOfJoining: employee.dateOfJoining || employee.createdAt,
-        dailyWage: employee.dailyWage ? Number(employee.dailyWage) : employee.baseWage ? Number(employee.baseWage) : null,
+        payCycle: employee.payCycle || (isOffice ? "MONTHLY" : "FIFTEEN_DAYS"),
+        dailyWage:
+          employee.payCycle === "DAILY" || !(Number(employee.monthlySalary || 0) > 0)
+            ? employee.dailyWage
+              ? Number(employee.dailyWage)
+              : employee.baseWage
+              ? Number(employee.baseWage)
+              : null
+            : null,
         monthlySalary: employee.monthlySalary ? Number(employee.monthlySalary) : null,
         status: employee.status,
       },
