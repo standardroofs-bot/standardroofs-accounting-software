@@ -12,6 +12,7 @@ interface RosterWorker {
   role?: string | null;
   isActive?: boolean;
   employmentStatus?: string;
+  isContractorRecord?: boolean;
 }
 
 interface RosterManagerDrawerProps {
@@ -25,13 +26,22 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [statusTab, setStatusTab] = useState<"all" | "active" | "inactive">("all");
-  const [categoryTab, setCategoryTab] = useState<"ALL" | "OFFICE_STAFF" | "TAMIL_LABOUR" | "HINDI_LABOUR">("ALL");
+  const [categoryTab, setCategoryTab] = useState<"ALL" | "OFFICE_STAFF" | "TAMIL_LABOUR" | "HINDI_LABOUR" | "CONTRACTOR_TEAM">("ALL");
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
-  const normalizeRosterCategory = (w: RosterWorker): "OFFICE_STAFF" | "TAMIL_LABOUR" | "HINDI_LABOUR" => {
+  const normalizeRosterCategory = (
+    w: RosterWorker
+  ): "OFFICE_STAFF" | "TAMIL_LABOUR" | "HINDI_LABOUR" | "CONTRACTOR_TEAM" => {
     const code = String(w.employeeCode || "").toUpperCase();
     if (w.category === "OFFICE_STAFF" || code.startsWith("SR-") || code.startsWith("SRE-")) {
       return "OFFICE_STAFF";
+    }
+    if (
+      w.isContractorRecord ||
+      w.category === "CONTRACTOR" ||
+      w.category === "CONTRACTOR_TEAM"
+    ) {
+      return "CONTRACTOR_TEAM";
     }
     if (w.category === "TAMIL_LABOUR") return "TAMIL_LABOUR";
     return "HINDI_LABOUR";
@@ -54,6 +64,8 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
               (e.category === "OFFICE_STAFF" ||
                 e.category === "TAMIL_LABOUR" ||
                 e.category === "HINDI_LABOUR" ||
+                e.category === "CONTRACTOR" ||
+                e.category === "CONTRACTOR_TEAM" ||
                 /^SRE?-/i.test(String(e.employeeCode || ""))) &&
               !["SR-CEO", "SR-CTO"].includes(String(e.employeeCode || "").toUpperCase())
           )
@@ -61,7 +73,24 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
             ...e,
             category: normalizeRosterCategory(e),
           }));
-        setWorkers(workforce);
+
+        const seenNames = new Set(workforce.map((w: RosterWorker) => w.name.trim().toLowerCase()));
+        const contractorRows: RosterWorker[] = Array.isArray(data.contractors)
+          ? data.contractors
+              .filter((c: any) => !seenNames.has(String(c.name || "").trim().toLowerCase()))
+              .map((c: any) => ({
+                id: c.id,
+                name: c.name,
+                employeeCode: c.code || "CONT",
+                category: "CONTRACTOR_TEAM",
+                designation: c.specialty || "Contractor Team",
+                isActive: c.status === "ACTIVE" || c.active === true,
+                employmentStatus: c.status || (c.active ? "ACTIVE" : "INACTIVE"),
+                isContractorRecord: true,
+              }))
+          : [];
+
+        setWorkers([...workforce, ...contractorRows]);
       }
     } catch {
       // ignore
@@ -98,6 +127,7 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
           action: "set_employment_status",
           employeeId: worker.id,
           employmentStatus: nextStatus,
+          isContractorRecord: Boolean(worker.isContractorRecord),
         }),
       });
       const data = await res.json();
@@ -126,7 +156,8 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
     const office = workers.filter((w) => normalizeRosterCategory(w) === "OFFICE_STAFF").length;
     const tamil = workers.filter((w) => normalizeRosterCategory(w) === "TAMIL_LABOUR").length;
     const hindi = workers.filter((w) => normalizeRosterCategory(w) === "HINDI_LABOUR").length;
-    return { total: workers.length, active, inactive, office, tamil, hindi };
+    const contractor = workers.filter((w) => normalizeRosterCategory(w) === "CONTRACTOR_TEAM").length;
+    return { total: workers.length, active, inactive, office, tamil, hindi, contractor };
   }, [workers]);
 
   const filtered = useMemo(() => {
@@ -162,7 +193,7 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
                 Manage Active / Leave Roster
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Toggle Office Staff, Tamil &amp; Hindi workers in 1 click ({counts.active} Active • {counts.inactive} On Leave)
+                Toggle Office Staff, Labours &amp; Contractors in 1 click ({counts.active} Active • {counts.inactive} On Leave)
               </p>
             </div>
           </div>
@@ -196,6 +227,7 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
                 { key: "OFFICE_STAFF", label: `Office Staff (${counts.office})` },
                 { key: "TAMIL_LABOUR", label: `Tamil Labour (${counts.tamil})` },
                 { key: "HINDI_LABOUR", label: `Hindi Crew (${counts.hindi})` },
+                { key: "CONTRACTOR_TEAM", label: `Contractors (${counts.contractor})` },
               ] as const
             ).map((cat) => (
               <button
@@ -278,6 +310,8 @@ export function RosterManagerDrawer({ isOpen, onClose, onUpdated }: RosterManage
                       <span>
                         {normalizeRosterCategory(w) === "OFFICE_STAFF"
                           ? "Office Staff"
+                          : normalizeRosterCategory(w) === "CONTRACTOR_TEAM"
+                          ? "Contractor"
                           : normalizeRosterCategory(w) === "TAMIL_LABOUR"
                           ? "Tamil Labour"
                           : "Hindi Crew"}

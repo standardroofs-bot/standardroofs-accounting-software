@@ -126,7 +126,7 @@ export async function GET(request: Request) {
           }),
           prisma.contractor.findMany({
             where: {
-              status: "ACTIVE",
+              ...(activeFilter === "all" ? {} : { status: "ACTIVE" }),
               companyId: tenant.companyId,
             },
             orderBy: { code: "asc" },
@@ -340,13 +340,48 @@ export async function POST(request: Request) {
 
     // 0. Toggle rotational labour isActive / employmentStatus
     if (action === "set_employment_status" && body.employeeId && ["ACTIVE", "INACTIVE", "RELIEVED"].includes(String(body.employmentStatus))) {
-      const emp = await prisma.employeeOrLabour.findFirst({
-        where: { id: String(body.employeeId), companyId: tenant.companyId },
-      });
-      if (!emp) {
-        return NextResponse.json({ success: false, error: "Worker not found in active organization." }, { status: 404 });
-      }
       const nextStatus = String(body.employmentStatus) as "ACTIVE" | "INACTIVE" | "RELIEVED";
+      const emp = body.isContractorRecord
+        ? null
+        : await prisma.employeeOrLabour.findFirst({
+            where: { id: String(body.employeeId), companyId: tenant.companyId },
+          });
+
+      if (!emp) {
+        const contractor = await prisma.contractor.findFirst({
+          where: { id: String(body.employeeId), companyId: tenant.companyId },
+        });
+        if (!contractor) {
+          return NextResponse.json({ success: false, error: "Worker not found in active organization." }, { status: 404 });
+        }
+        const prevStatus = contractor.status || (contractor.active ? "ACTIVE" : "INACTIVE");
+        const updatedContractor = await prisma.contractor.update({
+          where: { id: contractor.id },
+          data: {
+            status: nextStatus,
+            active: nextStatus === "ACTIVE",
+          },
+        });
+        await recordAttendanceAuditAndNotify({
+          companyId: tenant.companyId,
+          date: String(date || getTodayISTDateString()).slice(0, 10),
+          actorId: tenant.userId,
+          actorName: tenant.session?.name || "Admin",
+          actorEmail: tenant.session?.email || "",
+          actorRole: tenant.role,
+          actionType: "TOGGLE_ACTIVE",
+          workerCode: contractor.code || "CONT",
+          workerName: contractor.name,
+          summary: `${prevStatus} -> ${nextStatus}`,
+          notifyTitle: `Contractor Status: ${contractor.code || contractor.name}`,
+          notifyMessage: `${tenant.session?.name || "Admin"} marked ${contractor.name} (${contractor.code || "Contractor"}) as ${nextStatus}.`,
+        });
+        return NextResponse.json({
+          success: true,
+          contractor: updatedContractor,
+          message: `${contractor.name} marked as ${nextStatus}.`,
+        });
+      }
       const updatedEmp = await prisma.employeeOrLabour.update({
         where: { id: emp.id },
         data: {
