@@ -1,8 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
 
 export async function GET() {
   try {
+    const tenant = await getActiveTenantContext();
+    if (await isSharedLegacyTableBlockedForTenant(tenant)) {
+      return NextResponse.json({
+        success: true,
+        machines: [],
+        masterSummary: {
+          totalItemsTracked: 0,
+          totalMachineCount: 0,
+          srFinalWorkingCount: 0,
+          officeTotal: 0,
+          srm01Total: 0,
+          srm02Total: 0,
+          srm03Total: 0,
+          srm04Total: 0,
+          srm05Total: 0,
+          srm06Total: 0,
+          spareTotal: 0,
+          serviceTotal: 0,
+          scrapTotal: 0,
+        },
+      });
+    }
     const machines = await prisma.machineAsset.findMany({
       include: {
         allocations: {

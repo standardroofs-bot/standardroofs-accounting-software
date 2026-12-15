@@ -150,7 +150,7 @@ export async function POST(req: NextRequest) {
       maxAge: 60 * 60 * 12,
     });
     res.cookies.set(ACTIVE_COMPANY_COOKIE, trialCompanyId, {
-      httpOnly: true,
+      httpOnly: false,
       secure: isProd,
       sameSite: "lax",
       path: "/",

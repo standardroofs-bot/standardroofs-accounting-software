@@ -2,9 +2,14 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toDecimal, Decimal } from "@/lib/decimal";
 import { COMPANY_GST_STATE_CODE } from "@/lib/gst";
+import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
 
 export async function GET(request: Request) {
   try {
+    const tenant = await getActiveTenantContext();
+    if (await isSharedLegacyTableBlockedForTenant(tenant)) {
+      return NextResponse.json({ success: true, purchaseOrders: [] });
+    }
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
 

@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toDecimal } from "@/lib/decimal";
+import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
 
 export async function GET(request: Request) {
   try {
+    const tenant = await getActiveTenantContext();
+    if (await isSharedLegacyTableBlockedForTenant(tenant)) {
+      return NextResponse.json({ success: true, items: [] });
+    }
     const { searchParams } = new URL(request.url);
     const category = searchParams.get("category");
     const roofType = searchParams.get("roofType");

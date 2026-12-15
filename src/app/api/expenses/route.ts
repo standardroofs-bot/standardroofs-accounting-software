@@ -4,9 +4,14 @@ import { postDoubleEntryTransaction, getNextVoucherNumber } from "@/lib/accounti
 import { getStorageService } from "@/lib/storage";
 import { toDecimal } from "@/lib/decimal";
 import { VoucherType } from "@prisma/client";
+import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
 
 export async function GET(request: Request) {
   try {
+    const tenant = await getActiveTenantContext();
+    if (await isSharedLegacyTableBlockedForTenant(tenant)) {
+      return NextResponse.json({ success: true, expenses: [] });
+    }
     const { searchParams } = new URL(request.url);
     const projectId = searchParams.get("projectId");
     const isOffice = searchParams.get("isOffice");

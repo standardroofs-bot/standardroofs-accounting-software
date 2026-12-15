@@ -3,9 +3,14 @@ import { prisma } from "@/lib/prisma";
 import { postDoubleEntryTransaction, getNextVoucherNumber } from "@/lib/accounting";
 import { toDecimal, Decimal } from "@/lib/decimal";
 import { VoucherType } from "@prisma/client";
+import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
 
 export async function GET() {
   try {
+    const tenant = await getActiveTenantContext();
+    if (await isSharedLegacyTableBlockedForTenant(tenant)) {
+      return NextResponse.json({ success: true, templates: [] });
+    }
     const templates = await prisma.recurringTemplate.findMany({
       orderBy: { nextDueDate: "asc" },
     });

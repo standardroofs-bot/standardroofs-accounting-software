@@ -3,9 +3,28 @@ import { prisma } from "@/lib/prisma";
 import { toDecimal } from "@/lib/decimal";
 import { postDoubleEntryTransaction } from "@/lib/accounting";
 import { Decimal } from "@prisma/client/runtime/library";
+import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
 
 export async function GET() {
   try {
+    const tenant = await getActiveTenantContext();
+    if (await isSharedLegacyTableBlockedForTenant(tenant)) {
+      return NextResponse.json({
+        success: true,
+        capitalTransactions: [],
+        loans: [],
+        emiPayments: [],
+        fixedAssets: [],
+        bankAccounts: [],
+        summary: {
+          totalCapitalInfused: 0,
+          totalDrawings: 0,
+          totalLoanOutstanding: 0,
+          totalFixedAssetsValue: 0,
+          netCapitalPosition: 0,
+        },
+      });
+    }
     const [capitalTransactions, loans, emiPayments, fixedAssets, bankAccounts] = await Promise.all([
       prisma.capitalTransaction.findMany({
         include: {

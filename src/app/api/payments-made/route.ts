@@ -4,11 +4,16 @@ import { postDoubleEntryTransaction, getNextVoucherNumber } from "@/lib/accounti
 import { toDecimal, Decimal } from "@/lib/decimal";
 import { requireAuthorizedSession } from "@/lib/rbac";
 import { VoucherType } from "@prisma/client";
+import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
 
 export async function GET(request: Request) {
   try {
     const auth = await requireAuthorizedSession("suppliers", "VIEW");
     if (auth.error) return auth.error;
+    const tenant = await getActiveTenantContext();
+    if (await isSharedLegacyTableBlockedForTenant(tenant)) {
+      return NextResponse.json({ success: true, payments: [] });
+    }
 
     const { searchParams } = new URL(request.url);
     const supplierId = searchParams.get("supplierId");

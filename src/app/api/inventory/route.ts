@@ -2,9 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toDecimal } from "@/lib/decimal";
 import { Decimal } from "@prisma/client/runtime/library";
+import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
 
 export async function GET() {
   try {
+    const tenant = await getActiveTenantContext();
+    if (await isSharedLegacyTableBlockedForTenant(tenant)) {
+      return NextResponse.json({
+        success: true,
+        materials: [],
+        totalValuation: "0.00",
+        lowStockCount: 0,
+      });
+    }
     const materials = await prisma.materialItem.findMany({
       include: {
         movements: {

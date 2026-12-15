@@ -2,9 +2,18 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { AccountType, AccountSubType } from "@prisma/client";
 import { toDecimal } from "@/lib/decimal";
+import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
 
 export async function GET() {
   try {
+    const tenant = await getActiveTenantContext();
+    if (await isSharedLegacyTableBlockedForTenant(tenant)) {
+      return NextResponse.json({
+        success: true,
+        accounts: [],
+        summaries: { ASSET: "0.00", LIABILITY: "0.00", EQUITY: "0.00", INCOME: "0.00", EXPENSE: "0.00" },
+      });
+    }
     const accounts = await prisma.account.findMany({
       orderBy: [{ type: "asc" }, { code: "asc" }],
       include: {

@@ -1,11 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuthorizedSession } from "@/lib/rbac";
+import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
 
 export async function GET() {
   try {
     const auth = await requireAuthorizedSession("projects", "VIEW");
     if (auth.error) return auth.error;
+    const tenant = await getActiveTenantContext();
+    if (await isSharedLegacyTableBlockedForTenant(tenant)) {
+      return NextResponse.json({
+        success: true,
+        teams: [],
+        summary: { totalBilled: 0, totalDeductions: 0, totalPaid: 0, netBalance: 0, totalPayable: 0 },
+      });
+    }
 
     const teams = await prisma.subContractor.findMany({
       include: {

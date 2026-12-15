@@ -431,3 +431,22 @@ export async function getActiveTenantContext(): Promise<TenantContext> {
     allowedCompanies,
   };
 }
+
+/**
+ * Legacy single-company tables (Account, JournalEntry, ExpenseClaim, SubContractor, Vehicle, Machine, etc.)
+ * do not carry a `companyId` column. For any non-Standard-Roofs workspace without its own dedicated Neon
+ * branch (`tenantDbUrl`), return true so Standard Roofs' legacy data is never leaked to new/Google logins.
+ */
+export async function isSharedLegacyTableBlockedForTenant(tenant: TenantContext): Promise<boolean> {
+  if (!tenant.companyId) return true;
+  if (tenant.companyId === STANDARD_ROOFS_COMPANY_ID) return false;
+  try {
+    const company = await prisma.company.findUnique({
+      where: { id: tenant.companyId },
+      select: { tenantDbUrl: true },
+    });
+    return !company?.tenantDbUrl;
+  } catch {
+    return true;
+  }
+}

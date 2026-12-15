@@ -2,9 +2,25 @@ import { NextRequest, NextResponse } from "next/server";
 import { NO_CACHE_HEADERS } from "@/lib/noCache";
 import { prisma } from "@/lib/prisma";
 import { toDecimal } from "@/lib/decimal";
+import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
 
 export async function GET(req: NextRequest) {
   try {
+    const tenant = await getActiveTenantContext();
+    if (await isSharedLegacyTableBlockedForTenant(tenant)) {
+      return NextResponse.json(
+        {
+          success: true,
+          trialBalance: [],
+          totals: { totalDebit: 0, totalCredit: 0 },
+          incomeStatement: { income: [], expenses: [], totalIncome: 0, totalExpense: 0, netProfit: 0 },
+          balanceSheet: { assets: [], liabilities: [], equity: [], totalAssets: 0, totalLiabilities: 0, totalEquity: 0 },
+          monthlyMatrix: [],
+          projectsSummary: [],
+        },
+        { headers: NO_CACHE_HEADERS }
+      );
+    }
     const { searchParams } = new URL(req.url);
     const startDate = searchParams.get("startDate");
     const endDate = searchParams.get("endDate");

@@ -168,15 +168,25 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // Ensure non-internal user has a valid active Company & UserCompanyAccess row
+    // Ensure non-internal user has a valid active isolated Company (NEVER standard-roofs)
+    if (!isInternalStandardRoofsEmail(email)) {
+      await prisma.userCompanyAccess.deleteMany({
+        where: { userId: user.id, companyId: "standard-roofs" },
+      });
+    }
     const existingAccess = await prisma.userCompanyAccess.findFirst({
       where: { userId: user.id },
       include: { company: true },
     });
-    if (!existingAccess || existingAccess.company?.isActive === false) {
-      const fallbackCompany = user.defaultCompanyId
-        ? await prisma.company.findUnique({ where: { id: user.defaultCompanyId } })
-        : null;
+    if (
+      !existingAccess ||
+      existingAccess.company?.isActive === false ||
+      (!isInternalStandardRoofsEmail(email) && user.defaultCompanyId === "standard-roofs")
+    ) {
+      const fallbackCompany =
+        user.defaultCompanyId && (isInternalStandardRoofsEmail(email) || user.defaultCompanyId !== "standard-roofs")
+          ? await prisma.company.findUnique({ where: { id: user.defaultCompanyId } })
+          : null;
       if (!fallbackCompany || fallbackCompany.isActive === false) {
         const trialCompanyId = `trial-${sub.slice(0, 12)}`;
         const displayName = user.name || email.split("@")[0];
@@ -251,7 +261,7 @@ export async function GET(req: NextRequest) {
       maxAge: 60 * 60 * 12,
     });
     res.cookies.set(ACTIVE_COMPANY_COOKIE, user.defaultCompanyId, {
-      httpOnly: true,
+      httpOnly: false,
       secure: isProd,
       sameSite: "lax",
       path: "/",

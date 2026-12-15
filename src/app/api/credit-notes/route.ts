@@ -4,9 +4,14 @@ import { postDoubleEntryTransaction, getNextVoucherNumber } from "@/lib/accounti
 import { toDecimal, Decimal } from "@/lib/decimal";
 import { VoucherType } from "@prisma/client";
 import { calculateGST, COMPANY_GST_STATE_CODE } from "@/lib/gst";
+import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
 
 export async function GET(request: Request) {
   try {
+    const tenant = await getActiveTenantContext();
+    if (await isSharedLegacyTableBlockedForTenant(tenant)) {
+      return NextResponse.json({ success: true, notes: [] });
+    }
     const { searchParams } = new URL(request.url);
     const type = searchParams.get("type"); // CREDIT_NOTE or DEBIT_NOTE
 

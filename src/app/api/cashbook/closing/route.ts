@@ -2,9 +2,19 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Decimal, toDecimal } from "@/lib/decimal";
 import { ClosingStatus } from "@prisma/client";
+import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
 
 export async function GET() {
   try {
+    const tenant = await getActiveTenantContext();
+    if (await isSharedLegacyTableBlockedForTenant(tenant)) {
+      return NextResponse.json({
+        success: true,
+        closings: [],
+        systemCashBalance: "0.00",
+        fyName: "2026-27",
+      });
+    }
     const fy = await prisma.financialYear.findFirst({ where: { isCurrent: true } });
     if (!fy) {
       return NextResponse.json({ success: false, error: "Active Financial Year not found" }, { status: 404 });

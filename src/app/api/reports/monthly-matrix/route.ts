@@ -3,9 +3,24 @@ import { NO_CACHE_HEADERS } from "@/lib/noCache";
 import { prisma } from "@/lib/prisma";
 import { toDecimal, formatINR } from "@/lib/decimal";
 import { Decimal } from "@prisma/client/runtime/library";
+import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
 
 export async function GET(req: NextRequest) {
   try {
+    const tenant = await getActiveTenantContext();
+    if (await isSharedLegacyTableBlockedForTenant(tenant)) {
+      return NextResponse.json(
+        {
+          success: true,
+          fyLabel: "FY 2026-27",
+          months: [],
+          rows: [],
+          monthlyTotals: {},
+          grandTotal: 0,
+        },
+        { headers: NO_CACHE_HEADERS }
+      );
+    }
     const { searchParams } = new URL(req.url);
     const fyYear = parseInt(searchParams.get("fy") || "2026", 10);
 

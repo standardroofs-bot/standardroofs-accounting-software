@@ -3,9 +3,20 @@ import { prisma } from "@/lib/prisma";
 import { postDoubleEntryTransaction, getNextVoucherNumber, reverseJournalEntry } from "@/lib/accounting";
 import { toDecimal } from "@/lib/decimal";
 import { VoucherType } from "@prisma/client";
+import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
 
 export async function GET() {
   try {
+    const tenant = await getActiveTenantContext();
+    if (await isSharedLegacyTableBlockedForTenant(tenant)) {
+      return NextResponse.json({
+        success: true,
+        pendingExpenses: [],
+        pendingMilestones: [],
+        pendingReversals: [],
+        totalPending: 0,
+      });
+    }
     const [pendingExpenses, pendingMilestones, pendingReversals] = await Promise.all([
       prisma.expenseClaim.findMany({
         where: { status: "PENDING" },
