@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
 
 export async function GET() {
   try {
+    const tenant = await getActiveTenantContext();
+    if (await isSharedLegacyTableBlockedForTenant(tenant)) {
+      return NextResponse.json({ success: true, batches: [] });
+    }
     const batches = await prisma.importBatch.findMany({
       orderBy: { createdAt: "desc" },
       include: {

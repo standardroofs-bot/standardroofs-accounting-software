@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getActiveTenantContext, STANDARD_ROOFS_COMPANY_ID } from "@/lib/tenant";
 
 export async function GET() {
   try {
+    const tenant = await getActiveTenantContext();
+    const isPrimary = tenant.companyId === STANDARD_ROOFS_COMPANY_ID;
+
     const [systems, colors, customers, settings] = await Promise.all([
       prisma.roofingSystemMaster.findMany({
         orderBy: [{ material: "asc" }, { roofType: "asc" }],
@@ -10,14 +14,16 @@ export async function GET() {
       prisma.productColorMaster.findMany({
         orderBy: { colorName: "asc" },
       }),
-      prisma.customer.findMany({
-        orderBy: { name: "asc" },
-      }),
-      prisma.systemSettings.findFirst(),
+      isPrimary
+        ? prisma.customer.findMany({
+            orderBy: { name: "asc" },
+          })
+        : Promise.resolve([]),
+      isPrimary ? prisma.systemSettings.findFirst() : Promise.resolve(null),
     ]);
 
-    // Predefined Staff Contacts with phone numbers
-    const staff = {
+    const staff = isPrimary
+      ? {
       supervisors: [
         { name: "Saran", mobile: "+91 98427 12345", role: "Site Supervisor" },
         { name: "Thennarasu", mobile: "+91 98428 12345", role: "Site Supervisor" },
@@ -34,7 +40,7 @@ export async function GET() {
         { name: "Senior Accountant", mobile: "+91 98421 12345", role: "Chief Accountant" },
         { name: "Accounts Officer", mobile: "+91 98422 12345", role: "Accounts Executive" },
       ],
-    };
+    } : { supervisors: [], managers: [], accountants: [] };
 
     return NextResponse.json({
       success: true,

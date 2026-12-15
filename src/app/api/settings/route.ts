@@ -1,37 +1,50 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getActiveTenantContext, STANDARD_ROOFS_COMPANY_ID } from "@/lib/tenant";
 
 export async function GET() {
   try {
+    const tenant = await getActiveTenantContext();
+    const isPrimary = !tenant.companyId || tenant.companyId === STANDARD_ROOFS_COMPANY_ID;
+    const configId = isPrimary ? "sr_company_config" : `config_${tenant.companyId}`;
+
     let settings = await prisma.companySettings.findUnique({
-      where: { id: "sr_company_config" },
+      where: { id: configId },
     });
 
     if (!settings) {
       settings = await prisma.companySettings.create({
-        data: {
-          id: "sr_company_config",
-          companyName: "Standard Roofs",
-          orgId: "60069196862",
-          portalName: "standardroofs1",
-          contactPerson: "Prabhakaran T",
-          tagline: "Roofing & PEB Structure Specialists",
-          gstin: "33AEWFS5187G1ZD",
-          pan: "AEWFS5187G",
-          state: "Tamil Nadu",
-          stateCode: "33",
-          address: "144/A, Vellakkal Medu, Villarasampatti, Nasiyanur (Post), Erode, Tamil Nadu, India – 638107",
-          phone: "+91 8608475767",
-          email: "info@standardroofs.in",
-          website: "https://www.standardroofs.in/",
-          bankName: "ICICI Bank",
-          bankAccountName: "Standard Roofs (ICICI, xxxx3161)",
-          bankBranch: "Kagam, Erode",
-          bankAccountNo: "155205003161",
-          bankIfsc: "ICIC0001552",
-          invoiceFormat: "PREFIX",
-          invoiceNextNo: 33,
-        },
+        data: isPrimary
+          ? {
+              id: "sr_company_config",
+              companyName: "Standard Roofs",
+              orgId: "60069196862",
+              portalName: "standardroofs1",
+              contactPerson: "Prabhakaran T",
+              tagline: "Roofing & PEB Structure Specialists",
+              gstin: "33AEWFS5187G1ZD",
+              pan: "AEWFS5187G",
+              state: "Tamil Nadu",
+              stateCode: "33",
+              address: "144/A, Vellakkal Medu, Villarasampatti, Nasiyanur (Post), Erode, Tamil Nadu, India – 638107",
+              phone: "+91 8608475767",
+              email: "info@standardroofs.in",
+              website: "https://www.standardroofs.in/",
+              bankName: "ICICI Bank",
+              bankAccountName: "Standard Roofs (ICICI, xxxx3161)",
+              bankBranch: "Kagam, Erode",
+              bankAccountNo: "155205003161",
+              bankIfsc: "ICIC0001552",
+              invoiceFormat: "PREFIX",
+              invoiceNextNo: 33,
+            }
+          : {
+              id: configId,
+              companyName: tenant.companyName || "My Workspace",
+              tagline: tenant.companyTagline || "",
+              invoiceFormat: "PREFIX",
+              invoiceNextNo: 1,
+            },
       });
     }
 
@@ -52,6 +65,10 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const tenant = await getActiveTenantContext();
+    const isPrimary = !tenant.companyId || tenant.companyId === STANDARD_ROOFS_COMPANY_ID;
+    const configId = isPrimary ? "sr_company_config" : `config_${tenant.companyId}`;
+
     const body = await req.json();
     const {
       companyName,
@@ -70,7 +87,7 @@ export async function POST(req: NextRequest) {
     } = body;
 
     const updated = await prisma.companySettings.upsert({
-      where: { id: "sr_company_config" },
+      where: { id: configId },
       update: {
         companyName,
         tagline,
@@ -87,7 +104,7 @@ export async function POST(req: NextRequest) {
         invoiceNextNo: parseInt(invoiceNextNo) || 33,
       },
       create: {
-        id: "sr_company_config",
+        id: configId,
         companyName,
         tagline,
         gstin,

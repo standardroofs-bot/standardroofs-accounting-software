@@ -2,17 +2,21 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuthorizedSession } from "@/lib/rbac";
 import { recalculatePayrollRunTotals } from "@/lib/payrollTotals";
+import { getActiveTenantContext } from "@/lib/tenant";
 
 export async function GET(req: NextRequest) {
   try {
     const auth = await requireAuthorizedSession("labour", "VIEW");
     if (auth.error) return auth.error;
+    const tenant = await getActiveTenantContext();
 
     const { searchParams } = new URL(req.url);
     const month = searchParams.get("month");
     const employeeId = searchParams.get("employeeId");
 
-    const where: any = {};
+    const where: any = {
+      employee: { companyId: tenant.companyId },
+    };
     if (month) where.month = month;
     if (employeeId) where.employeeId = employeeId;
 

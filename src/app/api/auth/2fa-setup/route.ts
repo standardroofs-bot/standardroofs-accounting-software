@@ -11,6 +11,7 @@ import {
   OFFICIAL_ACCOUNT_PHONES,
   verify2faChallengeToken,
 } from "@/lib/twoFactor";
+import { getActiveTenantContext, STANDARD_ROOFS_COMPANY_ID } from "@/lib/tenant";
 
 export async function GET(req: NextRequest) {
   try {
@@ -41,8 +42,20 @@ export async function GET(req: NextRequest) {
       if (!isSuper) {
         return NextResponse.json({ success: false, error: "Forbidden." }, { status: 403 });
       }
+      const tenant = await getActiveTenantContext();
+      const isPrimary = tenant.companyId === STANDARD_ROOFS_COMPANY_ID;
       const users = await prisma.user.findMany({
-        where: { active: true },
+        where: {
+          active: true,
+          ...(isPrimary
+            ? {}
+            : {
+                OR: [
+                  { companyAccess: { some: { companyId: tenant.companyId } } },
+                  { defaultCompanyId: tenant.companyId },
+                ],
+              }),
+        },
         select: {
           id: true,
           name: true,

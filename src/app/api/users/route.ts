@@ -13,14 +13,15 @@ export async function GET() {
     }
     const tenant = await getActiveTenantContext();
 
-    const whereClause: any = tenant.isGroupSuperAdmin
-      ? {}
-      : {
-          OR: [
-            { companyAccess: { some: { companyId: tenant.companyId } } },
-            { defaultCompanyId: tenant.companyId, companyAccess: { none: {} } },
-          ],
-        };
+    const whereClause: any =
+      tenant.isGroupSuperAdmin && tenant.companyId === "standard-roofs"
+        ? {}
+        : {
+            OR: [
+              { companyAccess: { some: { companyId: tenant.companyId } } },
+              { defaultCompanyId: tenant.companyId, companyAccess: { none: {} } },
+            ],
+          };
 
     const [users, companies] = await Promise.all([
       prisma.user.findMany({
@@ -49,7 +50,10 @@ export async function GET() {
         orderBy: { createdAt: "asc" },
       }),
       prisma.company.findMany({
-        where: { isActive: true },
+        where: {
+          isActive: true,
+          id: { in: tenant.allowedCompanies.map((c) => c.id) },
+        },
         select: { id: true, code: true, name: true, tagline: true },
         orderBy: { name: "asc" },
       }),

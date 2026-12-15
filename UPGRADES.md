@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-15 | Complete Tenant Isolation for Audit Logs, Company Settings, Users, 2FA Registry, Import Batches, Performance & Roofing Masters**
+  Scoped `src/app/audit/page.tsx` (`AuditLog`), `/api/settings` (`config_${companyId}` instead of shared `sr_company_config`), `/api/users` (companies & users list), `/api/auth/2fa-setup?list=1`, `/api/import/batches`, `/api/performance`, and `/api/roofing-masters` strictly to `tenant.companyId` so new Google and trial logins never see any Standard Roofs settings, users, audit logs, or operational data.
+  Files: `src/app/audit/page.tsx`, `src/app/api/settings/route.ts`, `src/app/api/users/route.ts`, `src/app/api/auth/2fa-setup/route.ts`, `src/app/api/import/batches/route.ts`, `src/app/api/performance/route.ts`, `src/app/api/roofing-masters/route.ts`
+
 - **2026-12-15 | SaaS Profile Settings Page (`/profile`) with Avatar Upload & Phone-Locked 2FA QR + 30-Day Trusted Device**
   Created `/profile` and `/api/auth/profile` with persistent profile picture upload (`/api/files/avatars/...`), personal details editing, password change, Zoho OneAuth QR setup, trusted-device revocation, and recent security activity log; linked the `Header.tsx` user badge to `/profile` with live avatar rendering; locked `/login` QR pairing behind registered 10-digit phone verification (`/api/auth/2fa-setup`) and issued a 30-day signed `sr_trusted_device` HTTP-only cookie on first verified 2FA login so subsequent logins on the same trusted device skip re-entering the 6-digit code.
   Files: `src/app/profile/page.tsx`, `src/app/api/auth/profile/route.ts`, `src/app/api/auth/me/route.ts`, `src/components/layout/Header.tsx`, `src/middleware.ts`, `src/lib/twoFactor.ts`, `src/app/api/files/[...path]/route.ts`, `src/app/api/auth/2fa-setup/route.ts`, `src/app/api/auth/login/route.ts`, `src/app/api/auth/verify-2fa/route.ts`, `src/app/login/page.tsx`
