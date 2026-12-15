@@ -7,6 +7,7 @@ import {
   generateTotpSecret,
   getBoundTwoFactorPhone,
   maskPhone,
+  normalizeLast10Digits,
   OFFICIAL_ACCOUNT_PHONES,
   verify2faChallengeToken,
 } from "@/lib/twoFactor";
@@ -15,17 +16,20 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const challengeToken = searchParams.get("challengeToken");
+    const phoneCheck = searchParams.get("phone");
     const targetUserIdParam = searchParams.get("userId");
     const listAll = searchParams.get("list") === "1";
 
     const session = await getCurrentUserSession();
     let actorUserId: string | null = session?.userId || null;
     let isSuper = session ? isEffectiveSuperAdmin(session.role, session.email) : false;
+    let viaChallenge = false;
 
     if (!actorUserId && challengeToken) {
       const challenge = await verify2faChallengeToken(challengeToken);
       if (challenge) {
         actorUserId = challenge.userId;
+        viaChallenge = true;
       }
     }
 
@@ -88,6 +92,29 @@ export async function GET(req: NextRequest) {
 
     const secret = user.twoFactorSecret || generateTotpSecret();
     const boundPhone = getBoundTwoFactorPhone(user.email, user.twoFactorPhone || user.phone);
+
+    if (viaChallenge) {
+      const expectedLast10 = normalizeLast10Digits(boundPhone);
+      const providedLast10 = normalizeLast10Digits(phoneCheck);
+      if (!expectedLast10) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "No registered mobile number is bound to this account. Contact Super Admin in Settings to pair.",
+          },
+          { status: 403 }
+        );
+      }
+      if (!providedLast10 || providedLast10 !== expectedLast10) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Phone number mismatch! Please enter this account's exact registered 10-digit mobile number (${maskPhone(boundPhone)}).`,
+          },
+          { status: 403 }
+        );
+      }
+    }
 
     if (!user.twoFactorSecret || (boundPhone && user.twoFactorPhone !== boundPhone)) {
       await prisma.user.update({

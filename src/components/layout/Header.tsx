@@ -819,9 +819,18 @@ export function Header({ onQuickCreate }: HeaderProps) {
 
         {/* User Badge & Logout */}
         <div className="flex items-center gap-2 sm:gap-3 pl-2 sm:pl-3 border-l border-slate-200 dark:border-slate-800">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs ring-2 ring-indigo-500/15">
-              {initials}
+          <Link
+            href="/profile"
+            className="flex items-center gap-2 rounded-xl px-1.5 py-1 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition cursor-pointer"
+            title="Profile & Security Settings"
+          >
+            <div className="w-8 h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs ring-2 ring-indigo-500/15 overflow-hidden">
+              {currentUser?.avatarUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img src={currentUser.avatarUrl} alt={displayName} className="w-full h-full object-cover" />
+              ) : (
+                initials
+              )}
             </div>
             <div className="hidden sm:flex flex-col text-left truncate max-w-[140px]">
               <span className="text-xs font-bold text-stone-800 dark:text-slate-200 leading-none truncate">
@@ -831,7 +840,7 @@ export function Header({ onQuickCreate }: HeaderProps) {
                 {displayRole}
               </span>
             </div>
-          </div>
+          </Link>
 
           <button
             onClick={handleLogout}

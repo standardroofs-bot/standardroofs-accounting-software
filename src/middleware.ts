@@ -328,6 +328,7 @@ export async function middleware(request: NextRequest) {
     const isEmployeeAllowed =
       pathname === "/my-attendance" ||
       pathname.startsWith("/my-attendance/") ||
+      pathname === "/profile" ||
       pathname === "/change-password" ||
       pathname === "/api/my-attendance" ||
       pathname.startsWith("/api/my-attendance/") ||
@@ -336,6 +337,7 @@ export async function middleware(request: NextRequest) {
       pathname.startsWith("/api/leave-requests/") ||
       pathname === "/api/attendance/holidays" ||
       pathname.startsWith("/api/notifications") ||
+      pathname === "/api/auth/profile" ||
       pathname === "/api/auth/change-password" ||
       pathname === "/api/auth/me" ||
       pathname === "/api/auth/logout" ||

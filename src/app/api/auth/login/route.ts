@@ -1,8 +1,22 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { UserRole } from "@prisma/client";
-import { isSuperAdminEmail } from "@/lib/auth";
+import {
+  COOKIE_NAME,
+  createSessionToken,
+  isSuperAdminEmail,
+  LAST_ACTIVE_COOKIE,
+  resolveEffectivePermissions,
+} from "@/lib/auth";
+import {
+  ACTIVE_COMPANY_COOKIE,
+  ensureCanonicalStandardRoofsAccess,
+  ensureStandardRoofsUsersUnified,
+  getUserAllowedCompanies,
+  isInternalStandardRoofsEmail,
+  STANDARD_ROOFS_COMPANY_ID,
+} from "@/lib/tenant";
 import {
   checkLoginLockout,
   recordFailedLoginAttempt,
@@ -14,8 +28,11 @@ import {
   generate6DigitOtp,
   generateTotpSecret,
   getBoundTwoFactorPhone,
+  getSecretVersion,
   hashOtp,
   maskPhone,
+  TRUSTED_DEVICE_COOKIE,
+  verifyTrustedDeviceToken,
 } from "@/lib/twoFactor";
 
 function getRequestIp(req: Request): string {
@@ -24,7 +41,7 @@ function getRequestIp(req: Request): string {
   return req.headers.get("x-real-ip") || "127.0.0.1";
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
     const { email, password } = await request.json();
 
@@ -106,6 +123,82 @@ export async function POST(request: Request) {
     const boundPhone = getBoundTwoFactorPhone(user.email, user.twoFactorPhone || user.phone);
     const hadTotpSecret = Boolean(user.twoFactorSecret);
     const totpSecret = user.twoFactorSecret || generateTotpSecret();
+
+    // Check if this browser/device has already completed 2FA for this user & current secret
+    const trustedCookie = request.cookies.get(TRUSTED_DEVICE_COOKIE)?.value;
+    const isTrustedDevice =
+      hadTotpSecret &&
+      (await verifyTrustedDeviceToken(trustedCookie, user.id, getSecretVersion(totpSecret)));
+
+    if (isTrustedDevice) {
+      const effectiveUserRole = isSuperAdminEmail(user.email) ? UserRole.SUPER_ADMIN : user.role;
+      if (isInternalStandardRoofsEmail(user.email)) {
+        await ensureStandardRoofsUsersUnified(true);
+        await ensureCanonicalStandardRoofsAccess(user.id, effectiveUserRole);
+      }
+      const allowedCompanies = await getUserAllowedCompanies(
+        user.id,
+        effectiveUserRole,
+        user.defaultCompanyId || STANDARD_ROOFS_COMPANY_ID
+      );
+      const defaultCompany = allowedCompanies.find((c) => c.isDefault) || allowedCompanies[0];
+      const activeCompanyId = defaultCompany.id;
+      const effectiveRole = isSuperAdminEmail(user.email)
+        ? UserRole.SUPER_ADMIN
+        : defaultCompany.role || effectiveUserRole;
+      const permissions = resolveEffectivePermissions(effectiveRole, user.permissions as any, user.email);
+
+      const token = await createSessionToken({
+        userId: user.id,
+        email: user.email,
+        name: user.name,
+        role: effectiveRole,
+        employeeId: user.employeeId || undefined,
+        activeCompanyId,
+        allowedCompanyIds: allowedCompanies.map((c) => c.id),
+        permissions,
+        mustChangePassword: Boolean(user.mustChangePassword),
+      });
+
+      const response = NextResponse.json({
+        success: true,
+        trustedDevice: true,
+        user: {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: effectiveRole,
+          employeeId: user.employeeId || undefined,
+          activeCompanyId,
+          allowedCompanies,
+          permissions,
+          mustChangePassword: Boolean(user.mustChangePassword),
+        },
+      });
+      response.cookies.set(COOKIE_NAME, token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: 12 * 60 * 60,
+      });
+      response.cookies.set(LAST_ACTIVE_COOKIE, String(Date.now()), {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: 12 * 60 * 60,
+      });
+      response.cookies.set(ACTIVE_COMPANY_COOKIE, activeCompanyId, {
+        httpOnly: false,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: 12 * 60 * 60,
+      });
+      return response;
+    }
+
     const loginOtp = generate6DigitOtp();
     const loginOtpHash = hashOtp(loginOtp);
     const loginOtpExpiresAt = new Date(Date.now() + 5 * 60 * 1000);

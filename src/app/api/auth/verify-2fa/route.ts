@@ -17,6 +17,9 @@ import {
   STANDARD_ROOFS_COMPANY_ID,
 } from "@/lib/tenant";
 import {
+  createTrustedDeviceToken,
+  getSecretVersion,
+  TRUSTED_DEVICE_COOKIE,
   verify2faChallengeToken,
   verifyHashedOtp,
   verifyTotpCode,
@@ -184,6 +187,21 @@ export async function POST(request: Request) {
       path: "/",
       maxAge: 12 * 60 * 60,
     });
+
+    if (user.twoFactorSecret) {
+      const trustedToken = await createTrustedDeviceToken({
+        userId: user.id,
+        email: user.email,
+        secretVersion: getSecretVersion(user.twoFactorSecret),
+      });
+      response.cookies.set(TRUSTED_DEVICE_COOKIE, trustedToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: 30 * 24 * 60 * 60, // 30 days on this verified device
+      });
+    }
 
     return response;
   } catch (error: any) {

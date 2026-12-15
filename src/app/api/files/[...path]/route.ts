@@ -30,16 +30,15 @@ export async function GET(
       return NextResponse.json({ success: false, error: "Password reset required." }, { status: 403 });
     }
 
-    if (session.role === "EMPLOYEE") {
-      return NextResponse.json({ success: false, error: "Forbidden." }, { status: 403 });
-    }
-
     const { path: segments } = await context.params;
     if (!segments || segments.length === 0) {
       return NextResponse.json({ success: false, error: "File path is required." }, { status: 400 });
     }
 
     const folder = segments[0]?.toLowerCase() || "";
+    if (session.role === "EMPLOYEE" && folder !== "avatars") {
+      return NextResponse.json({ success: false, error: "Forbidden." }, { status: 403 });
+    }
     if (folder === "kyc" && !HR_AND_ADMIN_ROLES.has(session.role) && !isInternalWorkforceFullAccessEmail(session.email)) {
       return NextResponse.json({ success: false, error: "Forbidden: KYC documents are restricted to HR and Admin roles." }, { status: 403 });
     }

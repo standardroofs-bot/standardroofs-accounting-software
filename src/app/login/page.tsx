@@ -42,6 +42,8 @@ export default function LoginPage() {
   } | null>(null);
   const [twoFaCode, setTwoFaCode] = useState("");
   const [showQrSetup, setShowQrSetup] = useState(false);
+  const [qrPhoneInput, setQrPhoneInput] = useState("");
+  const [qrLoading, setQrLoading] = useState(false);
   const [qrSetupData, setQrSetupData] = useState<{ qrDataUrl: string; manualKey: string } | null>(null);
   const [forgotStep, setForgotStep] = useState<1 | 2>(1);
   const [forgotEmail, setForgotEmail] = useState("");
@@ -191,24 +193,36 @@ export default function LoginPage() {
     }
   };
 
-  const handleToggleQrSetup = async () => {
+  const handleToggleQrSetup = () => {
     if (!twoFaChallenge) return;
-    if (showQrSetup) {
-      setShowQrSetup(false);
+    setShowQrSetup((prev) => !prev);
+    setErrorMsg("");
+  };
+
+  const handleVerifyPhoneForQr = async () => {
+    if (!twoFaChallenge) return;
+    const cleanPhone = qrPhoneInput.replace(/\D/g, "");
+    if (cleanPhone.length < 10) {
+      setErrorMsg("Please enter your 10-digit registered mobile number to unlock QR setup.");
       return;
     }
-    setShowQrSetup(true);
-    if (!qrSetupData) {
-      try {
-        const res = await fetch(
-          `/api/auth/2fa-setup?challengeToken=${encodeURIComponent(twoFaChallenge.challengeToken)}`,
-          { cache: "no-store" }
-        );
-        const data = await res.json();
-        if (data.success && data.qrDataUrl) {
-          setQrSetupData({ qrDataUrl: data.qrDataUrl, manualKey: data.manualKey });
-        }
-      } catch {}
+    setQrLoading(true);
+    setErrorMsg("");
+    try {
+      const res = await fetch(
+        `/api/auth/2fa-setup?challengeToken=${encodeURIComponent(twoFaChallenge.challengeToken)}&phone=${encodeURIComponent(cleanPhone)}`,
+        { cache: "no-store" }
+      );
+      const data = await res.json();
+      if (data.success && data.qrDataUrl) {
+        setQrSetupData({ qrDataUrl: data.qrDataUrl, manualKey: data.manualKey });
+      } else {
+        setErrorMsg(data.error || "Phone number does not match this account.");
+      }
+    } catch {
+      setErrorMsg("Network error verifying phone number.");
+    } finally {
+      setQrLoading(false);
     }
   };
 
@@ -559,18 +573,48 @@ export default function LoginPage() {
                 </button>
               </div>
 
-              {showQrSetup && qrSetupData && (
-                <div className="p-3.5 rounded-xl bg-white border border-slate-200 text-center space-y-2">
-                  <div className="text-[11px] font-bold text-slate-700">
-                    Scan in Zoho OneAuth / Google Authenticator
-                  </div>
-                  <div className="flex justify-center">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={qrSetupData.qrDataUrl} alt="Zoho OneAuth QR" className="w-36 h-36" />
-                  </div>
-                  <div className="text-[10px] font-mono text-slate-500 break-all select-all">
-                    Key: {qrSetupData.manualKey}
-                  </div>
+              {showQrSetup && (
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200 text-center space-y-2.5">
+                  {!qrSetupData ? (
+                    <>
+                      <div className="text-[11px] font-bold text-slate-700">
+                        Confirm Registered Mobile Number ({twoFaChallenge.maskedPhone})
+                      </div>
+                      <p className="text-[10.5px] text-slate-500">
+                        Only the owner of this account&apos;s bound mobile number can reveal &amp; pair the Zoho OneAuth QR code.
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="tel"
+                          value={qrPhoneInput}
+                          onChange={(e) => setQrPhoneInput(e.target.value.replace(/\D/g, "").slice(0, 12))}
+                          placeholder="Enter 10-digit mobile number"
+                          className="flex-1 px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 bg-slate-50 text-slate-900 focus:outline-hidden focus:border-blue-600"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleVerifyPhoneForQr}
+                          disabled={qrLoading || qrPhoneInput.replace(/\D/g, "").length < 10}
+                          className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                        >
+                          {qrLoading ? "Checking..." : "Verify & Show QR"}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="text-[11px] font-bold text-slate-700">
+                        Scan in Zoho OneAuth / Google Authenticator
+                      </div>
+                      <div className="flex justify-center">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={qrSetupData.qrDataUrl} alt="Zoho OneAuth QR" className="w-36 h-36" />
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-500 break-all select-all">
+                        Key: {qrSetupData.manualKey}
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
             </form>

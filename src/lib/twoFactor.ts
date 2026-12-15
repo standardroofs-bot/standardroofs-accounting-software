@@ -1,6 +1,32 @@
 import crypto from "crypto";
 import nodemailer from "nodemailer";
 import { SignJWT, jwtVerify } from "jose";
+import { resolveUploadFile } from "@/lib/uploadPaths";
+
+export const TRUSTED_DEVICE_COOKIE = "sr_trusted_device";
+
+export function normalizeLast10Digits(phone?: string | null): string {
+  return String(phone || "").replace(/\D/g, "").slice(-10);
+}
+
+export function getSecretVersion(secret?: string | null): string {
+  return crypto
+    .createHash("sha256")
+    .update(String(secret || ""))
+    .digest("hex")
+    .slice(0, 12);
+}
+
+export function resolveUserAvatarUrl(userId?: string | null): string | null {
+  if (!userId) return null;
+  for (const ext of ["png", "jpg", "jpeg", "webp"]) {
+    const fileName = `user_${userId}.${ext}`;
+    if (resolveUploadFile(["avatars", fileName]).found) {
+      return `/api/files/avatars/${fileName}`;
+    }
+  }
+  return null;
+}
 
 export const OFFICIAL_ACCOUNT_PHONES: Record<string, string> = {
   "info@standardroofs.in": "+91 96864 75787",
@@ -54,6 +80,41 @@ export async function verify2faChallengeToken(
     return { userId: payload.userId, email: payload.email };
   } catch {
     return null;
+  }
+}
+
+export async function createTrustedDeviceToken(payload: {
+  userId: string;
+  email: string;
+  secretVersion: string;
+}): Promise<string> {
+  return await new SignJWT({
+    userId: payload.userId,
+    email: payload.email.toLowerCase(),
+    sv: payload.secretVersion,
+    purpose: "trusted_device",
+  })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("30d")
+    .sign(getChallengeSecret());
+}
+
+export async function verifyTrustedDeviceToken(
+  token: string | undefined | null,
+  expectedUserId: string,
+  expectedSecretVersion: string
+): Promise<boolean> {
+  if (!token || !expectedSecretVersion) return false;
+  try {
+    const { payload } = await jwtVerify(token, getChallengeSecret());
+    return (
+      payload.purpose === "trusted_device" &&
+      payload.userId === expectedUserId &&
+      payload.sv === expectedSecretVersion
+    );
+  } catch {
+    return false;
   }
 }
 

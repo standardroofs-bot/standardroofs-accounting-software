@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUserSession, isSuperAdminEmail, resolveEffectivePermissions } from "@/lib/auth";
+import { resolveUserAvatarUrl } from "@/lib/twoFactor";
 import { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { NO_CACHE_HEADERS } from "@/lib/noCache";
@@ -69,6 +70,7 @@ export async function GET() {
       user: {
         ...user,
         role: resolvedRole,
+        avatarUrl: resolveUserAvatarUrl(user.id),
         permissions: effectivePermissions,
         modules: allowedModules,
         activeCompanyId: tenant.companyId,
