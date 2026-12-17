@@ -53,7 +53,13 @@ export default function AuditorReportsPage() {
             href={`/api/reports/auditor-pack?startDate=${startDate}&endDate=${endDate}`}
             className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-2 shadow-md"
           >
-            <Download className="w-4 h-4" /> Download 14-Sheet Auditor Pack (.xlsx)
+            <Download className="w-4 h-4" /> Download 14-Sheet Pack (.xlsx)
+          </a>
+          <a
+            href={`/api/reports/auditor-pack?startDate=${startDate}&endDate=${endDate}&format=zip`}
+            className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs inline-flex items-center gap-2 shadow-md"
+          >
+            <Download className="w-4 h-4" /> Download ZIP (+ Attachments)
           </a>
         </div>
       </div>

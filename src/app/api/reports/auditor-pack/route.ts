@@ -1,8 +1,31 @@
 import { NextResponse } from "next/server";
+import fs from "fs";
+import path from "path";
 import * as XLSX from "xlsx";
 import { prisma } from "@/lib/prisma";
 import { toDecimal, Decimal } from "@/lib/decimal";
 import { requireAuthorizedSession } from "@/lib/rbac";
+import { buildZipBuffer, ZipEntryInput } from "@/lib/simpleZip";
+
+function tryReadLocalAttachment(receiptUrl: string | null | undefined): Buffer | null {
+  if (!receiptUrl) return null;
+  const clean = receiptUrl.replace(/^\/+/, "").split("?")[0];
+  if (!clean || clean.startsWith("http")) return null;
+  const candidates = [
+    path.resolve(process.cwd(), "public", clean),
+    path.resolve(process.cwd(), clean),
+  ];
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p) && fs.statSync(p).isFile()) {
+        return fs.readFileSync(p);
+      }
+    } catch {
+      // skip missing/unreadable
+    }
+  }
+  return null;
+}
 
 export async function GET(request: Request) {
   const auth = await requireAuthorizedSession("reports", "EXPORT");
@@ -263,8 +286,49 @@ export async function GET(request: Request) {
       }))
     );
 
-    const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
-    return new NextResponse(buf, {
+    const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+    const format = searchParams.get("format");
+
+    if (format === "zip") {
+      const dateStamp = startDate.toISOString().slice(0, 10);
+      const entries: ZipEntryInput[] = [
+        { name: `SR-Books_Auditor_Pack_${dateStamp}.xlsx`, data: Buffer.from(buf) },
+      ];
+
+      for (const inv of invoices) {
+        const fileBuf = tryReadLocalAttachment(inv.receiptUrl);
+        if (fileBuf) {
+          const ext = path.extname(inv.receiptUrl || "") || ".pdf";
+          entries.push({ name: `attachments/invoices/${inv.invoiceNumber.replace(/[/\\]/g, "-")}${ext}`, data: fileBuf });
+        }
+      }
+      for (const b of bills) {
+        const fileBuf = tryReadLocalAttachment(b.receiptUrl);
+        if (fileBuf) {
+          const ext = path.extname(b.receiptUrl || "") || ".pdf";
+          entries.push({ name: `attachments/bills/${b.billNumber.replace(/[/\\]/g, "-")}${ext}`, data: fileBuf });
+        }
+      }
+      for (const e of expenses) {
+        const fileBuf = tryReadLocalAttachment(e.receiptUrl);
+        if (fileBuf) {
+          const ext = path.extname(e.receiptUrl || "") || ".pdf";
+          entries.push({ name: `attachments/expenses/${e.voucherNumber.replace(/[/\\]/g, "-")}${ext}`, data: fileBuf });
+        }
+      }
+
+      const zipBuf = buildZipBuffer(entries);
+      return new NextResponse(new Uint8Array(zipBuf), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/zip",
+          "Content-Disposition": `attachment; filename="SR-Books_Auditor_Pack_${dateStamp}.zip"`,
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
+    return new NextResponse(new Uint8Array(buf), {
       status: 200,
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

@@ -68,7 +68,7 @@ export default function ImportPage() {
   const [rollingBackId, setRollingBackId] = useState<string | null>(null);
 
   // Masters Importer State (Legacy/Utility)
-  const [masterType, setMasterType] = useState<"customers" | "suppliers" | "materials" | "machines">("customers");
+  const [masterType, setMasterType] = useState<"customers" | "suppliers" | "materials" | "machines" | "labour" | "contractors" | "employees" | "opening_balances">("customers");
   const [masterFile, setMasterFile] = useState<File | null>(null);
   const [masterPreview, setMasterPreview] = useState<any[]>([]);
   const [masterSuccess, setMasterSuccess] = useState<number | null>(null);
@@ -769,12 +769,16 @@ export default function ImportPage() {
       {/* TAB 3: MASTER DATA IMPORTERS */}
       {activeTab === "masters" && (
         <div className="space-y-6">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {[
               { id: "customers", label: "Customers & Debtors", icon: Users },
               { id: "suppliers", label: "Suppliers & Vendors", icon: Building },
-              { id: "materials", label: "Raw Materials & Stock", icon: Package },
+              { id: "materials", label: "Items & Raw Materials", icon: Package },
               { id: "machines", label: "Machines & Tools (SRM)", icon: Wrench },
+              { id: "labour", label: "Labour (SRL-)", icon: Users },
+              { id: "employees", label: "Employees (SRE-)", icon: Users },
+              { id: "contractors", label: "Contractors", icon: Building },
+              { id: "opening_balances", label: "Opening Balances", icon: Coins },
             ].map((t) => {
               const Icon = t.icon;
               return (

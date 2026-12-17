@@ -95,7 +95,13 @@ export default async function InvoicePrintPage({
   return (
     <div className="bg-[#f1f5f9] min-h-screen py-8 text-[#111827] print:bg-white print:py-0 print:m-0">
       {/* Print Controls (Hidden on Print) */}
-      <PrintButton backUrl={`/invoices/${invoice.id}`} title="Print / Save as PDF (A4)" />
+      <PrintButton
+        backUrl={`/invoices/${invoice.id}`}
+        title="Print / Save as PDF (A4)"
+        shareEmail={invoice.customer?.email}
+        shareSubject={`Standard Roofs Invoice ${invoice.invoiceNumber}`}
+        shareText={`Dear ${customerName}, please find your Standard Roofs Invoice ${invoice.invoiceNumber} dated ${formatDateDMY(invoice.date)}. Total: ${formatINR(totalNum)}, Balance Due: ${formatINR(balanceDueNum)}, Due Date: ${formatDateDMY(invoice.dueDate || invoice.date)}.`}
+      />
 
       {/* A4 Document Outer Border Box (100% Zoho Books Closed Frame) */}
       <div

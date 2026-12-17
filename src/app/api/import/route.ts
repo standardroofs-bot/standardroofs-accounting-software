@@ -121,6 +121,35 @@ export async function POST(req: NextRequest) {
           cost,
         };
       });
+    } else if (type === "labour" || type === "employees") {
+      validRows = rawRows.map((r, i) => {
+        const employeeCode = String(r["Code"] || r["Employee Code"] || r["Employee Code *"] || "").trim();
+        const name = String(r["Name *"] || r["Name"] || r["Employee Name"] || "").trim();
+        const category = String(r["Category"] || (type === "labour" ? "TAMIL_LABOUR" : "OFFICE_STAFF")).trim();
+        const phone = String(r["Phone"] || r["Mobile"] || "").trim();
+        const dailyWage = parseFloat(r["Daily Wage"] || r["Daily Wage (₹)"] || 0) || 0;
+        const monthlySalary = parseFloat(r["Monthly Salary"] || r["Salary"] || 0) || 0;
+        if (!name) errors.push(`Row ${i + 2}: Missing Name`);
+        return { employeeCode, name, category, phone, dailyWage, monthlySalary };
+      });
+    } else if (type === "contractors") {
+      validRows = rawRows.map((r, i) => {
+        const code = String(r["Code"] || r["Contractor Code"] || "").trim() || null;
+        const name = String(r["Name *"] || r["Name"] || r["Contractor Name"] || "").trim();
+        const specialty = String(r["Specialty"] || "Roofing Installation").trim();
+        const phone = String(r["Phone"] || r["Mobile"] || "").trim() || null;
+        const contractValue = parseFloat(r["Contract Value"] || 0) || 0;
+        if (!name) errors.push(`Row ${i + 2}: Missing Contractor Name`);
+        return { code, name, specialty, phone, contractValue };
+      });
+    } else if (type === "opening_balances") {
+      validRows = rawRows.map((r, i) => {
+        const entityType = String(r["Entity Type *"] || r["Type"] || "ACCOUNT").trim().toUpperCase();
+        const codeOrName = String(r["Code / Name *"] || r["Code"] || r["Name"] || "").trim();
+        const openingBalance = parseFloat(r["Opening Balance *"] || r["Opening Balance"] || 0) || 0;
+        if (!codeOrName) errors.push(`Row ${i + 2}: Missing Code / Name`);
+        return { entityType, codeOrName, openingBalance };
+      });
     }
 
     if (action === "preview") {
@@ -141,36 +170,64 @@ export async function POST(req: NextRequest) {
     if (type === "customers") {
       for (const row of validRows) {
         if (!row.name) continue;
-        await prisma.customer.create({
-          data: {
-            name: row.name,
-            companyName: row.companyName,
-            phone: row.phone,
-            billingAddress: row.billingAddress,
-            gstNumber: row.gstin,
-            stateCode: row.stateCode,
-            creditDays: row.creditDays,
-            openingBalance: new Decimal(row.openingBalance),
-            outstandingBalance: new Decimal(row.openingBalance),
-          },
-        });
+        const existing = await prisma.customer.findFirst({ where: { name: row.name } });
+        if (existing) {
+          await prisma.customer.update({
+            where: { id: existing.id },
+            data: {
+              companyName: row.companyName || existing.companyName,
+              phone: row.phone || existing.phone,
+              billingAddress: row.billingAddress || existing.billingAddress,
+              gstNumber: row.gstin || existing.gstNumber,
+              openingBalance: new Decimal(row.openingBalance),
+            },
+          });
+        } else {
+          await prisma.customer.create({
+            data: {
+              name: row.name,
+              companyName: row.companyName,
+              phone: row.phone,
+              billingAddress: row.billingAddress,
+              gstNumber: row.gstin,
+              stateCode: row.stateCode,
+              creditDays: row.creditDays,
+              openingBalance: new Decimal(row.openingBalance),
+              outstandingBalance: new Decimal(row.openingBalance),
+            },
+          });
+        }
         count++;
       }
     } else if (type === "suppliers") {
       for (const row of validRows) {
         if (!row.name) continue;
-        await prisma.supplier.create({
-          data: {
-            name: row.name,
-            companyName: row.companyName,
-            gstNumber: row.gstNumber,
-            phone: row.phone,
-            address: row.address,
-            paymentTerms: row.paymentTerms,
-            accountNumber: row.accountNumber,
-            ifscCode: row.ifscCode,
-          },
-        });
+        const existing = await prisma.supplier.findFirst({ where: { name: row.name } });
+        if (existing) {
+          await prisma.supplier.update({
+            where: { id: existing.id },
+            data: {
+              companyName: row.companyName || existing.companyName,
+              gstNumber: row.gstNumber || existing.gstNumber,
+              phone: row.phone || existing.phone,
+              address: row.address || existing.address,
+              paymentTerms: row.paymentTerms || existing.paymentTerms,
+            },
+          });
+        } else {
+          await prisma.supplier.create({
+            data: {
+              name: row.name,
+              companyName: row.companyName,
+              gstNumber: row.gstNumber,
+              phone: row.phone,
+              address: row.address,
+              paymentTerms: row.paymentTerms,
+              accountNumber: row.accountNumber,
+              ifscCode: row.ifscCode,
+            },
+          });
+        }
         count++;
       }
     } else if (type === "materials") {
@@ -212,6 +269,80 @@ export async function POST(req: NextRequest) {
           },
         });
         count++;
+      }
+    } else if (type === "labour" || type === "employees") {
+      const prefix = type === "labour" ? "SRL-" : "SRE-";
+      for (let idx = 0; idx < validRows.length; idx++) {
+        const row = validRows[idx];
+        if (!row.name) continue;
+        const code = row.employeeCode || `${prefix}${String(900 + idx)}`;
+        await prisma.employeeOrLabour.upsert({
+          where: { employeeCode: code },
+          update: {
+            name: row.name,
+            phone: row.phone || undefined,
+            dailyWage: row.dailyWage,
+            monthlySalary: row.monthlySalary,
+          },
+          create: {
+            employeeCode: code,
+            name: row.name,
+            category: row.category,
+            phone: row.phone || null,
+            dailyWage: row.dailyWage,
+            monthlySalary: row.monthlySalary,
+            payCycle: row.monthlySalary > 0 ? "MONTHLY" : "DAILY",
+            isActive: true,
+            employmentStatus: "ACTIVE",
+          },
+        });
+        count++;
+      }
+    } else if (type === "contractors") {
+      for (const row of validRows) {
+        if (!row.name) continue;
+        const existing = await prisma.contractor.findFirst({ where: { name: row.name } });
+        if (existing) {
+          await prisma.contractor.update({
+            where: { id: existing.id },
+            data: { specialty: row.specialty, phone: row.phone, contractValue: new Decimal(row.contractValue) },
+          });
+        } else {
+          await prisma.contractor.create({
+            data: {
+              code: row.code,
+              name: row.name,
+              specialty: row.specialty,
+              phone: row.phone,
+              contractValue: new Decimal(row.contractValue),
+            },
+          });
+        }
+        count++;
+      }
+    } else if (type === "opening_balances") {
+      for (const row of validRows) {
+        if (row.entityType === "CUSTOMER") {
+          const c = await prisma.customer.findFirst({ where: { name: { equals: row.codeOrName, mode: "insensitive" } } });
+          if (c) {
+            await prisma.customer.update({ where: { id: c.id }, data: { openingBalance: new Decimal(row.openingBalance) } });
+            count++;
+          }
+        } else if (row.entityType === "SUPPLIER") {
+          const s = await prisma.supplier.findFirst({ where: { name: { equals: row.codeOrName, mode: "insensitive" } } });
+          if (s) {
+            await prisma.supplier.update({ where: { id: s.id }, data: { openingBalance: new Decimal(row.openingBalance) } });
+            count++;
+          }
+        } else {
+          const a = await prisma.account.findFirst({
+            where: { OR: [{ code: row.codeOrName }, { name: { equals: row.codeOrName, mode: "insensitive" } }] },
+          });
+          if (a) {
+            await prisma.account.update({ where: { id: a.id }, data: { openingBalance: new Decimal(row.openingBalance) } });
+            count++;
+          }
+        }
       }
     }
 
