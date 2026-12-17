@@ -26,6 +26,7 @@ import {
   BalanceBadge,
   StickySlideOverDrawer,
 } from "@/components/ui/ErpPrimitives";
+import { WorkOrdersPanel } from "@/components/contractors/WorkOrdersPanel";
 
 interface SubContractorEntry {
   id: string;
@@ -78,6 +79,7 @@ function formatINR(val: number): string {
 
 export default function StandardSubContractorsPage() {
   const [teams, setTeams] = useState<SubContractorTeam[]>([]);
+  const [showWorkOrders, setShowWorkOrders] = useState(false);
   const [selectedTeamId, setSelectedTeamId] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -346,6 +348,14 @@ export default function StandardSubContractorsPage() {
           <>
             <button
               type="button"
+              onClick={() => setShowWorkOrders((v) => !v)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold shadow-lg transition cursor-pointer"
+            >
+              <span>{showWorkOrders ? "Back to Team Ledger" : "Work Orders & Measurements"}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() =>
                 setTeamModal({
                   mode: "ADD",
@@ -428,7 +438,11 @@ export default function StandardSubContractorsPage() {
         }
       />
 
-      {/* 2. ELEVATED SEGMENTED TEAM DIRECTORY */}
+      {showWorkOrders ? (
+        <WorkOrdersPanel />
+      ) : (
+        <>
+          {/* 2. ELEVATED SEGMENTED TEAM DIRECTORY */}
       <div className="bg-white border border-slate-200/90 rounded-2xl shadow-[0_2px_10px_rgba(15,23,42,0.04)] p-3.5">
         <div className="text-[11px] font-bold uppercase tracking-wider text-slate-600 px-1 mb-2">
           Contracting Teams ({teams.length})
@@ -1063,6 +1077,9 @@ export default function StandardSubContractorsPage() {
             )}
           </form>
         </StickySlideOverDrawer>
+      )}
+
+      </>
       )}
 
       {/* CONFIRM DELETE DIALOG */}

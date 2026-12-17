@@ -584,6 +584,7 @@ model Project {
   materialMovements    MaterialStockMovement[]
   siteMaterialIssues   SiteMaterialIssue[]
   quoteRevisions       ProjectQuoteRevision[]
+  contractorWorkOrders ContractorWorkOrder[]
 }
 
 model Invoice {
@@ -862,6 +863,7 @@ model Contractor {
   milestones    ContractorMilestone[]
   journalLines  JournalLine[]
   dailyLogs     ContractorDailyLog[]
+  workOrders    ContractorWorkOrder[]
 
   @@index([companyId])
 }
@@ -1195,6 +1197,8 @@ model LabourAdvance {
   date           DateTime          @default(now())
   amount         Decimal           @db.Decimal(15, 2)
   purpose        String
+  projectId      String?
+  bankAccountId  String?
   status         String            @default("OUTSTANDING") // OUTSTANDING, DEDUCTED
   journalEntryId String?
   createdAt      DateTime          @default(now())
@@ -2114,6 +2118,7 @@ model PayrollRun {
   paidBank        Float         @default(0)
   approvedBy      String?
   approvedAt      DateTime?
+  journalEntryId  String?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
@@ -2783,6 +2788,124 @@ model GoodsReceiptItem {
   remarks     String?
 
   grn         GoodsReceiptNote @relation(fields: [grnId], references: [id], onDelete: Cascade)
+}
+
+// -------------------------------------------------------------
+// PHASE 3 ACCOUNTS MODULE: CONTRACTOR WORK ORDERS, MEASUREMENTS
+// & PRIVATE LENDERS / TEMPORARY BORROWINGS (FRIENDS/INDIVIDUALS)
+// -------------------------------------------------------------
+
+model ContractorWorkOrder {
+  id              String                      @id @default(cuid())
+  workOrderNumber String                      @unique // WO/26-27/0001
+  contractorId    String
+  projectId       String
+  rateBasis       String                      @default("SQFT") // SQFT | KG | LUMP_SUM
+  agreedQty       Decimal                     @default(1.00) @db.Decimal(15, 2)
+  rate            Decimal                     @default(0.00) @db.Decimal(15, 2)
+  contractValue   Decimal                     @default(0.00) @db.Decimal(15, 2)
+  status          String                      @default("ACTIVE") // ACTIVE | COMPLETED | CANCELLED
+  notes           String?
+  createdById     String?
+  createdAt       DateTime                    @default(now())
+  updatedAt       DateTime                    @updatedAt
+
+  contractor      Contractor                  @relation(fields: [contractorId], references: [id])
+  project         Project                     @relation(fields: [projectId], references: [id])
+  measurements    ContractorWorkMeasurement[]
+
+  @@index([contractorId])
+  @@index([projectId])
+}
+
+model ContractorWorkMeasurement {
+  id                String              @id @default(cuid())
+  workOrderId       String
+  billNumber        String              @unique // CWB/26-27/0001
+  date              DateTime            @default(now())
+  completedQty      Decimal             @default(0.00) @db.Decimal(15, 2)
+  appliedRate       Decimal             @default(0.00) @db.Decimal(15, 2)
+  grossBillAmount   Decimal             @default(0.00) @db.Decimal(15, 2)
+  advanceRecovery   Decimal             @default(0.00) @db.Decimal(15, 2)
+  materialDeduction Decimal             @default(0.00) @db.Decimal(15, 2) // Linked Outward DC materials
+  penaltyDeduction  Decimal             @default(0.00) @db.Decimal(15, 2)
+  otherDeduction    Decimal             @default(0.00) @db.Decimal(15, 2)
+  tdsAmount         Decimal             @default(0.00) @db.Decimal(15, 2)
+  netPayable        Decimal             @default(0.00) @db.Decimal(15, 2)
+  amountPaid        Decimal             @default(0.00) @db.Decimal(15, 2)
+  status            String              @default("POSTED") // DRAFT | POSTED | PAID
+  remarks           String?
+  journalEntryId    String?
+  createdById       String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  workOrder         ContractorWorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+
+  @@index([workOrderId])
+}
+
+model PrivateLender {
+  id             String               @id @default(cuid())
+  name           String
+  lenderType     String               @default("FRIEND") // FRIEND | INDIVIDUAL | DIRECTOR | PRIVATE_FINANCE
+  phone          String?
+  panNumber      String?
+  openingPayable Decimal              @default(0.00) @db.Decimal(15, 2)
+  notes          String?
+  isActive       Boolean              @default(true)
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  borrowings     TemporaryBorrowing[]
+}
+
+model TemporaryBorrowing {
+  id                   String               @id @default(cuid())
+  borrowingNumber      String               @unique // BOR/26-27/0001
+  lenderId             String
+  date                 DateTime             @default(now())
+  principalAmount      Decimal              @db.Decimal(15, 2)
+  principalRepaid      Decimal              @default(0.00) @db.Decimal(15, 2)
+  interestPaid         Decimal              @default(0.00) @db.Decimal(15, 2)
+  outstandingPrincipal Decimal              @db.Decimal(15, 2)
+  interestRatePct      Decimal              @default(0.00) @db.Decimal(5, 2)
+  paymentMode          String               @default("BANK") // CASH | BANK | PERSONAL_UPI
+  bankAccountId        String?
+  referenceNumber      String?
+  dueDate              DateTime?
+  status               String               @default("OPEN") // OPEN | PARTIAL | CLOSED
+  notes                String?
+  journalEntryId       String?
+  createdById          String?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  lender               PrivateLender        @relation(fields: [lenderId], references: [id])
+  repayments           BorrowingRepayment[]
+
+  @@index([lenderId, status])
+}
+
+model BorrowingRepayment {
+  id              String             @id @default(cuid())
+  repaymentNumber String             @unique // BRP/26-27/0001
+  borrowingId     String
+  date            DateTime           @default(now())
+  principalPaid   Decimal            @default(0.00) @db.Decimal(15, 2)
+  interestPaid    Decimal            @default(0.00) @db.Decimal(15, 2)
+  totalPaid       Decimal            @db.Decimal(15, 2)
+  paymentMode     String             @default("BANK") // CASH | BANK | PERSONAL_UPI
+  bankAccountId   String?
+  referenceNumber String?
+  notes           String?
+  journalEntryId  String?
+  createdById     String?
+  createdAt       DateTime           @default(now())
+
+  borrowing       TemporaryBorrowing @relation(fields: [borrowingId], references: [id], onDelete: Cascade)
+
+  @@index([borrowingId])
 }
 
 

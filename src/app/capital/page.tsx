@@ -21,9 +21,10 @@ import {
 import ModuleHeaderWithAnalytics from "@/components/common/ModuleHeaderWithAnalytics";
 import ArchiveConfirmModal from "@/components/common/ArchiveConfirmModal";
 import { exportToExcel, exportToPDF } from "@/lib/exportUtils";
+import { TemporaryBorrowingsPanel } from "@/components/capital/TemporaryBorrowingsPanel";
 
 export default function CapitalPage() {
-  const [activeTab, setActiveTab] = useState<"capital" | "loans" | "assets">("capital");
+  const [activeTab, setActiveTab] = useState<"capital" | "loans" | "borrowings" | "assets">("capital");
   const [capitalTransactions, setCapitalTransactions] = useState<any[]>([]);
   const [loans, setLoans] = useState<any[]>([]);
   const [emiPayments, setEmiPayments] = useState<any[]>([]);
@@ -426,6 +427,17 @@ export default function CapitalPage() {
           Business Loans &amp; EMIs ({loans.length})
         </button>
         <button
+          onClick={() => setActiveTab("borrowings")}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs transition cursor-pointer ${
+            activeTab === "borrowings"
+              ? "bg-white text-indigo-700 font-semibold shadow-sm"
+              : "text-slate-600 hover:text-slate-900 font-medium"
+          }`}
+        >
+          <DollarSign className="h-4 w-4" />
+          Friends / Individual Borrowings
+        </button>
+        <button
           onClick={() => setActiveTab("assets")}
           className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs transition cursor-pointer ${
             activeTab === "assets"
@@ -789,6 +801,9 @@ export default function CapitalPage() {
           </div>
         </div>
       )}
+
+      {/* Modal: Capital Infusion / Drawing */}
+      {activeTab === "borrowings" && <TemporaryBorrowingsPanel />}
 
       {/* Modal: Capital Infusion / Drawing */}
       {showCapitalModal && (

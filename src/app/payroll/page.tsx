@@ -900,6 +900,28 @@ export default function StandardPayrollPage() {
           },
           ...(run
             ? [
+                ...((run.status === "APPROVED" || run.status === "PAID") && !(run as any).journalEntryId
+                  ? [
+                      {
+                        label: "Sync to Accounts Journal",
+                        icon: <CheckCircle2 size={14} className="text-emerald-600" />,
+                        onClick: async () => {
+                          const res = await fetch("/api/payroll/post-journal", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ payrollRunId: run.id }),
+                          });
+                          const j = await res.json();
+                          if (j.success) {
+                            alert(`Synced to Accounts Journal (${j.journalEntry?.entryNumber})`);
+                            loadPayroll();
+                          } else {
+                            alert(j.error || "Journal sync failed");
+                          }
+                        },
+                      },
+                    ]
+                  : []),
                 {
                   label: "All Payslips (Batch)",
                   icon: <Printer size={14} className="text-[#4F46E5]" />,
