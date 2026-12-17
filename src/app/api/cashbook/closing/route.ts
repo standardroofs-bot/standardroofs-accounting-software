@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { Decimal, toDecimal } from "@/lib/decimal";
 import { ClosingStatus } from "@prisma/client";
 import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
+import { withNoCache } from "@/lib/noCache";
+import { getCurrentUserSession } from "@/lib/auth";
 
 export async function GET() {
   try {
@@ -36,11 +38,11 @@ export async function GET() {
       },
     });
 
-    return NextResponse.json({
+    return withNoCache(NextResponse.json({
       success: true,
       currentCashBalance: toDecimal(cashAccount.currentBalance).toFixed(2),
       closings,
-    });
+    }));
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
@@ -164,6 +166,28 @@ export async function POST(request: Request) {
       discrepancy: discrepancy.toFixed(2),
       status,
     });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const session = await getCurrentUserSession();
+    if (!session) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    const body = await request.json();
+    const { id, reviewNotes } = body;
+    if (!id) return NextResponse.json({ success: false, error: "Closing ID required." }, { status: 400 });
+
+    const reviewed = await prisma.dailyCashClosing.update({
+      where: { id },
+      data: {
+        reviewedById: session.userId,
+        reviewedAt: new Date(),
+        reviewNotes: reviewNotes || "Reviewed by Owner/Admin",
+      },
+    });
+    return NextResponse.json({ success: true, closing: reviewed });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }

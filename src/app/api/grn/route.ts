@@ -5,6 +5,7 @@ import { getNextVoucherNumber } from "@/lib/accounting";
 import { requireAuthorizedSession } from "@/lib/rbac";
 import { withNoCache } from "@/lib/noCache";
 import { checkAccountingPeriodLock } from "@/lib/periodLock";
+import { syncInventoryStock } from "@/lib/inventoryStockSync";
 
 export async function GET() {
   const auth = await requireAuthorizedSession("suppliers", "VIEW");
@@ -57,7 +58,7 @@ export async function POST(request: Request) {
 
     const grn = await prisma.$transaction(async (tx) => {
       const seq = await getNextVoucherNumber(fy.id, "GRN", tx);
-      return tx.goodsReceiptNote.create({
+      const created = await tx.goodsReceiptNote.create({
         data: {
           grnNumber: seq.voucherNumber,
           date: txDate,
@@ -72,6 +73,7 @@ export async function POST(request: Request) {
           receivedById: auth.session.userId,
           items: {
             create: items.map((it: any) => ({
+              materialId: it.materialId || null,
               description: String(it.description || "Material"),
               hsnSacCode: it.hsnSacCode || null,
               unit: it.unit || "Nos",
@@ -85,6 +87,24 @@ export async function POST(request: Request) {
         },
         include: { items: true },
       });
+
+      await syncInventoryStock(tx, {
+        financialYearId: fy.id,
+        direction: "IN",
+        movementType: "STOCK_IN",
+        referenceNo: created.grnNumber,
+        projectId,
+        supplierId,
+        notes: `Inward GRN ${created.grnNumber}`,
+        lines: items.map((it: any) => ({
+          materialId: it.materialId || null,
+          description: it.description,
+          quantity: it.receivedQty || 0,
+          unitCost: it.unitCost || 0,
+        })),
+      });
+
+      return created;
     });
 
     return NextResponse.json({ success: true, grn });

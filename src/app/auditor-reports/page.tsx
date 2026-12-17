@@ -8,14 +8,21 @@ export default function AuditorReportsPage() {
   const [startDate, setStartDate] = useState("2026-04-01");
   const [endDate, setEndDate] = useState("2027-03-31");
   const [data, setData] = useState<any>(null);
+  const [queries, setQueries] = useState<any[]>([]);
+  const [queryForm, setQueryForm] = useState({ entityType: "Invoice", entityId: "", voucherNumber: "", question: "" });
   const [loading, setLoading] = useState(true);
 
   const loadStatements = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/reports/statements?startDate=${startDate}&endDate=${endDate}`);
-      const j = await res.json();
+      const [sRes, qRes] = await Promise.all([
+        fetch(`/api/reports/statements?startDate=${startDate}&endDate=${endDate}`),
+        fetch("/api/auditor-queries"),
+      ]);
+      const j = await sRes.json();
+      const qj = await qRes.json();
       if (j.success) setData(j);
+      if (qj.success) setQueries(qj.queries || []);
     } finally {
       setLoading(false);
     }
@@ -128,6 +135,76 @@ export default function AuditorReportsPage() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          </div>
+          {/* Auditor Review & Query Tracking (OPEN -> REPLIED -> CLOSED) */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 text-xs">
+            <h3 className="font-bold text-sm">Auditor Review &amp; Query Tracking ({queries.length})</h3>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const res = await fetch("/api/auditor-queries", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ action: "RAISE", ...queryForm, entityId: queryForm.entityId || queryForm.voucherNumber || "GENERAL" }),
+                });
+                const j = await res.json();
+                if (j.success) {
+                  setQueryForm({ entityType: "Invoice", entityId: "", voucherNumber: "", question: "" });
+                  loadStatements();
+                } else alert(j.error);
+              }}
+              className="grid grid-cols-1 md:grid-cols-5 gap-2"
+            >
+              <select value={queryForm.entityType} onChange={(e) => setQueryForm({ ...queryForm, entityType: e.target.value })} className="p-2 border rounded-lg font-bold">
+                <option value="Invoice">Invoice</option>
+                <option value="PurchaseBill">Purchase Bill</option>
+                <option value="ExpenseClaim">Expense Voucher</option>
+                <option value="BankTransaction">Bank Transaction</option>
+                <option value="JournalEntry">Journal Entry</option>
+              </select>
+              <input placeholder="Voucher # (e.g. SR/26-27/0033)" value={queryForm.voucherNumber} onChange={(e) => setQueryForm({ ...queryForm, voucherNumber: e.target.value })} className="p-2 border rounded-lg font-mono" />
+              <input required placeholder="Auditor Question / Observation *" value={queryForm.question} onChange={(e) => setQueryForm({ ...queryForm, question: e.target.value })} className="md:col-span-2 p-2 border rounded-lg" />
+              <button type="submit" className="py-2 bg-blue-600 text-white font-bold rounded-lg">Raise Query</button>
+            </form>
+            <div className="space-y-2">
+              {queries.map((q) => (
+                <div key={q.id} className="p-3 rounded-lg border bg-slate-50 flex flex-col md:flex-row md:items-center justify-between gap-2">
+                  <div>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 mr-2">{q.status}</span>
+                    <strong className="font-mono">{q.entityType} {q.voucherNumber || q.entityId}</strong>: {q.question}
+                    {q.replyText && <div className="text-emerald-700 mt-1"><strong>Reply:</strong> {q.replyText}</div>}
+                  </div>
+                  <div className="flex gap-1.5">
+                    {q.status === "OPEN" && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const replyText = prompt("Accountant reply / explanation:");
+                          if (!replyText) return;
+                          await fetch("/api/auditor-queries", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "REPLY", queryId: q.id, replyText }) });
+                          loadStatements();
+                        }}
+                        className="px-2.5 py-1 rounded bg-blue-600 text-white font-bold"
+                      >
+                        Reply
+                      </button>
+                    )}
+                    {q.status !== "CLOSED" && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await fetch("/api/auditor-queries", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "CLOSE", queryId: q.id }) });
+                          loadStatements();
+                        }}
+                        className="px-2.5 py-1 rounded bg-emerald-600 text-white font-bold"
+                      >
+                        Close
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </>

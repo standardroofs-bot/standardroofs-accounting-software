@@ -8,6 +8,7 @@ import { requireAuthorizedSession } from "@/lib/rbac";
 import { VoucherType } from "@prisma/client";
 import { withNoCache } from "@/lib/noCache";
 import { checkAccountingPeriodLock } from "@/lib/periodLock";
+import { syncInventoryStock } from "@/lib/inventoryStockSync";
 
 export async function GET(request: Request) {
   const tenant = await getActiveTenantContext();
@@ -355,6 +356,24 @@ export async function POST(request: Request) {
             outstandingBalance: toDecimal(customer.outstandingBalance).plus(grandTotal).toFixed(2),
           },
         });
+
+        // Sync inventory only if not converted from an Outward DC
+        if (!body.fromDeliveryChallan && (invoiceType === "TAX_INVOICE" || invoiceType === "CREDIT_NOTE")) {
+          await syncInventoryStock(tx, {
+            financialYearId: fy.id,
+            direction: invoiceType === "CREDIT_NOTE" ? "IN" : "OUT",
+            movementType: invoiceType === "CREDIT_NOTE" ? "DAMAGE_RETURN" : "SITE_ISSUE",
+            referenceNo: invoiceNumber,
+            projectId: projectId || null,
+            notes: `Invoice ${invoiceNumber}`,
+            lines: items.map((it: any) => ({
+              materialId: it.materialId || null,
+              description: it.description,
+              quantity: it.quantity || 0,
+              unitCost: it.unitPrice || 0,
+            })),
+          });
+        }
       }
 
       await tx.auditLog.create({

@@ -7,6 +7,7 @@ import { requireAuthorizedSession } from "@/lib/rbac";
 import { withNoCache } from "@/lib/noCache";
 import { checkAccountingPeriodLock } from "@/lib/periodLock";
 import { VoucherType } from "@prisma/client";
+import { syncInventoryStock } from "@/lib/inventoryStockSync";
 
 export async function GET(request: Request) {
   const auth = await requireAuthorizedSession("projects", "VIEW");
@@ -56,7 +57,7 @@ export async function POST(request: Request) {
 
     const challan = await prisma.$transaction(async (tx) => {
       const seq = await getNextVoucherNumber(fy.id, "DELIVERY_CHALLAN", tx);
-      return tx.deliveryChallan.create({
+      const created = await tx.deliveryChallan.create({
         data: {
           challanNumber: seq.voucherNumber,
           challanType,
@@ -73,6 +74,7 @@ export async function POST(request: Request) {
           createdById: auth.session.userId,
           items: {
             create: items.map((it: any) => ({
+              materialId: it.materialId || null,
               description: String(it.description || "Roofing Material"),
               hsnSacCode: it.hsnSacCode || "7308",
               quantity: toDecimal(it.quantity || 1).toFixed(2),
@@ -84,6 +86,23 @@ export async function POST(request: Request) {
         },
         include: { items: true },
       });
+
+      await syncInventoryStock(tx, {
+        financialYearId: fy.id,
+        direction: challanType === "RETURN" ? "IN" : "OUT",
+        movementType: challanType === "RETURN" ? "DAMAGE_RETURN" : "SITE_ISSUE",
+        referenceNo: created.challanNumber,
+        projectId,
+        notes: `${challanType} DC ${created.challanNumber}`,
+        lines: items.map((it: any) => ({
+          materialId: it.materialId || null,
+          description: it.description,
+          quantity: it.quantity || 0,
+          unitCost: it.rate || 0,
+        })),
+      });
+
+      return created;
     });
 
     return NextResponse.json({ success: true, challan });

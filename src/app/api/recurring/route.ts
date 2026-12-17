@@ -4,17 +4,20 @@ import { postDoubleEntryTransaction, getNextVoucherNumber } from "@/lib/accounti
 import { toDecimal, Decimal } from "@/lib/decimal";
 import { VoucherType } from "@prisma/client";
 import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
+import { withNoCache } from "@/lib/noCache";
 
 export async function GET() {
   try {
     const tenant = await getActiveTenantContext();
     if (await isSharedLegacyTableBlockedForTenant(tenant)) {
-      return NextResponse.json({ success: true, templates: [] });
+      return withNoCache(NextResponse.json({ success: true, templates: [], dueCount: 0 }));
     }
     const templates = await prisma.recurringTemplate.findMany({
       orderBy: { nextDueDate: "asc" },
     });
-    return NextResponse.json({ success: true, templates });
+    const now = new Date();
+    const dueCount = templates.filter((t) => t.active && new Date(t.nextDueDate) <= now).length;
+    return withNoCache(NextResponse.json({ success: true, templates, dueCount }));
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }

@@ -424,6 +424,9 @@ model DailyCashClosing {
   status               ClosingStatus @default(BALANCED)
   notes                String?
   closedById           String
+  reviewedById         String?
+  reviewedAt           DateTime?
+  reviewNotes          String?
   financialYearId      String
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
@@ -600,6 +603,7 @@ model Project {
   siteMaterialIssues   SiteMaterialIssue[]
   quoteRevisions       ProjectQuoteRevision[]
   contractorWorkOrders ContractorWorkOrder[]
+  billingMilestones    ProjectBillingMilestone[]
 }
 
 model Invoice {
@@ -661,6 +665,7 @@ model Invoice {
 model InvoiceItem {
   id            String   @id @default(cuid())
   invoiceId     String
+  materialId    String?
   description   String
   subDescription String?
   hsnSacCode    String   // SAC 9954, HSN 7210, etc.
@@ -1884,6 +1889,9 @@ model RecurringTemplate {
   category          String?   // Office Rent, Vehicle EMI, Crane Rental, Retainer Fee
   amount            Decimal   @db.Decimal(15, 2)
   description       String
+  accountId         String?
+  expenseCodeId     String?
+  paymentMode       String    @default("BANK") // CASH | BANK
   active            Boolean   @default(true)
   lastGeneratedDate DateTime?
   createdAt         DateTime  @default(now())
@@ -2758,6 +2766,7 @@ model DeliveryChallan {
 model DeliveryChallanItem {
   id                String          @id @default(cuid())
   deliveryChallanId String
+  materialId        String?
   description       String
   hsnSacCode        String?
   quantity          Decimal         @default(1.00) @db.Decimal(15, 2)
@@ -2795,6 +2804,7 @@ model GoodsReceiptNote {
 model GoodsReceiptItem {
   id          String           @id @default(cuid())
   grnId       String
+  materialId  String?
   description String
   hsnSacCode  String?
   unit        String           @default("Nos")
@@ -3074,6 +3084,72 @@ model GstChallanPayment {
   financialYear   FinancialYear @relation(fields: [financialYearId], references: [id])
 
   @@index([companyId, year, month])
+}
+
+// -------------------------------------------------------------
+// PHASE 6 ACCOUNTS MODULE: STAGE BILLING, PETTY CASH & AUDITOR QUERIES
+// -------------------------------------------------------------
+
+model ProjectBillingMilestone {
+  id           String    @id @default(cuid())
+  projectId    String
+  stageName    String    // e.g., Advance, Fabrication, Sheeting, Completion
+  percentage   Decimal   @default(0.00) @db.Decimal(5, 2)
+  targetAmount Decimal   @db.Decimal(15, 2)
+  dueDate      DateTime?
+  status       String    @default("PENDING") // PENDING | INVOICED | PAID
+  invoiceId    String?
+  sortOrder    Int       @default(0)
+  notes        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  project      Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+}
+
+model PettyCashFloat {
+  id               String    @id @default(cuid())
+  floatNumber      String    @unique // PCF/26-27/0001
+  employeeId       String
+  date             DateTime  @default(now())
+  issuedAmount     Decimal   @db.Decimal(15, 2)
+  spentAmount      Decimal   @default(0.00) @db.Decimal(15, 2)
+  returnedAmount   Decimal   @default(0.00) @db.Decimal(15, 2)
+  balanceRemaining Decimal   @db.Decimal(15, 2)
+  status           String    @default("OPEN") // OPEN | SETTLED
+  bankAccountId    String?
+  journalEntryId   String?
+  settledAt        DateTime?
+  notes            String?
+  createdById      String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([employeeId, status])
+}
+
+model AuditorQuery {
+  id            String    @id @default(cuid())
+  companyId     String    @default("standard-roofs")
+  entityType    String    // Invoice | PurchaseBill | ExpenseClaim | BankTransaction | JournalEntry
+  entityId      String
+  voucherNumber String?
+  question      String
+  status        String    @default("OPEN") // OPEN | REPLIED | CLOSED
+  raisedById    String
+  replyText     String?
+  repliedById   String?
+  repliedAt     DateTime?
+  attachmentUrl String?
+  closedById    String?
+  closedAt      DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([companyId, status])
+  @@index([entityType, entityId])
 }
 
 
