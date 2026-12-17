@@ -247,6 +247,8 @@ model FinancialYear {
   purchaseOrders   PurchaseOrder[]
   accountTransfers AccountTransfer[]
   periodLocks      AccountingPeriodLock[]
+  gstReturnPeriods GstReturnPeriod[]
+  gstChallans      GstChallanPayment[]
 }
 
 model VoucherSequence {
@@ -771,6 +773,7 @@ model PurchaseBill {
   grnId               String?
   grn                 GoodsReceiptNote? @relation(fields: [grnId], references: [id])
   itcEligibility      String         @default("ELIGIBLE") // ELIGIBLE | INELIGIBLE | PARTIAL
+  isRcm               Boolean        @default(false)
   items               PurchaseItem[]
   payments            BillPayment[]
   fixedAssets         FixedAsset[]
@@ -828,6 +831,7 @@ model ExpenseClaim {
   advanceAdjusted Decimal      @default(0.00) @db.Decimal(15, 2)
   linkedPurchaseBillId String?
   preparedById   String?
+  isRcm          Boolean       @default(false)
   status         String        @default("APPROVED") // PENDING, APPROVED, POSTED, CANCELLED
   approvedById   String?
   approvedAt     DateTime?
@@ -2971,6 +2975,105 @@ model BankStatementLineMatch {
 
   @@index([statementLineId])
   @@index([entityType, entityId])
+}
+
+// -------------------------------------------------------------
+// PHASE 5 ACCOUNTS MODULE: GST COMPLIANCE, GSTR-2B & CHALLANS
+// -------------------------------------------------------------
+
+model GstReturnPeriod {
+  id                String               @id @default(cuid())
+  companyId         String               @default("standard-roofs")
+  financialYearId   String
+  returnType        String               // GSTR1 | GSTR3B | GSTR2B
+  year              Int
+  month             Int                  // 1-12
+  status            String               @default("PREPARED") // PREPARED | REVIEWED | FILED | RECONCILED
+  arnNumber         String?
+  filingDate        DateTime?
+  reviewerId        String?
+  reviewedAt        DateTime?
+  attachmentUrl     String?
+  preparedTaxable   Decimal              @default(0.00) @db.Decimal(15, 2)
+  preparedOutputTax Decimal              @default(0.00) @db.Decimal(15, 2)
+  preparedItc       Decimal              @default(0.00) @db.Decimal(15, 2)
+  rcmLiability      Decimal              @default(0.00) @db.Decimal(15, 2)
+  netTaxPayable     Decimal              @default(0.00) @db.Decimal(15, 2)
+  filedTaxable      Decimal?             @db.Decimal(15, 2)
+  filedOutputTax    Decimal?             @db.Decimal(15, 2)
+  filedItc          Decimal?             @db.Decimal(15, 2)
+  notes             String?
+  createdById       String?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  financialYear     FinancialYear        @relation(fields: [financialYearId], references: [id])
+  amendments        GstReturnAmendment[]
+
+  @@unique([companyId, financialYearId, returnType, year, month])
+  @@index([companyId, status])
+}
+
+model GstReturnAmendment {
+  id             String          @id @default(cuid())
+  returnPeriodId String
+  fieldChanged   String          // taxable | outputTax | itc | netPayable
+  preparedValue  Decimal         @db.Decimal(15, 2)
+  filedValue     Decimal         @db.Decimal(15, 2)
+  deltaValue     Decimal         @db.Decimal(15, 2)
+  reason         String
+  createdById    String?
+  createdAt      DateTime        @default(now())
+
+  returnPeriod   GstReturnPeriod @relation(fields: [returnPeriodId], references: [id], onDelete: Cascade)
+
+  @@index([returnPeriodId])
+}
+
+model Gstr2bImportRow {
+  id              String   @id @default(cuid())
+  companyId       String   @default("standard-roofs")
+  year            Int
+  month           Int
+  supplierGstin   String
+  supplierName    String?
+  invoiceNumber   String
+  invoiceDate     DateTime
+  taxableAmount   Decimal  @default(0.00) @db.Decimal(15, 2)
+  cgstAmount      Decimal  @default(0.00) @db.Decimal(15, 2)
+  sgstAmount      Decimal  @default(0.00) @db.Decimal(15, 2)
+  igstAmount      Decimal  @default(0.00) @db.Decimal(15, 2)
+  itcAvailable    String   @default("YES") // YES | NO
+  matchStatus     String   @default("MISSING_IN_ERP") // MATCHED | MISSING_IN_ERP | MISSING_IN_2B | MISMATCH | DUPLICATE | INELIGIBLE
+  purchaseBillId  String?
+  mismatchReason  String?
+  createdAt       DateTime @default(now())
+
+  @@index([companyId, year, month])
+  @@index([supplierGstin, invoiceNumber])
+}
+
+model GstChallanPayment {
+  id              String        @id @default(cuid())
+  companyId       String        @default("standard-roofs")
+  financialYearId String
+  year            Int
+  month           Int
+  challanNumber   String        // CPIN / CIN reference
+  cinNumber       String?
+  paymentDate     DateTime
+  taxHead         String        // CGST | SGST | IGST | CESS | INTEREST | LATE_FEE
+  amount          Decimal       @db.Decimal(15, 2)
+  paymentMode     String        @default("NET_BANKING") // NET_BANKING | NEFT | RTGS | OTC
+  bankAccountId   String?
+  journalEntryId  String?
+  notes           String?
+  createdById     String?
+  createdAt       DateTime      @default(now())
+
+  financialYear   FinancialYear @relation(fields: [financialYearId], references: [id])
+
+  @@index([companyId, year, month])
 }
 
 

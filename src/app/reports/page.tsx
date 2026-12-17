@@ -24,9 +24,11 @@ import {
   GstComparisonChart,
   ProjectSiteMarginChart,
 } from "@/components/reports/ReportCharts";
+import { GstCompliancePanel } from "@/components/reports/GstCompliancePanel";
+import Link from "next/link";
 
 export default function ReportsPage() {
-  const [activeTab, setActiveTab] = useState<"pnl_bs" | "trial" | "projects" | "gst" | "cash_bank" | "monthly_matrix" | "registers">("pnl_bs");
+  const [activeTab, setActiveTab] = useState<"pnl_bs" | "trial" | "projects" | "gst" | "cash_bank" | "monthly_matrix" | "registers" | "gst_compliance">("pnl_bs");
   const [data, setData] = useState<any>(null);
   const [matrixData, setMatrixData] = useState<any>(null);
   const [selectedRegister, setSelectedRegister] = useState("sales");
@@ -324,6 +326,26 @@ export default function ReportsPage() {
           <Layers className="h-4 w-4" />
           Sales &amp; Purchase Registers (16)
         </button>
+
+        <button
+          onClick={() => setActiveTab("gst_compliance")}
+          className={`flex items-center gap-2 px-5 py-3 text-xs font-bold border-b-2 whitespace-nowrap transition-colors ${
+            activeTab === "gst_compliance"
+              ? "border-amber-500 text-amber-500 bg-amber-500/5"
+              : "border-transparent text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Receipt className="h-4 w-4" />
+          GST Compliance Suite (1/3B/2B)
+        </button>
+
+        <Link
+          href="/auditor-reports"
+          className="flex items-center gap-2 px-5 py-3 text-xs font-bold border-b-2 border-transparent text-emerald-600 hover:text-emerald-700 whitespace-nowrap"
+        >
+          <Download className="h-4 w-4" />
+          Auditor Pack &amp; Statements
+        </Link>
       </div>
 
       {loading ? (
@@ -1311,6 +1333,8 @@ export default function ReportsPage() {
               )}
             </div>
           )}
+          {/* TAB 8: PHASE 5 GST COMPLIANCE SUITE */}
+          {activeTab === "gst_compliance" && <GstCompliancePanel />}
         </>
       )}
     </div>

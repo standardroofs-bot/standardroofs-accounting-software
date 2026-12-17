@@ -216,6 +216,7 @@ const WORKSPACES: WorkspaceConfig[] = [
           { name: "Standard Vouchers & Journals", href: "/vouchers", icon: FileSpreadsheet, moduleKey: "vouchers" },
           { name: "Standard Capital & Loans", href: "/capital", icon: Coins, badge: "Equity", moduleKey: "capital" },
           { name: "Standard Reports", href: "/reports", icon: BarChart3, badge: "P&L", moduleKey: "reports" },
+          { name: "Auditor Office Reports", href: "/auditor-reports", icon: FileSpreadsheet, badge: "14-Sheet", moduleKey: "reports" },
         ],
       },
     ],
