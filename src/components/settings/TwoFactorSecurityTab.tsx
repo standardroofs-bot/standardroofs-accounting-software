@@ -12,6 +12,7 @@ interface Account2faRow {
   isOfficialBound: boolean;
   twoFactorEnabled: boolean;
   hasTotpPaired: boolean;
+  verifiedOnce?: boolean;
 }
 
 export default function TwoFactorSecurityTab() {
@@ -110,10 +111,10 @@ export default function TwoFactorSecurityTab() {
           </div>
           <div>
             <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
-              Mandatory Per-Login 2FA &amp; Zoho OneAuth Authenticator
+              One-Time 2FA &amp; Zoho OneAuth Authenticator
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-              Every sign-in requires a live 6-digit Zoho OneAuth TOTP code or single-use OTP sent strictly to that account&apos;s locked mobile number / email.
+              First-time sign-in requires confirming the account&apos;s bound mobile number, scanning the Zoho OneAuth QR code, and verifying the 6-digit code once. Subsequent logins work directly without re-entering a code unless Reset Device is clicked.
             </p>
           </div>
         </div>
@@ -186,7 +187,7 @@ export default function TwoFactorSecurityTab() {
                   <td className="py-3 px-4">
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10.5px] font-bold">
                       <CheckCircle2 size={11} />
-                      <span>Mandatory 2FA</span>
+                      <span>{acc.verifiedOnce ? "Verified (1-Time)" : "Pending 1st Verification"}</span>
                     </span>
                     <div className="text-[10.5px] text-muted-foreground mt-1">
                       {acc.hasTotpPaired ? "Zoho OneAuth Ready" : "Pending QR Pairing"}

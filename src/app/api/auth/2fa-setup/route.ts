@@ -65,6 +65,7 @@ export async function GET(req: NextRequest) {
           twoFactorEnabled: true,
           twoFactorPhone: true,
           twoFactorSecret: true,
+          loginOtpHash: true,
         },
         orderBy: { email: "asc" },
       });
@@ -80,6 +81,7 @@ export async function GET(req: NextRequest) {
           isOfficialBound: Boolean(OFFICIAL_ACCOUNT_PHONES[u.email.toLowerCase()]),
           twoFactorEnabled: u.twoFactorEnabled,
           hasTotpPaired: Boolean(u.twoFactorSecret),
+          verifiedOnce: u.loginOtpHash === "VERIFIED_ONCE" && Boolean(u.twoFactorSecret),
         };
       });
 
@@ -178,6 +180,9 @@ export async function POST(req: NextRequest) {
           twoFactorSecret: nextSecret,
           twoFactorPhone: boundPhone,
           twoFactorEnabled: true,
+          loginOtpHash: null,
+          loginOtpExpiresAt: null,
+          loginOtpAttempts: 0,
         },
       });
 

@@ -92,11 +92,11 @@ export async function POST(request: Request) {
       );
     }
 
-    // Clear single-use OTP fields on successful verification
+    // Mark this account as having completed its one-time 2FA verification
     await prisma.user.update({
       where: { id: user.id },
       data: {
-        loginOtpHash: null,
+        loginOtpHash: "VERIFIED_ONCE",
         loginOtpExpiresAt: null,
         loginOtpAttempts: 0,
       },

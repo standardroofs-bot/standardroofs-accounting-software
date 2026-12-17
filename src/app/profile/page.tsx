@@ -428,12 +428,12 @@ export default function ProfilePage() {
                 <h2 className="text-sm font-extrabold text-foreground">2FA &amp; Zoho OneAuth</h2>
               </div>
               <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10.5px] font-bold">
-                Active • Trusted Device Enabled
+                Active • One-Time Verified
               </span>
             </div>
 
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Your account is bound to <strong className="font-mono text-foreground">{profile?.maskedPhone}</strong>. After verifying Zoho OneAuth or OTP once on a browser, that device is remembered for 30 days.
+              Your account is bound to <strong className="font-mono text-foreground">{profile?.maskedPhone}</strong>. Once you scan Zoho OneAuth and verify the 6-digit code on your first login, future logins will not ask for the code again unless you click Revoke Trusted Devices.
             </p>
 
             <div className="flex flex-wrap items-center gap-2">

@@ -124,11 +124,12 @@ export async function POST(request: NextRequest) {
     const hadTotpSecret = Boolean(user.twoFactorSecret);
     const totpSecret = user.twoFactorSecret || generateTotpSecret();
 
-    // Check if this browser/device has already completed 2FA for this user & current secret
+    // Check if this user has already completed their one-time 2FA verification (or has a trusted device cookie)
     const trustedCookie = request.cookies.get(TRUSTED_DEVICE_COOKIE)?.value;
     const isTrustedDevice =
       hadTotpSecret &&
-      (await verifyTrustedDeviceToken(trustedCookie, user.id, getSecretVersion(totpSecret)));
+      (user.loginOtpHash === "VERIFIED_ONCE" ||
+        (await verifyTrustedDeviceToken(trustedCookie, user.id, getSecretVersion(totpSecret))));
 
     if (isTrustedDevice) {
       const effectiveUserRole = isSuperAdminEmail(user.email) ? UserRole.SUPER_ADMIN : user.role;

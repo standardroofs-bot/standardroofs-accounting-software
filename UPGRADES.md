@@ -2,6 +2,10 @@
 
 > Newest entries go at the top (`Date | Feature/Fix | Files Modified`).
 
+- **2026-12-17 | One-Time 2FA Verification per Account (Phone-Verified QR Scan Once, Direct Login Thereafter)**
+  Updated `/api/auth/verify-2fa` and `/api/auth/login` so once a user completes their first-time 2FA verification (confirming registered mobile number + scanning Zoho OneAuth QR + verifying 6-digit code), their account is marked `VERIFIED_ONCE` and all future logins sign in directly without re-prompting for a code unless Super Admin / Technical clicks `Reset Device` (`/api/auth/2fa-setup`) or the user clicks `Revoke Trusted Devices` (`/api/auth/profile`).
+  Files: `src/app/api/auth/login/route.ts`, `src/app/api/auth/verify-2fa/route.ts`, `src/app/api/auth/2fa-setup/route.ts`, `src/app/api/auth/profile/route.ts`, `src/components/settings/TwoFactorSecurityTab.tsx`, `src/app/profile/page.tsx`
+
 - **2026-12-15 | Complete Tenant Isolation for Audit Logs, Company Settings, Users, 2FA Registry, Import Batches, Performance & Roofing Masters**
   Scoped `src/app/audit/page.tsx` (`AuditLog`), `/api/settings` (`config_${companyId}` instead of shared `sr_company_config`), `/api/users` (companies & users list), `/api/auth/2fa-setup?list=1`, `/api/import/batches`, `/api/performance`, and `/api/roofing-masters` strictly to `tenant.companyId` so new Google and trial logins never see any Standard Roofs settings, users, audit logs, or operational data.
   Files: `src/app/audit/page.tsx`, `src/app/api/settings/route.ts`, `src/app/api/users/route.ts`, `src/app/api/auth/2fa-setup/route.ts`, `src/app/api/import/batches/route.ts`, `src/app/api/performance/route.ts`, `src/app/api/roofing-masters/route.ts`

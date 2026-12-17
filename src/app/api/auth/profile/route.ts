@@ -229,7 +229,12 @@ export async function POST(req: NextRequest) {
       const nextSecret = generateTotpSecret();
       await prisma.user.update({
         where: { id: session.userId },
-        data: { twoFactorSecret: nextSecret },
+        data: {
+          twoFactorSecret: nextSecret,
+          loginOtpHash: null,
+          loginOtpExpiresAt: null,
+          loginOtpAttempts: 0,
+        },
       });
 
       await prisma.auditLog.create({
