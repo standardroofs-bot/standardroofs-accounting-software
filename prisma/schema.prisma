@@ -213,6 +213,13 @@ model User {
   importBatches          ImportBatch[]
   esignTemplates         ESignTemplate[]   @relation("ESignTemplateCreatedBy")
   esignRequests          ESignRequest[]    @relation("ESignRequestCreatedBy")
+  accountTransfers       AccountTransfer[] @relation("TransferCreatedBy")
+  quoteRevisionsRequested ProjectQuoteRevision[] @relation("QuoteRevRequestedBy")
+  quoteRevisionsReviewed  ProjectQuoteRevision[] @relation("QuoteRevReviewedBy")
+  changeRequestsSubmitted AccountChangeRequest[] @relation("ChangeReqSubmittedBy")
+  changeRequestsReviewed  AccountChangeRequest[] @relation("ChangeReqReviewedBy")
+  periodLocksLocked       AccountingPeriodLock[] @relation("PeriodLockLockedBy")
+  periodLocksUnlocked     AccountingPeriodLock[] @relation("PeriodLockUnlockedBy")
 }
 
 // -------------------------------------------------------------
@@ -238,6 +245,8 @@ model FinancialYear {
   salesOrders      SalesOrder[]
   purchaseBills    PurchaseBill[]
   purchaseOrders   PurchaseOrder[]
+  accountTransfers AccountTransfer[]
+  periodLocks      AccountingPeriodLock[]
 }
 
 model VoucherSequence {
@@ -279,6 +288,7 @@ model Account {
   journalLines    JournalLine[]
   bankAccounts    BankAccount[]
   expenses        ExpenseClaim[]
+  expenseCodes    ExpenseCode[]
 }
 
 // -------------------------------------------------------------
@@ -327,6 +337,7 @@ model JournalEntry {
   customerAdvances   CustomerAdvance[]
   supplierAdvances   SupplierAdvance[]
   billPayment        BillPayment?
+  accountTransfer    AccountTransfer?
   importBatchId      String?
   importBatch        ImportBatch?    @relation(fields: [importBatchId], references: [id])
 }
@@ -436,6 +447,10 @@ model BankAccount {
   currentBalance Decimal           @default(0.00) @db.Decimal(15, 2)
   accountId      String            // Linked Chart of Accounts account
   active         Boolean           @default(true)
+  ledgerType     String            @default("COMPANY_BANK") // OFFICE_CASH | COMPANY_BANK | OWNER_PERSONAL_BANK | PERSONAL_UPI
+  upiId          String?           // GPay / PhonePe UPI ID
+  holderName     String?           // Account / UPI holder name
+  isPersonal     Boolean           @default(false)
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
@@ -447,6 +462,8 @@ model BankAccount {
   loans            BusinessLoan[]
   emiPayments      LoanEmiPayment[]
   billPayments     BillPayment[]
+  transfersOut     AccountTransfer[] @relation("TransferFrom")
+  transfersIn      AccountTransfer[] @relation("TransferTo")
 }
 
 model BankTransaction {
@@ -512,6 +529,7 @@ model Customer {
   email              String?
   phone              String?
   creditDays         Int           @default(30)
+  creditLimit        Decimal       @default(0.00) @db.Decimal(15, 2)
   openingBalance     Decimal       @default(0.00) @db.Decimal(15, 2)
   outstandingBalance Decimal       @default(0.00) @db.Decimal(15, 2)
   isArchived         Boolean       @default(false)
@@ -520,6 +538,7 @@ model Customer {
   updatedAt          DateTime      @updatedAt
 
   projects           Project[]
+  sites              CustomerSite[]
   invoices           Invoice[]
   salesOrders        SalesOrder[]
   estimates          Estimate[]
@@ -545,6 +564,8 @@ model Project {
   status               ProjectStatus         @default(IN_PROGRESS)
   description          String?
   assignedTeams        String?               @default("[\"SRM01\"]")
+  zohoCrmRef           String?
+  attendanceSiteName   String?               // Optional link to AttendanceSite.name for direct labour/contractor cost bridge
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
 
@@ -562,6 +583,7 @@ model Project {
   vehicleTrips         VehicleTripLog[]
   materialMovements    MaterialStockMovement[]
   siteMaterialIssues   SiteMaterialIssue[]
+  quoteRevisions       ProjectQuoteRevision[]
 }
 
 model Invoice {
@@ -674,7 +696,10 @@ model Supplier {
   bankName           String?
   accountNumber      String?
   ifscCode           String?
+  openingBalance     Decimal        @default(0.00) @db.Decimal(15, 2)
   outstandingBalance Decimal        @default(0.00) @db.Decimal(15, 2)
+  isArchived         Boolean        @default(false)
+  archivedAt         DateTime?
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
 
@@ -762,7 +787,11 @@ model ExpenseClaim {
   isOfficeExpense Boolean      @default(false)
   teamName       String?       // SRM01-SRM06, Team Thenarrusu, Team Saran, Office
   receiptUrl     String?
-  status         String        @default("APPROVED") // PENDING, APPROVED, POSTED
+  expenseCodeId  String?
+  costCentre     String?       @default("SITE") // SITE | OFFICE | AUDITOR_COMPLIANCE | FLEET | LABOUR
+  isCancelled    Boolean       @default(false)
+  cancelledAt    DateTime?
+  status         String        @default("APPROVED") // PENDING, APPROVED, POSTED, CANCELLED
   approvedById   String?
   approvedAt     DateTime?
   journalEntryId String?       @unique
@@ -776,6 +805,7 @@ model ExpenseClaim {
   employee       EmployeeOrLabour? @relation(fields: [employeeId], references: [id])
   supplier       Supplier?     @relation(fields: [supplierId], references: [id])
   approvedBy     User?         @relation("ExpenseApprovedBy", fields: [approvedById], references: [id])
+  expenseCode    ExpenseCode?  @relation(fields: [expenseCodeId], references: [id])
   journalEntry   JournalEntry? @relation(fields: [journalEntryId], references: [id])
   importBatch    ImportBatch?  @relation(fields: [importBatchId], references: [id])
 }
@@ -1396,6 +1426,9 @@ model MaterialItem {
   imageUrl        String?
   hsnSacCode      String?
   productType     String?                 @default("goods")
+  defaultGstRate  Decimal                 @default(18.00) @db.Decimal(5, 2)
+  isArchived      Boolean                 @default(false)
+  archivedAt      DateTime?
   createdAt       DateTime                @default(now())
   updatedAt       DateTime                @updatedAt
 
@@ -2497,6 +2530,146 @@ model ManufacturingOrder {
 
   @@unique([companyId, orderNumber])
   @@index([companyId, status])
+}
+
+// -------------------------------------------------------------
+// PHASE 1 ACCOUNTS MODULE: MULTI-SITE, EXPENSE CODES, TRANSFERS,
+// QUOTE REVISIONS, PERIOD LOCKS & OWNER APPROVAL WORKFLOW
+// -------------------------------------------------------------
+
+model CustomerSite {
+  id             String   @id @default(cuid())
+  customerId     String
+  siteName       String
+  address        String
+  city           String?
+  state          String   @default("Tamil Nadu")
+  stateCode      String   @default("33")
+  googleMapsLink String?
+  contactName    String?
+  contactPhone   String?
+  isDefault      Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  customer       Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+}
+
+model ExpenseCode {
+  id                  String         @id @default(cuid())
+  code                String         @unique // EXP001 - EXP013
+  name                String
+  category            String         // MATERIAL, LABOUR, AUDITOR_COMPLIANCE, OFFICE, etc.
+  costCentre          String         @default("SITE") // SITE | OFFICE | AUDITOR_COMPLIANCE | FLEET | LABOUR
+  defaultAccountId    String?
+  isAuditorCompliance Boolean        @default(false)
+  isActive            Boolean        @default(true)
+  sortOrder           Int            @default(0)
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  defaultAccount      Account?       @relation(fields: [defaultAccountId], references: [id])
+  expenses            ExpenseClaim[]
+}
+
+model ProjectQuoteRevision {
+  id             String    @id @default(cuid())
+  projectId      String
+  revisionNumber Int
+  previousValue  Decimal   @db.Decimal(15, 2)
+  newValue       Decimal   @db.Decimal(15, 2)
+  zohoCrmRef     String?
+  reason         String
+  status         String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  requestedById  String
+  reviewedById   String?
+  reviewedAt     DateTime?
+  reviewNotes    String?
+  createdAt      DateTime  @default(now())
+
+  project        Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requestedBy    User      @relation("QuoteRevRequestedBy", fields: [requestedById], references: [id])
+  reviewedBy     User?     @relation("QuoteRevReviewedBy", fields: [reviewedById], references: [id])
+
+  @@unique([projectId, revisionNumber])
+  @@index([projectId, status])
+}
+
+model AccountTransfer {
+  id              String        @id @default(cuid())
+  transferNumber  String        @unique // TRF/26-27/0001
+  date            DateTime      @default(now())
+  fromAccountId   String
+  toAccountId     String
+  amount          Decimal       @db.Decimal(15, 2)
+  referenceNumber String?
+  narration       String
+  financialYearId String
+  journalEntryId  String?       @unique
+  status          String        @default("POSTED") // POSTED | REVERSED
+  createdById     String
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  fromAccount     BankAccount   @relation("TransferFrom", fields: [fromAccountId], references: [id])
+  toAccount       BankAccount   @relation("TransferTo", fields: [toAccountId], references: [id])
+  financialYear   FinancialYear @relation(fields: [financialYearId], references: [id])
+  journalEntry    JournalEntry? @relation(fields: [journalEntryId], references: [id])
+  createdBy       User          @relation("TransferCreatedBy", fields: [createdById], references: [id])
+
+  @@index([date])
+  @@index([fromAccountId])
+  @@index([toAccountId])
+}
+
+model AccountingPeriodLock {
+  id              String        @id @default(cuid())
+  companyId       String        @default("standard-roofs")
+  financialYearId String
+  year            Int
+  month           Int           // 1-12
+  isLocked        Boolean       @default(true)
+  lockedById      String?
+  lockedAt        DateTime?
+  unlockedById    String?
+  unlockedAt      DateTime?
+  reason          String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  financialYear   FinancialYear @relation(fields: [financialYearId], references: [id])
+  lockedBy        User?         @relation("PeriodLockLockedBy", fields: [lockedById], references: [id])
+  unlockedBy      User?         @relation("PeriodLockUnlockedBy", fields: [unlockedById], references: [id])
+
+  @@unique([companyId, financialYearId, year, month])
+  @@index([companyId, isLocked])
+}
+
+model AccountChangeRequest {
+  id             String    @id @default(cuid())
+  companyId      String    @default("standard-roofs")
+  entityType     String    // ExpenseClaim | BankTransaction | CashBookEntry | AccountTransfer | Customer | Supplier | Project
+  entityId       String
+  requestType    String    // EDIT | CANCEL
+  reason         String
+  oldValues      Json
+  proposedValues Json?
+  status         String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  requestedById  String
+  reviewedById   String?
+  reviewedAt     DateTime?
+  reviewNotes    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  requestedBy    User      @relation("ChangeReqSubmittedBy", fields: [requestedById], references: [id])
+  reviewedBy     User?     @relation("ChangeReqReviewedBy", fields: [reviewedById], references: [id])
+
+  @@index([companyId, status])
+  @@index([entityType, entityId])
 }
 
 

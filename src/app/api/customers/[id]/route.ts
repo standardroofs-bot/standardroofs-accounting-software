@@ -2,6 +2,7 @@ import { requireTrialWriteAccess } from "@/lib/trial";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toDecimal } from "@/lib/decimal";
+import { withNoCache } from "@/lib/noCache";
 
 export async function GET(
   request: Request,
@@ -12,6 +13,7 @@ export async function GET(
     const customer = await prisma.customer.findUnique({
       where: { id },
       include: {
+        sites: { where: { isActive: true }, orderBy: [{ isDefault: "desc" }, { siteName: "asc" }] },
         projects: {
           include: {
             invoices: true,
@@ -106,12 +108,12 @@ export async function GET(
       }
     }
 
-    return NextResponse.json({
+    return withNoCache(NextResponse.json({
       success: true,
       customer,
       ledgerStatement: ledgerEvents,
       closingBalance: runningBalance.toFixed(2),
-    });
+    }));
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
@@ -126,23 +128,50 @@ export async function PUT(
   try {
     const { id } = await params;
     const body = await request.json();
-    const { name, companyName, gstNumber, panNumber, state, stateCode, billingAddress, shippingAddress, email, phone, creditDays } = body;
+    const { name, companyName, gstNumber, panNumber, state, stateCode, billingAddress, shippingAddress, email, phone, creditDays, creditLimit, openingBalance, sites } = body;
 
-    const customer = await prisma.customer.update({
-      where: { id },
-      data: {
-        name,
-        companyName,
-        gstNumber: gstNumber ? gstNumber.trim().toUpperCase() : null,
-        panNumber: panNumber ? panNumber.trim().toUpperCase() : null,
-        state,
-        stateCode,
-        billingAddress,
-        shippingAddress,
-        email,
-        phone,
-        creditDays: Number(creditDays) || 30,
-      },
+    const customer = await prisma.$transaction(async (tx) => {
+      const updated = await tx.customer.update({
+        where: { id },
+        data: {
+          name,
+          companyName,
+          gstNumber: gstNumber ? gstNumber.trim().toUpperCase() : null,
+          panNumber: panNumber ? panNumber.trim().toUpperCase() : null,
+          state,
+          stateCode,
+          billingAddress,
+          shippingAddress,
+          email,
+          phone,
+          creditDays: Number(creditDays) || 30,
+          ...(creditLimit !== undefined && { creditLimit: toDecimal(creditLimit).toFixed(2) }),
+          ...(openingBalance !== undefined && { openingBalance: toDecimal(openingBalance).toFixed(2) }),
+        },
+      });
+
+      if (Array.isArray(sites)) {
+        await tx.customerSite.updateMany({ where: { customerId: id }, data: { isActive: false } });
+        const validSites = sites.filter((s: any) => s?.siteName && s?.address);
+        for (let i = 0; i < validSites.length; i++) {
+          const s = validSites[i];
+          await tx.customerSite.create({
+            data: {
+              customerId: id,
+              siteName: String(s.siteName).trim(),
+              address: String(s.address).trim(),
+              city: s.city ? String(s.city).trim() : null,
+              state: s.state || state || "Tamil Nadu",
+              stateCode: s.stateCode || stateCode || "33",
+              contactName: s.contactName || null,
+              contactPhone: s.contactPhone || null,
+              isDefault: Boolean(s.isDefault ?? i === 0),
+              isActive: true,
+            },
+          });
+        }
+      }
+      return updated;
     });
 
     return NextResponse.json({ success: true, customer });

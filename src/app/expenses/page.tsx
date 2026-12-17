@@ -31,6 +31,8 @@ interface ExpenseItem {
   category: string | null;
   isOfficeExpense: boolean;
   teamName: string | null;
+  costCentre?: string | null;
+  expenseCode?: { code: string; name: string; costCentre: string; isAuditorCompliance: boolean } | null;
   receiptUrl: string | null;
   account: { code: string; name: string };
   bankAccount: { bankName: string; accountName: string } | null;
@@ -52,15 +54,17 @@ const AVAILABLE_TEAMS = [
 
 export default function ExpensesPage() {
   const [expenses, setExpenses] = useState<ExpenseItem[]>([]);
+  const [expenseCodes, setExpenseCodes] = useState<any[]>([]);
   const [accounts, setAccounts] = useState<any[]>([]);
   const [bankAccounts, setBankAccounts] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filterTab, setFilterTab] = useState<"ALL" | "SITE" | "OFFICE">("ALL");
+  const [filterTab, setFilterTab] = useState<"ALL" | "SITE" | "OFFICE" | "AUDITOR_COMPLIANCE">("ALL");
 
   // Modal State
   const [showAddModal, setShowAddModal] = useState(false);
   const [isOfficeExpense, setIsOfficeExpense] = useState(false);
+  const [expenseCodeId, setExpenseCodeId] = useState("");
   const [accountId, setAccountId] = useState("");
   const [amount, setAmount] = useState("");
   const [purpose, setPurpose] = useState("");
@@ -87,7 +91,15 @@ export default function ExpensesPage() {
       const bankData = await bankRes.json();
       const prjData = await prjRes.json();
 
-      if (expData.success) setExpenses(expData.expenses);
+      if (expData.success) {
+        setExpenses(expData.expenses);
+        if (Array.isArray(expData.expenseCodes)) {
+          setExpenseCodes(expData.expenseCodes);
+          if (expData.expenseCodes.length > 0 && !expenseCodeId) {
+            setExpenseCodeId(expData.expenseCodes[0].id);
+          }
+        }
+      }
       if (accData.success) {
         const expOnly = accData.accounts.filter((a: any) => a.type === "EXPENSE");
         setAccounts(expOnly);
@@ -130,6 +142,7 @@ export default function ExpensesPage() {
       formData.append("isOfficeExpense", String(isOfficeExpense));
       formData.append("category", isOfficeExpense ? "OFFICE_OVERHEAD" : category);
       formData.append("teamName", isOfficeExpense ? "Office" : teamName);
+      if (expenseCodeId) formData.append("expenseCodeId", expenseCodeId);
 
       if (paymentMode === "BANK" && bankAccountId) formData.append("bankAccountId", bankAccountId);
       if (!isOfficeExpense && projectId) formData.append("projectId", projectId);
@@ -342,13 +355,22 @@ export default function ExpensesPage() {
                     <td className="px-4 py-3">
                       <span
                         className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          exp.isOfficeExpense
+                          exp.costCentre === "AUDITOR_COMPLIANCE"
+                            ? "bg-purple-100 text-purple-800 border border-purple-200"
+                            : exp.isOfficeExpense
                             ? "bg-amber-100 text-amber-800 border border-amber-200"
                             : "bg-blue-100 text-blue-800 border border-blue-200"
                         }`}
                       >
-                        {exp.isOfficeExpense ? "Office Overhead" : "Site Direct"}
+                        {exp.costCentre === "AUDITOR_COMPLIANCE"
+                          ? "Auditor & Compliance"
+                          : exp.isOfficeExpense
+                          ? "Office Overhead"
+                          : "Site Direct"}
                       </span>
+                      {exp.expenseCode && (
+                        <div className="text-[10px] font-mono text-slate-500 mt-0.5">{exp.expenseCode.code}</div>
+                      )}
                     </td>
                     <td className="px-4 py-3 font-medium text-slate-900 whitespace-nowrap">
                       {exp.isOfficeExpense ? (
@@ -488,6 +510,34 @@ export default function ExpensesPage() {
               ) : (
                 <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-[11px]">
                   <strong>Office Overhead Note:</strong> This expense is logged under Erode Head Office/Admin and will <strong>NOT</strong> reduce any individual site's profitability.
+                </div>
+              )}
+
+              {/* Expense Code (EXP001-EXP013) */}
+              {expenseCodes.length > 0 && (
+                <div>
+                  <label className="font-bold text-slate-700">Expense Code (EXP001–EXP013)</label>
+                  <select
+                    value={expenseCodeId}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setExpenseCodeId(val);
+                      const found = expenseCodes.find((c) => c.id === val);
+                      if (found) {
+                        setCategory(found.category);
+                        if (found.costCentre === "OFFICE" || found.isAuditorCompliance) {
+                          setIsOfficeExpense(true);
+                        }
+                      }
+                    }}
+                    className="w-full mt-1 p-2 rounded-lg border border-slate-300 bg-white font-semibold"
+                  >
+                    {expenseCodes.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.code} — {c.name} {c.isAuditorCompliance ? "(Auditor & Compliance)" : `(${c.costCentre})`}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
 

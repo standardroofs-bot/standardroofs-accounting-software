@@ -3,6 +3,8 @@ import { requireTrialWriteAccess } from "@/lib/trial";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toDecimal } from "@/lib/decimal";
+import { withNoCache } from "@/lib/noCache";
+import { computeBridgedWorkforceCosts } from "@/lib/projectCostBridge";
 
 export async function GET() {
   const tenant = await getActiveTenantContext();
@@ -45,9 +47,15 @@ export async function GET() {
         siteMaterialIssues: {
           select: { quantity: true },
         },
+        quoteRevisions: {
+          orderBy: { revisionNumber: "desc" },
+          take: 5,
+        },
       },
       orderBy: { createdAt: "desc" },
     });
+
+    const bridgedMap = await computeBridgedWorkforceCosts(projects);
 
     const enriched = projects.map((prj: any) => {
       const contractValue = toDecimal(prj.contractValue);
@@ -107,6 +115,11 @@ export async function GET() {
         }
       });
 
+      const bridged = bridgedMap[prj.id];
+      if (bridged && toDecimal(bridged.attendanceLabourCost).greaterThan(0)) {
+        labourCost = labourCost.plus(toDecimal(bridged.attendanceLabourCost));
+      }
+
       const totalProjectCost = materialCost
         .plus(labourCost)
         .plus(contractorCost)
@@ -142,10 +155,24 @@ export async function GET() {
         startDate: prj.startDate,
         targetCompletionDate: prj.targetCompletionDate,
         assignedTeams,
+        zohoCrmRef: prj.zohoCrmRef || null,
+        attendanceSiteName: prj.attendanceSiteName || null,
+        quoteRevisions: prj.quoteRevisions || [],
+        bridgedWorkforce: bridged || null,
         financials: {
           contractValue: contractValue.toFixed(2),
+          acceptedQuoteValue: contractValue.toFixed(2),
           totalInvoiced: totalInvoiced.toFixed(2),
           totalReceived: totalReceived.toFixed(2),
+          billedUnpaid: totalInvoiced.minus(totalReceived).greaterThan(0)
+            ? totalInvoiced.minus(totalReceived).toFixed(2)
+            : "0.00",
+          yetToBill: contractValue.minus(totalInvoiced).greaterThan(0)
+            ? contractValue.minus(totalInvoiced).toFixed(2)
+            : "0.00",
+          totalPending: contractValue.minus(totalReceived).greaterThan(0)
+            ? contractValue.minus(totalReceived).toFixed(2)
+            : "0.00",
           unbilledContractAmount: contractValue.minus(totalInvoiced).greaterThan(0)
             ? contractValue.minus(totalInvoiced).toFixed(2)
             : "0.00",
@@ -163,7 +190,7 @@ export async function GET() {
       };
     });
 
-    return NextResponse.json({ success: true, projects: enriched });
+    return withNoCache(NextResponse.json({ success: true, projects: enriched }));
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
@@ -187,6 +214,8 @@ export async function POST(request: Request) {
       targetCompletionDate,
       description,
       assignedTeams = ["SRM01"],
+      zohoCrmRef,
+      attendanceSiteName,
     } = body;
 
     if (!customerId || !name || !siteLocation) {
@@ -215,6 +244,8 @@ export async function POST(request: Request) {
         targetCompletionDate: targetCompletionDate ? new Date(targetCompletionDate) : null,
         description,
         assignedTeams: JSON.stringify(assignedTeams),
+        zohoCrmRef: zohoCrmRef || null,
+        attendanceSiteName: attendanceSiteName || siteLocation || null,
       },
       include: { customer: true },
     });

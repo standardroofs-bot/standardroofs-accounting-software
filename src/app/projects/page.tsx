@@ -40,10 +40,22 @@ interface ProjectItem {
   status: string;
   description: string | null;
   assignedTeams: string[];
+  zohoCrmRef?: string | null;
+  attendanceSiteName?: string | null;
+  bridgedWorkforce?: {
+    attendanceLabourCost: string;
+    contractorDailyCost: string;
+    manDays: number;
+    contractorWorkers: number;
+  } | null;
   financials: {
     contractValue: string;
+    acceptedQuoteValue?: string;
     totalInvoiced: string;
     totalReceived: string;
+    billedUnpaid?: string;
+    yetToBill?: string;
+    totalPending?: string;
     unbilledContractAmount: string;
     pendingBalance: string;
     materialCost: string;
@@ -86,8 +98,14 @@ export default function ProjectsPage() {
   const [totalSqFt, setTotalSqFt] = useState("");
   const [contractValue, setContractValue] = useState("");
   const [description, setDescription] = useState("");
+  const [zohoCrmRef, setZohoCrmRef] = useState("");
   const [assignedTeams, setAssignedTeams] = useState<string[]>(["SRM01"]);
   const [submitting, setSubmitting] = useState(false);
+  const [quoteRevTarget, setQuoteRevTarget] = useState<ProjectItem | null>(null);
+  const [revNewValue, setRevNewValue] = useState("");
+  const [revReason, setRevReason] = useState("");
+  const [revZohoRef, setRevZohoRef] = useState("");
+  const [revSubmitting, setRevSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
   const fetchProjects = async () => {
@@ -151,6 +169,7 @@ export default function ProjectsPage() {
           totalSqFt: Number(totalSqFt) || 0,
           contractValue: Number(contractValue) || 0,
           description,
+          zohoCrmRef,
           assignedTeams,
         }),
       });
@@ -163,6 +182,7 @@ export default function ProjectsPage() {
         setTotalSqFt("");
         setContractValue("");
         setDescription("");
+        setZohoCrmRef("");
         setAssignedTeams(["SRM01"]);
         fetchProjects();
       } else {
@@ -395,6 +415,19 @@ export default function ProjectsPage() {
 
                   <button
                     type="button"
+                    onClick={() => {
+                      setQuoteRevTarget(prj);
+                      setRevNewValue(prj.contractValue);
+                      setRevZohoRef(prj.zohoCrmRef || "");
+                      setRevReason("");
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold rounded-lg transition cursor-pointer"
+                  >
+                    Revise Quote
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setSiteSpendTarget(prj.name)}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold rounded-lg transition cursor-pointer"
                   >
@@ -428,30 +461,42 @@ export default function ProjectsPage() {
               </div>
 
               {/* Row 2: Financial P&L Cards */}
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
+              <div className="grid grid-cols-2 md:grid-cols-6 gap-2.5 text-xs">
                 <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg">
-                  <span className="text-[10px] text-slate-400 uppercase font-bold">Contract Value</span>
+                  <span className="text-[10px] text-slate-400 uppercase font-bold">Accepted Quote</span>
                   <p className="font-bold text-slate-900 font-mono mt-0.5">
                     {formatINR(prj.financials.contractValue)}
                   </p>
+                  {prj.zohoCrmRef && <span className="text-[10px] text-slate-500 font-mono">CRM: {prj.zohoCrmRef}</span>}
                 </div>
                 <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-lg">
-                  <span className="text-[10px] text-blue-700 uppercase font-bold">Total Invoiced</span>
+                  <span className="text-[10px] text-blue-700 uppercase font-bold">Billed (Invoiced)</span>
                   <p className="font-bold text-blue-900 font-mono mt-0.5">
                     {formatINR(prj.financials.totalInvoiced)}
                   </p>
+                  <span className="text-[10px] text-blue-600 font-mono">Yet to Bill: {formatINR(prj.financials.yetToBill || prj.financials.unbilledContractAmount)}</span>
                 </div>
                 <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg">
-                  <span className="text-[10px] text-emerald-700 uppercase font-bold">Total Received</span>
+                  <span className="text-[10px] text-emerald-700 uppercase font-bold">Actual Received</span>
                   <p className="font-bold text-emerald-900 font-mono mt-0.5">
                     {formatINR(prj.financials.totalReceived)}
                   </p>
                 </div>
+                <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg">
+                  <span className="text-[10px] text-amber-700 uppercase font-bold">Billed Unpaid / Pending</span>
+                  <p className="font-bold text-amber-900 font-mono mt-0.5">
+                    {formatINR(prj.financials.billedUnpaid || "0")}
+                  </p>
+                  <span className="text-[10px] text-amber-700 font-mono">Total Pending: {formatINR(prj.financials.totalPending || prj.financials.pendingBalance)}</span>
+                </div>
                 <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg">
-                  <span className="text-[10px] text-rose-700 uppercase font-bold">Total Site Costs</span>
+                  <span className="text-[10px] text-rose-700 uppercase font-bold">Direct Site Costs</span>
                   <p className="font-bold text-rose-900 font-mono mt-0.5">
                     {formatINR(prj.financials.totalProjectCost)}
                   </p>
+                  {prj.bridgedWorkforce && prj.bridgedWorkforce.manDays > 0 && (
+                    <span className="text-[10px] text-rose-600 font-mono">Incl. {prj.bridgedWorkforce.manDays}d attendance</span>
+                  )}
                 </div>
                 <div
                   className={`p-2.5 rounded-lg border ${
@@ -622,6 +667,17 @@ export default function ProjectsPage() {
               </div>
 
               <div>
+                <label className="font-bold text-slate-700">Zoho CRM Quote / Deal Ref</label>
+                <input
+                  type="text"
+                  placeholder="e.g. ZC-2026-0412"
+                  value={zohoCrmRef}
+                  onChange={(e) => setZohoCrmRef(e.target.value)}
+                  className="w-full mt-1 p-2 rounded-lg border border-slate-300 bg-white text-slate-900 font-mono"
+                />
+              </div>
+
+              <div>
                 <label className="font-bold text-slate-700">Description / Scope</label>
                 <textarea
                   rows={2}
@@ -671,6 +727,92 @@ export default function ProjectsPage() {
         onClose={() => setSiteSpendTarget(null)}
         initialSite={siteSpendTarget || "ALL"}
       />
+
+      {quoteRevTarget && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-black text-slate-900">Request Quote Revision</h3>
+                <p className="text-xs text-slate-500">
+                  {quoteRevTarget.code} &bull; Current: {formatINR(quoteRevTarget.contractValue)} (Owner approval required)
+                </p>
+              </div>
+              <button onClick={() => setQuoteRevTarget(null)} className="text-slate-400 hover:text-slate-700">
+                <X size={16} />
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setRevSubmitting(true);
+                try {
+                  const res = await fetch(`/api/projects/${quoteRevTarget.id}/quote-revision`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      newValue: Number(revNewValue),
+                      zohoCrmRef: revZohoRef,
+                      reason: revReason,
+                    }),
+                  });
+                  const data = await res.json();
+                  if (data.success) {
+                    setQuoteRevTarget(null);
+                    fetchProjects();
+                  } else {
+                    alert(data.error || "Failed to submit quote revision");
+                  }
+                } finally {
+                  setRevSubmitting(false);
+                }
+              }}
+              className="space-y-3 text-xs"
+            >
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">Revised Quote / PO Value (₹) *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  value={revNewValue}
+                  onChange={(e) => setRevNewValue(e.target.value)}
+                  className="w-full p-2 rounded-lg border border-slate-300 font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">Zoho CRM Ref</label>
+                <input
+                  type="text"
+                  value={revZohoRef}
+                  onChange={(e) => setRevZohoRef(e.target.value)}
+                  placeholder="e.g. ZC-2026-0412-R2"
+                  className="w-full p-2 rounded-lg border border-slate-300 font-mono"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">Revision Reason *</label>
+                <textarea
+                  rows={2}
+                  required
+                  value={revReason}
+                  onChange={(e) => setRevReason(e.target.value)}
+                  placeholder="e.g. Client added 1,200 sq.ft extra canopy"
+                  className="w-full p-2 rounded-lg border border-slate-300"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setQuoteRevTarget(null)} className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700">
+                  Cancel
+                </button>
+                <button type="submit" disabled={revSubmitting} className="px-4 py-2 rounded-lg bg-amber-600 text-white font-bold">
+                  {revSubmitting ? "Submitting..." : "Submit for Owner Approval"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -5,6 +5,9 @@ import { prisma } from "@/lib/prisma";
 import { postDoubleEntryTransaction, getNextVoucherNumber } from "@/lib/accounting";
 import { toDecimal, Decimal } from "@/lib/decimal";
 import { BankTransactionType, VoucherType } from "@prisma/client";
+import { withNoCache } from "@/lib/noCache";
+import { ensurePhase1AccountsSeeded } from "@/lib/phase1AccountsSeed";
+import { checkAccountingPeriodLock } from "@/lib/periodLock";
 
 export async function GET() {
   const tenant = await getActiveTenantContext();
@@ -12,9 +15,10 @@ export async function GET() {
     return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
   }
   if (tenant.companyId !== STANDARD_ROOFS_COMPANY_ID) {
-    return NextResponse.json({ success: true, bankAccounts: [] });
+    return withNoCache(NextResponse.json({ success: true, bankAccounts: [] }));
   }
   try {
+    await ensurePhase1AccountsSeeded();
     const bankAccounts = await prisma.bankAccount.findMany({
       include: {
         account: { select: { id: true, code: true, name: true, currentBalance: true } },
@@ -23,10 +27,10 @@ export async function GET() {
           take: 20,
         },
       },
-      orderBy: { accountName: "asc" },
+      orderBy: [{ ledgerType: "asc" }, { accountName: "asc" }],
     });
 
-    return NextResponse.json({ success: true, bankAccounts });
+    return withNoCache(NextResponse.json({ success: true, bankAccounts }));
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
@@ -37,6 +41,57 @@ export async function POST(request: Request) {
   if (trialBlock) return trialBlock;
   try {
     const body = await request.json();
+
+    if (body.action === "CREATE_LEDGER") {
+      const {
+        accountName,
+        bankName,
+        accountNumber,
+        ifscCode = "",
+        branchName = "Erode",
+        ledgerType = "COMPANY_BANK",
+        upiId = null,
+        holderName = null,
+        openingBalance = 0,
+      } = body;
+
+      if (!accountName || !bankName) {
+        return NextResponse.json({ success: false, error: "Ledger Name and Bank/Provider Name are required." }, { status: 400 });
+      }
+
+      const coaSubType = ledgerType === "OFFICE_CASH" ? "CASH" : "BANK";
+      const coaAccount = await prisma.account.findFirst({
+        where: { subType: coaSubType },
+        orderBy: { code: "asc" },
+      });
+      if (!coaAccount) {
+        return NextResponse.json({ success: false, error: `No Chart of Accounts (${coaSubType}) found.` }, { status: 400 });
+      }
+
+      const isPersonal = ledgerType === "OWNER_PERSONAL_BANK" || ledgerType === "PERSONAL_UPI";
+      const uniqueAccNo = accountNumber?.trim() || `${ledgerType}-${Date.now()}`;
+
+      const created = await prisma.bankAccount.create({
+        data: {
+          accountName: accountName.trim(),
+          bankName: bankName.trim(),
+          accountNumber: uniqueAccNo,
+          ifscCode: ifscCode.trim() || (ledgerType === "PERSONAL_UPI" ? "UPI" : "CASH"),
+          branchName: branchName.trim() || "Erode",
+          openingBalance: toDecimal(openingBalance).toFixed(2),
+          currentBalance: toDecimal(openingBalance).toFixed(2),
+          accountId: coaAccount.id,
+          ledgerType,
+          upiId: upiId ? String(upiId).trim() : null,
+          holderName: holderName ? String(holderName).trim() : null,
+          isPersonal,
+          active: true,
+        },
+      });
+
+      return NextResponse.json({ success: true, bankAccount: created });
+    }
+
     const {
       bankAccountId,
       type, // DEPOSIT | WITHDRAWAL | TRANSFER_IN | TRANSFER_OUT
@@ -53,6 +108,11 @@ export async function POST(request: Request) {
         { success: false, error: "Bank Account, Type, Amount, Purpose and Counter-Account are required" },
         { status: 400 }
       );
+    }
+
+    const lockError = await checkAccountingPeriodLock(new Date());
+    if (lockError) {
+      return NextResponse.json({ success: false, error: lockError }, { status: 423 });
     }
 
     const amount = toDecimal(amountStr);

@@ -34,6 +34,10 @@ interface BankAccountItem {
   branchName: string;
   currentBalance: string;
   accountId: string;
+  ledgerType?: string;
+  upiId?: string | null;
+  holderName?: string | null;
+  isPersonal?: boolean;
   account: {
     code: string;
     name: string;
@@ -79,6 +83,26 @@ export default function BankingPage() {
   const [contraAmount, setContraAmount] = useState("");
   const [contraRef, setContraRef] = useState("");
   const [contraNarration, setContraNarration] = useState("");
+  const [transfers, setTransfers] = useState<any[]>([]);
+  const [showAddLedgerModal, setShowAddLedgerModal] = useState(false);
+  const [newLedgerForm, setNewLedgerForm] = useState({
+    accountName: "",
+    bankName: "",
+    accountNumber: "",
+    ifscCode: "",
+    ledgerType: "COMPANY_BANK",
+    upiId: "",
+    holderName: "",
+    openingBalance: "0",
+  });
+  const [showInternalTransferModal, setShowInternalTransferModal] = useState(false);
+  const [transferForm, setTransferForm] = useState({
+    fromAccountId: "",
+    toAccountId: "",
+    amount: "",
+    referenceNumber: "",
+    narration: "",
+  });
 
   // Reconciliation Modal & State
   const [showReconcileModal, setShowReconcileModal] = useState(false);
@@ -495,7 +519,30 @@ export default function BankingPage() {
         onPrimaryAction={() => setShowContraModal(true)}
         onRefresh={fetchBankData}
         extraControls={
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              onClick={() => setShowAddLedgerModal(true)}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white font-bold text-xs"
+            >
+              <Plus size={13} />
+              <span>Add Cash / Bank / UPI</span>
+            </button>
+            <button
+              onClick={() => {
+                if (bankAccounts.length >= 2 && !transferForm.fromAccountId) {
+                  setTransferForm((prev) => ({
+                    ...prev,
+                    fromAccountId: bankAccounts[0].id,
+                    toAccountId: bankAccounts[1].id,
+                  }));
+                }
+                setShowInternalTransferModal(true);
+              }}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 text-white font-bold text-xs"
+            >
+              <ArrowLeftRight size={13} />
+              <span>Internal Transfer</span>
+            </button>
             <button
               onClick={() => setShowReconcileModal(true)}
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 font-bold text-xs"
@@ -760,9 +807,20 @@ export default function BankingPage() {
                     <Building2 size={20} />
                   </div>
                   <div>
-                    <h3 className="font-bold text-sm text-white">{bank.accountName}</h3>
-                    <p className="text-[11px] text-slate-400 font-medium">
-                      {bank.bankName} • {bank.branchName}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <h3 className="font-bold text-sm text-white">{bank.accountName}</h3>
+                      <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-white/15 text-white">
+                        {bank.ledgerType === "OFFICE_CASH"
+                          ? "Office Cash"
+                          : bank.ledgerType === "OWNER_PERSONAL_BANK"
+                          ? "Owner Personal Bank"
+                          : bank.ledgerType === "PERSONAL_UPI"
+                          ? "Personal UPI"
+                          : "Company Bank"}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-300 font-medium">
+                      {bank.bankName} {bank.upiId ? `• UPI: ${bank.upiId}` : `• ${bank.branchName}`}
                     </p>
                   </div>
                 </div>
@@ -1427,6 +1485,204 @@ export default function BankingPage() {
         recordType="Bank Transaction"
         loading={archiving}
       />
+
+      {/* Add Cash / Bank / Personal UPI Ledger Modal */}
+      {showAddLedgerModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <h3 className="font-black text-base text-slate-900 dark:text-slate-100">Add Cash / Bank / Personal UPI Ledger</h3>
+              <button onClick={() => setShowAddLedgerModal(false)} className="text-slate-400 hover:text-slate-700"><X size={16} /></button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const res = await fetch("/api/bank-accounts", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    action: "CREATE_LEDGER",
+                    ...newLedgerForm,
+                    openingBalance: Number(newLedgerForm.openingBalance) || 0,
+                  }),
+                });
+                const data = await res.json();
+                if (data.success) {
+                  setShowAddLedgerModal(false);
+                  setNewLedgerForm({ accountName: "", bankName: "", accountNumber: "", ifscCode: "", ledgerType: "COMPANY_BANK", upiId: "", holderName: "", openingBalance: "0" });
+                  fetchBankData();
+                } else {
+                  alert(data.error || "Failed to create ledger");
+                }
+              }}
+              className="space-y-3 text-xs"
+            >
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Ledger Type *</label>
+                <select
+                  value={newLedgerForm.ledgerType}
+                  onChange={(e) => setNewLedgerForm({ ...newLedgerForm, ledgerType: e.target.value })}
+                  className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
+                >
+                  <option value="OFFICE_CASH">Office Cash</option>
+                  <option value="COMPANY_BANK">Company Bank Account</option>
+                  <option value="OWNER_PERSONAL_BANK">Owner / Personal Bank</option>
+                  <option value="PERSONAL_UPI">Personal UPI (GPay / PhonePe)</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Ledger Name *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Ravi GPay / ICICI 3161"
+                    value={newLedgerForm.accountName}
+                    onChange={(e) => setNewLedgerForm({ ...newLedgerForm, accountName: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Bank / Provider *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. GPay / PhonePe / ICICI"
+                    value={newLedgerForm.bankName}
+                    onChange={(e) => setNewLedgerForm({ ...newLedgerForm, bankName: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">UPI ID (if UPI)</label>
+                  <input
+                    type="text"
+                    placeholder="name@okicici"
+                    value={newLedgerForm.upiId}
+                    onChange={(e) => setNewLedgerForm({ ...newLedgerForm, upiId: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Opening Balance (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={newLedgerForm.openingBalance}
+                    onChange={(e) => setNewLedgerForm({ ...newLedgerForm, openingBalance: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowAddLedgerModal(false)} className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700">Cancel</button>
+                <button type="submit" className="px-4 py-2 rounded-lg bg-indigo-600 text-white font-bold">Save Ledger</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Internal Transfer (Contra - Zero P&L Impact) Modal */}
+      {showInternalTransferModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div>
+                <h3 className="font-black text-base text-slate-900 dark:text-slate-100">Internal Account Transfer</h3>
+                <p className="text-[11px] text-slate-500">Reduces source &amp; increases destination (zero income/expense impact)</p>
+              </div>
+              <button onClick={() => setShowInternalTransferModal(false)} className="text-slate-400 hover:text-slate-700"><X size={16} /></button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const res = await fetch("/api/transfers", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify(transferForm),
+                });
+                const data = await res.json();
+                if (data.success) {
+                  setShowInternalTransferModal(false);
+                  setTransferForm({ fromAccountId: "", toAccountId: "", amount: "", referenceNumber: "", narration: "" });
+                  fetchBankData();
+                } else {
+                  alert(data.error || "Transfer failed");
+                }
+              }}
+              className="space-y-3 text-xs"
+            >
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">From Ledger *</label>
+                <select
+                  required
+                  value={transferForm.fromAccountId}
+                  onChange={(e) => setTransferForm({ ...transferForm, fromAccountId: e.target.value })}
+                  className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                >
+                  <option value="">Select Source...</option>
+                  {bankAccounts.map((b) => (
+                    <option key={b.id} value={b.id}>{b.accountName} ({b.ledgerType || "BANK"}) — {formatINR(b.currentBalance)}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">To Ledger *</label>
+                <select
+                  required
+                  value={transferForm.toAccountId}
+                  onChange={(e) => setTransferForm({ ...transferForm, toAccountId: e.target.value })}
+                  className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                >
+                  <option value="">Select Destination...</option>
+                  {bankAccounts.map((b) => (
+                    <option key={b.id} value={b.id}>{b.accountName} ({b.ledgerType || "BANK"}) — {formatINR(b.currentBalance)}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Amount (₹) *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    required
+                    value={transferForm.amount}
+                    onChange={(e) => setTransferForm({ ...transferForm, amount: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">UTR / Ref #</label>
+                  <input
+                    type="text"
+                    value={transferForm.referenceNumber}
+                    onChange={(e) => setTransferForm({ ...transferForm, referenceNumber: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Narration</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Cash deposited to ICICI / Transfer to Personal UPI"
+                  value={transferForm.narration}
+                  onChange={(e) => setTransferForm({ ...transferForm, narration: e.target.value })}
+                  className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowInternalTransferModal(false)} className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700">Cancel</button>
+                <button type="submit" className="px-4 py-2 rounded-lg bg-blue-600 text-white font-bold">Post Contra Transfer</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

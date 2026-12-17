@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveTenantContext, STANDARD_ROOFS_COMPANY_ID } from "@/lib/tenant";
+import { withNoCache } from "@/lib/noCache";
+import { ensurePhase1AccountsSeeded } from "@/lib/phase1AccountsSeed";
 
 export async function GET() {
   try {
     const tenant = await getActiveTenantContext();
+    await ensurePhase1AccountsSeeded();
     const isPrimary = !tenant.companyId || tenant.companyId === STANDARD_ROOFS_COMPANY_ID;
     const configId = isPrimary ? "sr_company_config" : `config_${tenant.companyId}`;
 
@@ -48,15 +51,24 @@ export async function GET() {
       });
     }
 
-    const invoiceSeq = await prisma.voucherSequence.findFirst({
-      where: { voucherType: "INVOICE" },
-    });
+    const [invoiceSeq, expenseCodes, voucherSequences, periodLocks] = await Promise.all([
+      prisma.voucherSequence.findFirst({ where: { voucherType: "INVOICE" } }),
+      prisma.expenseCode.findMany({ orderBy: { sortOrder: "asc" } }),
+      prisma.voucherSequence.findMany({ orderBy: { voucherType: "asc" } }),
+      prisma.accountingPeriodLock.findMany({
+        where: { companyId: tenant.companyId || STANDARD_ROOFS_COMPANY_ID },
+        orderBy: [{ year: "desc" }, { month: "desc" }],
+      }),
+    ]);
 
-    return NextResponse.json({
+    return withNoCache(NextResponse.json({
       success: true,
       settings,
       invoiceSequence: invoiceSeq,
-    });
+      expenseCodes,
+      voucherSequences,
+      periodLocks,
+    }));
   } catch (error: any) {
     console.error("GET /api/settings error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -70,6 +82,33 @@ export async function POST(req: NextRequest) {
     const configId = isPrimary ? "sr_company_config" : `config_${tenant.companyId}`;
 
     const body = await req.json();
+
+    if (body.action === "UPSERT_EXPENSE_CODE") {
+      const { code, name, category = "SITE_MISC", costCentre = "SITE", isAuditorCompliance = false, isActive = true } = body;
+      if (!code || !name) {
+        return NextResponse.json({ success: false, error: "Code and Name are required." }, { status: 400 });
+      }
+      const saved = await prisma.expenseCode.upsert({
+        where: { code: String(code).trim().toUpperCase() },
+        update: { name: String(name).trim(), category, costCentre, isAuditorCompliance: Boolean(isAuditorCompliance), isActive: Boolean(isActive) },
+        create: { code: String(code).trim().toUpperCase(), name: String(name).trim(), category, costCentre, isAuditorCompliance: Boolean(isAuditorCompliance), isActive: Boolean(isActive) },
+      });
+      return NextResponse.json({ success: true, expenseCode: saved });
+    }
+
+    if (body.action === "UPDATE_SEQUENCE") {
+      const { id, prefix, nextNumber } = body;
+      if (!id) return NextResponse.json({ success: false, error: "Sequence ID required." }, { status: 400 });
+      const updatedSeq = await prisma.voucherSequence.update({
+        where: { id },
+        data: {
+          ...(prefix !== undefined && { prefix: String(prefix) }),
+          ...(nextNumber !== undefined && { nextNumber: Number(nextNumber) || 1 }),
+        },
+      });
+      return NextResponse.json({ success: true, sequence: updatedSeq });
+    }
+
     const {
       companyName,
       tagline,

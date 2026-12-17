@@ -4,17 +4,22 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { toDecimal } from "@/lib/decimal";
 import { validateGSTIN, getStateCodeFromGSTIN, INDIAN_STATES } from "@/lib/gst";
+import { withNoCache } from "@/lib/noCache";
 
-export async function GET() {
+export async function GET(request: Request) {
   const tenant = await getActiveTenantContext();
   if (!tenant.session || !tenant.companyId) {
     return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
   }
   if (tenant.companyId !== STANDARD_ROOFS_COMPANY_ID) {
-    return NextResponse.json({ success: true, suppliers: [] });
+    return withNoCache(NextResponse.json({ success: true, suppliers: [] }));
   }
   try {
+    const { searchParams } = new URL(request.url);
+    const archived = searchParams.get("archived") === "true";
+
     const suppliers = await prisma.supplier.findMany({
+      where: { isArchived: archived },
       include: {
         purchaseBills: {
           select: {
@@ -35,7 +40,7 @@ export async function GET() {
     });
 
     const enriched = suppliers.map((sup) => {
-      let totalDue = toDecimal(0);
+      let totalDue = toDecimal(sup.openingBalance);
       sup.purchaseBills.forEach((pb) => {
         if (pb.status !== "PAID") {
           totalDue = totalDue.plus(toDecimal(pb.balanceDue));
@@ -43,11 +48,12 @@ export async function GET() {
       });
       return {
         ...sup,
+        openingBalance: toDecimal(sup.openingBalance).toFixed(2),
         totalPayable: totalDue.toFixed(2),
       };
     });
 
-    return NextResponse.json({ success: true, suppliers: enriched });
+    return withNoCache(NextResponse.json({ success: true, suppliers: enriched }));
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
@@ -69,6 +75,7 @@ export async function POST(request: Request) {
       email,
       phone,
       paymentTerms = "30 Days",
+      openingBalance = 0,
       bankName,
       accountNumber,
       ifscCode,
@@ -97,9 +104,90 @@ export async function POST(request: Request) {
         email: email || null,
         phone: phone || null,
         paymentTerms,
+        openingBalance: toDecimal(openingBalance).toFixed(2),
+        outstandingBalance: toDecimal(openingBalance).toFixed(2),
         bankName: bankName || null,
         accountNumber: accountNumber || null,
         ifscCode: ifscCode || null,
+      },
+    });
+
+    return NextResponse.json({ success: true, supplier });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
+  const tenant = await getActiveTenantContext();
+  if (!tenant.session) return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+  try {
+    const body = await request.json();
+    const { id, isArchived, openingBalance, ...rest } = body;
+    if (!id) return NextResponse.json({ success: false, error: "Supplier ID required." }, { status: 400 });
+
+    const existing = await prisma.supplier.findUnique({ where: { id } });
+    if (!existing) return NextResponse.json({ success: false, error: "Supplier not found." }, { status: 404 });
+
+    const supplier = await prisma.supplier.update({
+      where: { id },
+      data: {
+        ...(rest.name !== undefined && { name: rest.name }),
+        ...(rest.companyName !== undefined && { companyName: rest.companyName || null }),
+        ...(rest.gstNumber !== undefined && { gstNumber: rest.gstNumber ? String(rest.gstNumber).trim().toUpperCase() : null }),
+        ...(rest.phone !== undefined && { phone: rest.phone || null }),
+        ...(rest.email !== undefined && { email: rest.email || null }),
+        ...(rest.address !== undefined && { address: rest.address || null }),
+        ...(rest.paymentTerms !== undefined && { paymentTerms: rest.paymentTerms }),
+        ...(openingBalance !== undefined && { openingBalance: toDecimal(openingBalance).toFixed(2) }),
+        ...(isArchived !== undefined && {
+          isArchived: Boolean(isArchived),
+          archivedAt: isArchived ? new Date() : null,
+        }),
+      },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        action: isArchived ? "ARCHIVE" : "UPDATE",
+        entityType: "Supplier",
+        entityId: id,
+        oldValues: JSON.stringify({ name: existing.name, isArchived: existing.isArchived }),
+        newValues: JSON.stringify({ name: supplier.name, isArchived: supplier.isArchived }),
+        performedById: tenant.session.userId,
+      },
+    });
+
+    return NextResponse.json({ success: true, supplier });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  const trialBlock = await requireTrialWriteAccess();
+  if (trialBlock) return trialBlock;
+  const tenant = await getActiveTenantContext();
+  if (!tenant.session) return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+    if (!id) return NextResponse.json({ success: false, error: "Supplier ID required." }, { status: 400 });
+
+    const supplier = await prisma.supplier.update({
+      where: { id },
+      data: { isArchived: true, archivedAt: new Date() },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        action: "ARCHIVE",
+        entityType: "Supplier",
+        entityId: id,
+        newValues: JSON.stringify({ isArchived: true, name: supplier.name }),
+        performedById: tenant.session.userId,
       },
     });
 

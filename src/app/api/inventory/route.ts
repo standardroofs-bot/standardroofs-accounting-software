@@ -3,19 +3,23 @@ import { prisma } from "@/lib/prisma";
 import { toDecimal } from "@/lib/decimal";
 import { Decimal } from "@prisma/client/runtime/library";
 import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
+import { withNoCache } from "@/lib/noCache";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const tenant = await getActiveTenantContext();
     if (await isSharedLegacyTableBlockedForTenant(tenant)) {
-      return NextResponse.json({
+      return withNoCache(NextResponse.json({
         success: true,
         materials: [],
         totalValuation: "0.00",
         lowStockCount: 0,
-      });
+      }));
     }
+    const { searchParams } = new URL(req.url);
+    const archived = searchParams.get("archived") === "true";
     const materials = await prisma.materialItem.findMany({
+      where: { isArchived: archived },
       include: {
         movements: {
           orderBy: { date: "desc" },
@@ -39,12 +43,12 @@ export async function GET() {
       }
     });
 
-    return NextResponse.json({
+    return withNoCache(NextResponse.json({
       success: true,
       materials,
       totalValuation: totalValuation.toFixed(2),
       lowStockCount,
-    });
+    }));
   } catch (error: any) {
     console.error("GET /api/inventory error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -54,7 +58,20 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { itemCode, name, category, unit, currentStock, minAlertStock, unitCost, yardLocation, imageUrl } = body;
+    const {
+      itemCode,
+      name,
+      category,
+      unit,
+      currentStock,
+      minAlertStock,
+      unitCost,
+      yardLocation,
+      imageUrl,
+      hsnSacCode,
+      defaultGstRate = 18,
+      productType = "goods",
+    } = body;
 
     const count = await prisma.materialItem.count();
     const code = itemCode || `MAT-${String(count + 1).padStart(3, "0")}`;
@@ -64,7 +81,7 @@ export async function POST(req: NextRequest) {
         itemCode: code.toUpperCase().trim(),
         sNo: count + 1,
         name: name.trim(),
-        category: category || "Roofing Material",
+        category: category || "Tile",
         unit: unit || "Nos",
         currentStock: new Decimal(currentStock || 0),
         minAlertStock: new Decimal(minAlertStock || 10),
@@ -72,6 +89,9 @@ export async function POST(req: NextRequest) {
         rate: new Decimal(body.rate || unitCost || 0),
         yardLocation: yardLocation || "Erode Main Yard",
         imageUrl: imageUrl || null,
+        hsnSacCode: hsnSacCode || null,
+        defaultGstRate: new Decimal(defaultGstRate ?? 18),
+        productType: productType || "goods",
       },
     });
 
@@ -110,6 +130,16 @@ export async function PATCH(req: NextRequest) {
         ...(minAlertStock !== undefined && { minAlertStock: new Decimal(minAlertStock) }),
         ...(unitCost !== undefined && { unitCost: new Decimal(unitCost) }),
         ...(body.rate !== undefined && { rate: new Decimal(body.rate) }),
+        ...(body.name !== undefined && { name: String(body.name).trim() }),
+        ...(body.category !== undefined && { category: body.category }),
+        ...(body.unit !== undefined && { unit: body.unit }),
+        ...(body.hsnSacCode !== undefined && { hsnSacCode: body.hsnSacCode || null }),
+        ...(body.defaultGstRate !== undefined && { defaultGstRate: new Decimal(body.defaultGstRate) }),
+        ...(body.productType !== undefined && { productType: body.productType }),
+        ...(body.isArchived !== undefined && {
+          isArchived: Boolean(body.isArchived),
+          archivedAt: body.isArchived ? new Date() : null,
+        }),
       },
     });
 

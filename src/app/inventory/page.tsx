@@ -57,11 +57,13 @@ export default function InventoryPage() {
   // Add Item Form
   const [itemForm, setItemForm] = useState({
     name: "",
-    category: "General Hardware",
+    category: "Tile",
     unit: "Nos",
     currentStock: 10,
     minAlertStock: 5,
     unitCost: 0,
+    hsnSacCode: "6905",
+    defaultGstRate: 18,
     yardLocation: "Erode Main Yard",
     imageUrl: "",
   });
@@ -935,12 +937,18 @@ export default function InventoryPage() {
                     onChange={(e) => setItemForm({ ...itemForm, category: e.target.value })}
                     className="w-full p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
                   >
+                    <option value="Tile">Tile</option>
+                    <option value="Steel">Steel</option>
+                    <option value="Pipe">Pipe</option>
+                    <option value="Clip">Clip</option>
+                    <option value="Welding Rod">Welding Rod</option>
+                    <option value="Waterproofing Sheet">Waterproofing Sheet</option>
+                    <option value="Service">Service</option>
+                    <option value="Other">Other</option>
                     <option value="Cutting Wheels">Cutting Wheels</option>
                     <option value="Drill Bits">Drill Bits</option>
                     <option value="Fasteners">Fasteners &amp; Screws</option>
                     <option value="Safety">Safety &amp; PPE</option>
-                    <option value="Tiles">Roofing Tiles</option>
-                    <option value="General Hardware">General Hardware</option>
                   </select>
                 </div>
 
@@ -951,11 +959,15 @@ export default function InventoryPage() {
                     onChange={(e) => setItemForm({ ...itemForm, unit: e.target.value })}
                     className="w-full p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
                   >
-                    <option value="Nos">Nos (Units)</option>
+                    <option value="sq.ft">sq.ft</option>
+                    <option value="kg">kg</option>
+                    <option value="Nos">Nos</option>
+                    <option value="Rft">Rft</option>
+                    <option value="Bundle">Bundle</option>
+                    <option value="Sheet">Sheet</option>
+                    <option value="Lot">Lot</option>
                     <option value="Boxes">Boxes</option>
-                    <option value="Kg">Kg</option>
                     <option value="MT">MT</option>
-                    <option value="Sq.Ft">Sq.Ft</option>
                     <option value="Liters">Liters</option>
                   </select>
                 </div>
@@ -992,6 +1004,33 @@ export default function InventoryPage() {
                     onChange={(e) => setItemForm({ ...itemForm, unitCost: parseFloat(e.target.value) || 0 })}
                     className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono font-bold"
                   />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">HSN / SAC Code</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 6905 / 7308 / 9954"
+                    value={itemForm.hsnSacCode}
+                    onChange={(e) => setItemForm({ ...itemForm, hsnSacCode: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Default GST Rate (%)</label>
+                  <select
+                    value={itemForm.defaultGstRate}
+                    onChange={(e) => setItemForm({ ...itemForm, defaultGstRate: parseFloat(e.target.value) || 0 })}
+                    className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono font-bold"
+                  >
+                    <option value={0}>0%</option>
+                    <option value={5}>5%</option>
+                    <option value={12}>12%</option>
+                    <option value={18}>18% (Standard)</option>
+                    <option value={28}>28%</option>
+                  </select>
                 </div>
               </div>
 

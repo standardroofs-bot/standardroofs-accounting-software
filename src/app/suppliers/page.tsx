@@ -56,6 +56,7 @@ export default function SuppliersPage() {
   const [supGstin, setSupGstin] = useState("");
   const [supPhone, setSupPhone] = useState("");
   const [supTerms, setSupTerms] = useState("30 Days");
+  const [supOpeningBal, setSupOpeningBal] = useState("0");
   const [supBank, setSupBank] = useState("");
   const [supAccountNo, setSupAccountNo] = useState("");
   const [supIfsc, setSupIfsc] = useState("");
@@ -124,6 +125,7 @@ export default function SuppliersPage() {
           gstNumber: supGstin,
           phone: supPhone,
           paymentTerms: supTerms,
+          openingBalance: Number(supOpeningBal) || 0,
           bankName: supBank,
           accountNumber: supAccountNo,
           ifscCode: supIfsc,
@@ -330,7 +332,22 @@ export default function SuppliersPage() {
                       <td className="py-3 px-4 font-mono font-bold text-blue-600">{s.gstNumber || "Unregistered"}</td>
                       <td className="py-3 px-4 text-slate-600">{s.phone || "—"}</td>
                       <td className="py-3 px-4">{s.paymentTerms || "30 Days"}</td>
-                      <td className="py-3 px-4 text-right font-mono font-bold text-rose-600">{formatINR(s.totalPayable)}</td>
+                      <td className="py-3 px-4 text-right font-mono font-bold text-rose-600">
+                        <div className="flex items-center justify-end gap-2">
+                          <span>{formatINR(s.totalPayable)}</span>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (!confirm(`Archive supplier "${s.name}"?`)) return;
+                              await fetch(`/api/suppliers?id=${s.id}`, { method: "DELETE" });
+                              fetchData();
+                            }}
+                            className="text-[11px] px-2 py-0.5 rounded border border-rose-200 text-rose-600 hover:bg-rose-50"
+                          >
+                            Archive
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   ))
                 )}
@@ -384,6 +401,32 @@ export default function SuppliersPage() {
                     value={supPhone}
                     onChange={(e) => setSupPhone(e.target.value)}
                     className="w-full mt-1 p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300">Payment Terms</label>
+                  <select
+                    value={supTerms}
+                    onChange={(e) => setSupTerms(e.target.value)}
+                    className="w-full mt-1 p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                  >
+                    <option value="Immediate">Immediate</option>
+                    <option value="7 Days">7 Days</option>
+                    <option value="15 Days">15 Days</option>
+                    <option value="30 Days">30 Days</option>
+                    <option value="45 Days">45 Days</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300">Opening Payable (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={supOpeningBal}
+                    onChange={(e) => setSupOpeningBal(e.target.value)}
+                    className="w-full mt-1 p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
                   />
                 </div>
               </div>
@@ -529,6 +572,32 @@ export default function SuppliersPage() {
                 ))}
               </div>
 
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300">Payment Terms</label>
+                  <select
+                    value={supTerms}
+                    onChange={(e) => setSupTerms(e.target.value)}
+                    className="w-full mt-1 p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                  >
+                    <option value="Immediate">Immediate</option>
+                    <option value="7 Days">7 Days</option>
+                    <option value="15 Days">15 Days</option>
+                    <option value="30 Days">30 Days</option>
+                    <option value="45 Days">45 Days</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300">Opening Payable (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={supOpeningBal}
+                    onChange={(e) => setSupOpeningBal(e.target.value)}
+                    className="w-full mt-1 p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
+                  />
+                </div>
+              </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"

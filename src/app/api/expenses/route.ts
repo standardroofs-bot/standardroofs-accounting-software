@@ -5,36 +5,49 @@ import { getStorageService } from "@/lib/storage";
 import { toDecimal } from "@/lib/decimal";
 import { VoucherType } from "@prisma/client";
 import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
+import { withNoCache } from "@/lib/noCache";
+import { ensurePhase1AccountsSeeded } from "@/lib/phase1AccountsSeed";
+import { checkAccountingPeriodLock } from "@/lib/periodLock";
 
 export async function GET(request: Request) {
   try {
     const tenant = await getActiveTenantContext();
     if (await isSharedLegacyTableBlockedForTenant(tenant)) {
-      return NextResponse.json({ success: true, expenses: [] });
+      return withNoCache(NextResponse.json({ success: true, expenses: [], expenseCodes: [] }));
     }
+    await ensurePhase1AccountsSeeded();
     const { searchParams } = new URL(request.url);
     const projectId = searchParams.get("projectId");
     const isOffice = searchParams.get("isOffice");
-    const where: any = {};
+    const costCentre = searchParams.get("costCentre");
+    const where: any = { isCancelled: false };
     if (projectId) where.projectId = projectId;
+    if (costCentre) where.costCentre = costCentre;
     if (isOffice !== null && isOffice !== undefined && isOffice !== "") {
       where.isOfficeExpense = isOffice === "true";
     }
 
-    const expenses = await prisma.expenseClaim.findMany({
-      where,
-      include: {
-        account: { select: { id: true, code: true, name: true } },
-        bankAccount: { select: { id: true, accountName: true, bankName: true } },
-        project: { select: { id: true, code: true, name: true } },
-        employee: { select: { id: true, name: true, employeeCode: true } },
-        supplier: { select: { id: true, name: true } },
-        approvedBy: { select: { id: true, name: true } },
-      },
-      orderBy: { date: "desc" },
-    });
+    const [expenses, expenseCodes] = await Promise.all([
+      prisma.expenseClaim.findMany({
+        where,
+        include: {
+          account: { select: { id: true, code: true, name: true } },
+          bankAccount: { select: { id: true, accountName: true, bankName: true, ledgerType: true } },
+          project: { select: { id: true, code: true, name: true } },
+          employee: { select: { id: true, name: true, employeeCode: true } },
+          supplier: { select: { id: true, name: true } },
+          approvedBy: { select: { id: true, name: true } },
+          expenseCode: { select: { id: true, code: true, name: true, costCentre: true, isAuditorCompliance: true } },
+        },
+        orderBy: { date: "desc" },
+      }),
+      prisma.expenseCode.findMany({
+        where: { isActive: true },
+        orderBy: { sortOrder: "asc" },
+      }),
+    ]);
 
-    return NextResponse.json({ success: true, expenses });
+    return withNoCache(NextResponse.json({ success: true, expenses, expenseCodes }));
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
@@ -54,7 +67,24 @@ export async function POST(request: Request) {
     const supplierId = (formData.get("supplierId") as string) || null;
     const category = (formData.get("category") as string) || (isOfficeExpense ? "OFFICE_OVERHEAD" : "SITE_MISC");
     const teamName = (formData.get("teamName") as string) || (isOfficeExpense ? "Office" : "SRM01");
+    const expenseCodeId = (formData.get("expenseCodeId") as string) || null;
+    const requestedCostCentre = (formData.get("costCentre") as string) || null;
+    const expenseDateStr = (formData.get("date") as string) || null;
     const receiptFile = formData.get("receipt") as File | null;
+
+    const txDate = expenseDateStr ? new Date(expenseDateStr) : new Date();
+    const lockError = await checkAccountingPeriodLock(txDate);
+    if (lockError) {
+      return NextResponse.json({ success: false, error: lockError }, { status: 423 });
+    }
+
+    let resolvedCostCentre = requestedCostCentre || (isOfficeExpense ? "OFFICE" : "SITE");
+    if (expenseCodeId) {
+      const codeRow = await prisma.expenseCode.findUnique({ where: { id: expenseCodeId } });
+      if (codeRow) {
+        resolvedCostCentre = codeRow.costCentre;
+      }
+    }
 
     if (!accountId || !amountStr || !purpose) {
       return NextResponse.json({ success: false, error: "Expense Account, Amount and Purpose are required." }, { status: 400 });
@@ -111,8 +141,8 @@ export async function POST(request: Request) {
       voucherType: VoucherType.EXPENSE,
       financialYearId: fy.id,
       entryNumber: voucherNumber,
-      date: new Date(),
-      narration: `${isOfficeExpense ? "Office Overhead" : "Site Expense"} [${expenseAccount.name}]: ${purpose} (Paid via ${paymentMode})`,
+      date: txDate,
+      narration: `${resolvedCostCentre === "AUDITOR_COMPLIANCE" ? "Auditor & Compliance" : isOfficeExpense ? "Office Overhead" : "Site Expense"} [${expenseAccount.name}]: ${purpose} (Paid via ${paymentMode})`,
       createdById: defaultUser.id,
       lines: [
         {
@@ -159,7 +189,7 @@ export async function POST(request: Request) {
     const expenseClaim = await prisma.expenseClaim.create({
       data: {
         voucherNumber,
-        date: new Date(),
+        date: txDate,
         accountId,
         paymentMode,
         bankAccountId: bankAccount ? bankAccount.id : null,
@@ -169,6 +199,8 @@ export async function POST(request: Request) {
         amount: amount.toFixed(2),
         purpose,
         category,
+        expenseCodeId,
+        costCentre: resolvedCostCentre,
         isOfficeExpense,
         teamName,
         receiptUrl,

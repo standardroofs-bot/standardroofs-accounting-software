@@ -49,9 +49,11 @@ interface CustomerItem {
   email: string | null;
   phone: string | null;
   creditDays: number;
+  creditLimit?: string;
   openingBalance: string;
   outstandingBalance: string;
   isArchived?: boolean;
+  sites?: Array<{ id?: string; siteName: string; address: string; city?: string; contactPhone?: string; isDefault?: boolean }>;
   projects?: Array<{ id: string; code: string; name: string }>;
   ageing?: {
     bucket0_15: string;
@@ -88,7 +90,9 @@ export default function CustomersPage() {
   const [formShipping, setFormShipping] = useState("");
   const [sameAsBilling, setSameAsBilling] = useState(true);
   const [formCreditDays, setFormCreditDays] = useState("30");
+  const [formCreditLimit, setFormCreditLimit] = useState("0");
   const [formOpeningBal, setFormOpeningBal] = useState("0");
+  const [formSites, setFormSites] = useState<Array<{ siteName: string; address: string; city?: string; contactPhone?: string }>>([]);
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
 
@@ -130,7 +134,9 @@ export default function CustomersPage() {
     setFormShipping("");
     setSameAsBilling(true);
     setFormCreditDays("30");
+    setFormCreditLimit("0");
     setFormOpeningBal("0");
+    setFormSites([]);
     setFormError("");
     setShowModal(true);
   };
@@ -149,7 +155,9 @@ export default function CustomersPage() {
     setFormShipping(c.shippingAddress || c.billingAddress || "");
     setSameAsBilling(c.shippingAddress === c.billingAddress || !c.shippingAddress);
     setFormCreditDays(String(c.creditDays || 30));
+    setFormCreditLimit(String(c.creditLimit || 0));
     setFormOpeningBal(String(c.openingBalance || 0));
+    setFormSites((c.sites || []).map((s) => ({ siteName: s.siteName, address: s.address, city: s.city || "", contactPhone: s.contactPhone || "" })));
     setFormError("");
     setShowModal(true);
   };
@@ -197,7 +205,9 @@ export default function CustomersPage() {
         billingAddress: formBilling.trim(),
         shippingAddress: sameAsBilling ? formBilling.trim() : formShipping.trim(),
         creditDays: Number(formCreditDays) || 30,
+        creditLimit: Number(formCreditLimit) || 0,
         openingBalance: Number(formOpeningBal) || 0,
+        sites: formSites.filter((s) => s.siteName.trim() && s.address.trim()),
       };
 
       const url = editingCustomer ? `/api/customers/${editingCustomer.id}` : "/api/customers";
@@ -706,6 +716,89 @@ export default function CustomersPage() {
                   />
                 </div>
               )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Credit Limit (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={formCreditLimit}
+                    onChange={(e) => setFormCreditLimit(e.target.value)}
+                    className="w-full px-3 py-2 border rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">Opening Receivable (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={formOpeningBal}
+                    onChange={(e) => setFormOpeningBal(e.target.value)}
+                    className="w-full px-3 py-2 border rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="border-t border-slate-200 dark:border-slate-800 pt-3">
+                <div className="flex items-center justify-between mb-2">
+                  <label className="font-bold text-slate-700 dark:text-slate-300">Multiple Site Addresses</label>
+                  <button
+                    type="button"
+                    onClick={() => setFormSites((prev) => [...prev, { siteName: "", address: "", city: "", contactPhone: "" }])}
+                    className="px-2.5 py-1 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold hover:bg-blue-100"
+                  >
+                    + Add Site Address
+                  </button>
+                </div>
+                {formSites.map((site, idx) => (
+                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                    <input
+                      type="text"
+                      placeholder="Site Name (e.g. Perundurai Plant)"
+                      value={site.siteName}
+                      onChange={(e) => {
+                        const copy = [...formSites];
+                        copy[idx].siteName = e.target.value;
+                        setFormSites(copy);
+                      }}
+                      className="px-2.5 py-1.5 border rounded bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Full Site Address"
+                      value={site.address}
+                      onChange={(e) => {
+                        const copy = [...formSites];
+                        copy[idx].address = e.target.value;
+                        setFormSites(copy);
+                      }}
+                      className="px-2.5 py-1.5 border rounded bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700"
+                    />
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Site Phone"
+                        value={site.contactPhone || ""}
+                        onChange={(e) => {
+                          const copy = [...formSites];
+                          copy[idx].contactPhone = e.target.value;
+                          setFormSites(copy);
+                        }}
+                        className="w-full px-2.5 py-1.5 border rounded bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setFormSites((prev) => prev.filter((_, i) => i !== idx))}
+                        className="px-2 py-1 text-rose-600 hover:bg-rose-50 rounded font-bold"
+                      >
+                        &times;
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
                 <button

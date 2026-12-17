@@ -25,15 +25,24 @@ export default function ApprovalsPage() {
     pendingExpenses: any[];
     pendingMilestones: any[];
     pendingReversals: any[];
+    pendingChangeRequests: any[];
+    pendingQuoteRevisions: any[];
+    periodLocks: any[];
     totalPending: number;
   }>({
     pendingExpenses: [],
     pendingMilestones: [],
     pendingReversals: [],
+    pendingChangeRequests: [],
+    pendingQuoteRevisions: [],
+    periodLocks: [],
     totalPending: 0,
   });
 
-  const [activeTab, setActiveTab] = useState<"expenses" | "milestones" | "reversals">("expenses");
+  const [activeTab, setActiveTab] = useState<"expenses" | "milestones" | "reversals" | "change_requests" | "quote_revisions" | "period_locks">("expenses");
+  const [lockYear, setLockYear] = useState(new Date().getFullYear());
+  const [lockMonth, setLockMonth] = useState(new Date().getMonth() + 1);
+  const [lockReason, setLockReason] = useState("");
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; type: "success" | "error" } | null>(null);
 
@@ -47,6 +56,9 @@ export default function ApprovalsPage() {
           pendingExpenses: json.pendingExpenses || [],
           pendingMilestones: json.pendingMilestones || [],
           pendingReversals: json.pendingReversals || [],
+          pendingChangeRequests: json.pendingChangeRequests || [],
+          pendingQuoteRevisions: json.pendingQuoteRevisions || [],
+          periodLocks: json.periodLocks || [],
           totalPending: json.totalPending || 0,
         });
       }
@@ -61,7 +73,7 @@ export default function ApprovalsPage() {
     loadApprovals();
   }, []);
 
-  async function handleAction(type: "EXPENSE" | "MILESTONE" | "REVERSAL", id: string, action: "APPROVE" | "REJECT") {
+  async function handleAction(type: "EXPENSE" | "MILESTONE" | "REVERSAL" | "CHANGE_REQUEST" | "QUOTE_REVISION", id: string, action: "APPROVE" | "REJECT") {
     try {
       setProcessingId(id);
       setMessage(null);
@@ -166,6 +178,9 @@ export default function ApprovalsPage() {
           { id: "expenses", label: "Site & Travel Expenses", count: data.pendingExpenses.length },
           { id: "milestones", label: "Contractor Milestones", count: data.pendingMilestones.length },
           { id: "reversals", label: "Journal Reversals", count: data.pendingReversals.length },
+          { id: "change_requests", label: "Edit / Cancel Requests", count: data.pendingChangeRequests.length },
+          { id: "quote_revisions", label: "Quote Revisions", count: data.pendingQuoteRevisions.length },
+          { id: "period_locks", label: "Period Locks", count: data.periodLocks.filter((p) => p.isLocked).length },
         ]}
         selectedView={activeTab}
         onViewChange={(v) => setActiveTab(v as any)}
@@ -192,7 +207,7 @@ export default function ApprovalsPage() {
       )}
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-200">
+      <div className="flex border-b border-slate-200 overflow-x-auto">
         <button
           onClick={() => setActiveTab("expenses")}
           className={`px-5 py-3 text-sm font-medium border-b-2 flex items-center gap-2 transition-colors ${
@@ -419,6 +434,148 @@ export default function ApprovalsPage() {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* TAB 4: ACCOUNTANT EDIT / CANCEL REQUESTS */}
+      {activeTab === "change_requests" && (
+        <div className="space-y-4">
+          {data.pendingChangeRequests.length === 0 ? (
+            <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+              No pending Accountant edit/cancel requests.
+            </div>
+          ) : (
+            data.pendingChangeRequests.map((req) => (
+              <div key={req.id} className="bg-white rounded-xl border border-slate-200 p-5 space-y-3 shadow-xs">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 rounded text-xs font-bold bg-amber-100 text-amber-800">{req.requestType}</span>
+                      <span className="font-bold text-slate-900 text-sm">{req.entityType} ({req.entityId})</span>
+                    </div>
+                    <p className="text-xs text-slate-600 mt-1"><strong>Reason:</strong> {req.reason}</p>
+                    <p className="text-xs text-slate-500 mt-0.5">Requested by: {req.requestedBy?.name || req.requestedBy?.email}</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                    <div className="font-bold text-slate-500 uppercase text-[10px] mb-1">Old Values</div>
+                    <pre className="whitespace-pre-wrap font-mono text-[11px] text-slate-700">{JSON.stringify(req.oldValues, null, 2)}</pre>
+                  </div>
+                  <div className="p-3 rounded-lg bg-blue-50 border border-blue-200">
+                    <div className="font-bold text-blue-700 uppercase text-[10px] mb-1">Proposed Values</div>
+                    <pre className="whitespace-pre-wrap font-mono text-[11px] text-blue-900">{JSON.stringify(req.proposedValues || { action: "CANCEL / REVERSE" }, null, 2)}</pre>
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button onClick={() => handleAction("CHANGE_REQUEST", req.id, "REJECT")} disabled={processingId === req.id} className="px-3.5 py-2 text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 rounded-lg">Reject</button>
+                  <button onClick={() => handleAction("CHANGE_REQUEST", req.id, "APPROVE")} disabled={processingId === req.id} className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg">Approve &amp; Apply</button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* TAB 5: PROJECT QUOTE REVISIONS */}
+      {activeTab === "quote_revisions" && (
+        <div className="space-y-4">
+          {data.pendingQuoteRevisions.length === 0 ? (
+            <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+              No pending Project Quote Revisions.
+            </div>
+          ) : (
+            data.pendingQuoteRevisions.map((rev) => (
+              <div key={rev.id} className="bg-white rounded-xl border border-slate-200 p-5 space-y-3 shadow-xs">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <h4 className="font-bold text-slate-900 text-sm">{rev.project?.code} &mdash; {rev.project?.name} (Rev #{rev.revisionNumber})</h4>
+                    <p className="text-xs text-slate-600 mt-1"><strong>Reason:</strong> {rev.reason} {rev.zohoCrmRef ? `• Zoho CRM: ${rev.zohoCrmRef}` : ""}</p>
+                    <p className="text-xs text-slate-500 mt-0.5">Requested by: {rev.requestedBy?.name || rev.requestedBy?.email}</p>
+                  </div>
+                  <div className="text-right text-xs font-mono">
+                    <div className="text-slate-500">Old: {formatINR(rev.previousValue)}</div>
+                    <div className="text-base font-black text-blue-700">New: {formatINR(rev.newValue)}</div>
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button onClick={() => handleAction("QUOTE_REVISION", rev.id, "REJECT")} disabled={processingId === rev.id} className="px-3.5 py-2 text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 rounded-lg">Reject</button>
+                  <button onClick={() => handleAction("QUOTE_REVISION", rev.id, "APPROVE")} disabled={processingId === rev.id} className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg">Approve Revision</button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* TAB 6: MONTHLY PERIOD LOCKS */}
+      {activeTab === "period_locks" && (
+        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+          <div className="flex flex-wrap items-end gap-3 pb-4 border-b border-slate-100 text-xs">
+            <div>
+              <label className="font-bold text-slate-700 block mb-1">Year</label>
+              <input type="number" value={lockYear} onChange={(e) => setLockYear(Number(e.target.value))} className="w-24 p-2 border rounded-lg font-mono" />
+            </div>
+            <div>
+              <label className="font-bold text-slate-700 block mb-1">Month (1–12)</label>
+              <input type="number" min={1} max={12} value={lockMonth} onChange={(e) => setLockMonth(Number(e.target.value))} className="w-24 p-2 border rounded-lg font-mono" />
+            </div>
+            <div className="flex-1 min-w-[200px]">
+              <label className="font-bold text-slate-700 block mb-1">Lock / Unlock Reason</label>
+              <input type="text" placeholder="e.g. GSTR-3B filed & CA reconciled" value={lockReason} onChange={(e) => setLockReason(e.target.value)} className="w-full p-2 border rounded-lg" />
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await fetch("/api/approvals", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ type: "PERIOD_LOCK", action: "LOCK", year: lockYear, month: lockMonth, reason: lockReason }),
+                });
+                const json = await res.json();
+                setMessage({ text: json.message || json.error, type: json.success ? "success" : "error" });
+                loadApprovals();
+              }}
+              className="px-4 py-2 bg-rose-600 text-white font-bold rounded-lg"
+            >
+              Lock Month
+            </button>
+          </div>
+          <div className="space-y-2 text-xs">
+            {data.periodLocks.length === 0 ? (
+              <p className="text-slate-500">No monthly periods locked yet.</p>
+            ) : (
+              data.periodLocks.map((pl) => (
+                <div key={pl.id} className="flex items-center justify-between p-3 rounded-lg border border-slate-200 bg-slate-50">
+                  <div>
+                    <span className="font-mono font-bold text-slate-900">{String(pl.month).padStart(2, "0")}/{pl.year}</span>
+                    <span className={`ml-2 px-2 py-0.5 rounded text-[10px] font-bold ${pl.isLocked ? "bg-rose-100 text-rose-800" : "bg-emerald-100 text-emerald-800"}`}>
+                      {pl.isLocked ? "LOCKED" : "OPEN"}
+                    </span>
+                    {pl.reason && <span className="ml-2 text-slate-500">&bull; {pl.reason}</span>}
+                  </div>
+                  {pl.isLocked && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await fetch("/api/approvals", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ type: "PERIOD_LOCK", action: "UNLOCK", year: pl.year, month: pl.month, reason: "Owner unlocked" }),
+                        });
+                        const json = await res.json();
+                        setMessage({ text: json.message || json.error, type: json.success ? "success" : "error" });
+                        loadApprovals();
+                      }}
+                      className="px-3 py-1 rounded bg-emerald-600 text-white font-bold"
+                    >
+                      Unlock
+                    </button>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
         </div>
       )}
     </div>
