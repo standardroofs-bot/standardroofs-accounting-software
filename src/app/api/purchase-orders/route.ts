@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { toDecimal, Decimal } from "@/lib/decimal";
 import { COMPANY_GST_STATE_CODE } from "@/lib/gst";
 import { getActiveTenantContext, isSharedLegacyTableBlockedForTenant } from "@/lib/tenant";
+import { withNoCache } from "@/lib/noCache";
+import { getCurrentUserSession } from "@/lib/auth";
 
 export async function GET(request: Request) {
   try {
@@ -28,7 +30,7 @@ export async function GET(request: Request) {
       orderBy: { date: "desc" },
     });
 
-    return NextResponse.json({ success: true, purchaseOrders });
+    return withNoCache(NextResponse.json({ success: true, purchaseOrders }));
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
@@ -44,6 +46,7 @@ export async function POST(request: Request) {
       expectedDate,
       notes,
       terms,
+      ownerApprovalThreshold = 100000,
       items = [],
     } = body;
 
@@ -124,6 +127,8 @@ export async function POST(request: Request) {
       };
     });
 
+    const needsOwnerApproval = grandTotal.greaterThan(toDecimal(ownerApprovalThreshold || 100000));
+
     const purchaseOrder = await prisma.purchaseOrder.create({
       data: {
         poNumber,
@@ -138,7 +143,8 @@ export async function POST(request: Request) {
         sgstTotal,
         igstTotal,
         totalAmount: grandTotal,
-        status: "ISSUED",
+        ownerApprovalRequired: needsOwnerApproval,
+        status: needsOwnerApproval ? "PENDING_APPROVAL" : "ISSUED",
         terms: terms || "1. Rates are inclusive of loading/unloading at Erode Yard. 2. Quality inspection upon site arrival.",
         notes,
         items: {
@@ -153,6 +159,27 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json({ success: true, purchaseOrder });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const session = await getCurrentUserSession();
+    if (!session) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    const body = await request.json();
+    const { id, status } = body;
+    if (!id || !status) return NextResponse.json({ success: false, error: "PO ID and status required." }, { status: 400 });
+
+    const updated = await prisma.purchaseOrder.update({
+      where: { id },
+      data: {
+        status,
+        ...(status === "ISSUED" ? { approvedById: session.userId, approvedAt: new Date() } : {}),
+      },
+    });
+    return NextResponse.json({ success: true, purchaseOrder: updated });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }

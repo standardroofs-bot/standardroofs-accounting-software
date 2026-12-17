@@ -1,11 +1,13 @@
 import { getActiveTenantContext, STANDARD_ROOFS_COMPANY_ID } from "@/lib/tenant";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { postDoubleEntryTransaction, getNextVoucherNumber } from "@/lib/accounting";
+import { postDoubleEntryTransaction, getNextVoucherNumber, reverseJournalEntry } from "@/lib/accounting";
 import { calculateGST, COMPANY_GST_STATE_CODE } from "@/lib/gst";
 import { toDecimal, Decimal } from "@/lib/decimal";
 import { requireAuthorizedSession } from "@/lib/rbac";
 import { VoucherType } from "@prisma/client";
+import { withNoCache } from "@/lib/noCache";
+import { checkAccountingPeriodLock } from "@/lib/periodLock";
 
 export async function GET(request: Request) {
   const tenant = await getActiveTenantContext();
@@ -46,7 +48,7 @@ export async function GET(request: Request) {
       orderBy: { sequenceNumber: "desc" },
     });
 
-    return NextResponse.json({ success: true, invoices });
+    return withNoCache(NextResponse.json({ success: true, invoices }));
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
@@ -73,9 +75,20 @@ export async function POST(request: Request) {
       shippingAddress,
       placeOfSupply,
       placeOfSupplyStateCode,
+      transportCharges = 0,
+      craneLoadingCharges = 0,
+      roundOff = 0,
+      irnNumber,
+      ewayBillNumber,
       adjustment = 0,
       items, // Array of { description, subDescription, hsnSacCode, quantity, unit, unitPrice, discount, gstRate }
     } = body;
+
+    const txDate = date ? new Date(date) : new Date();
+    const lockError = await checkAccountingPeriodLock(txDate);
+    if (lockError) {
+      return NextResponse.json({ success: false, error: lockError }, { status: 423 });
+    }
 
     if (!customerId || !items || !Array.isArray(items) || items.length === 0) {
       return NextResponse.json(
@@ -128,11 +141,12 @@ export async function POST(request: Request) {
     let sgstTotal = new Decimal(0);
     let igstTotal = new Decimal(0);
 
+    const isBillOfSupply = invoiceType === "BILL_OF_SUPPLY";
     const processedItems = items.map((it: any, index: number) => {
       const qty = toDecimal(it.quantity || 1);
       const price = toDecimal(it.unitPrice || 0);
       const disc = toDecimal(it.discount || 0);
-      const rate = toDecimal(it.gstRate !== undefined && it.gstRate !== null ? it.gstRate : 18);
+      const rate = isBillOfSupply ? new Decimal(0) : toDecimal(it.gstRate !== undefined && it.gstRate !== null ? it.gstRate : 18);
       const rawHsn = String(it.hsnSacCode || "7306").trim();
       if (!/^[A-Za-z0-9]{4,8}$/.test(rawHsn)) {
         throw new Error(`Invalid HSN/SAC code '${rawHsn}' on line item #${index + 1}. Expected 4–8 alphanumeric characters.`);
@@ -171,9 +185,14 @@ export async function POST(request: Request) {
     sgstTotal = toDecimal(sgstTotal.toFixed(2, Decimal.ROUND_HALF_UP));
     igstTotal = toDecimal(igstTotal.toFixed(2, Decimal.ROUND_HALF_UP));
 
+    const transportDecimal = toDecimal(transportCharges || 0);
+    const craneDecimal = toDecimal(craneLoadingCharges || 0);
+    const roundOffDecimal = toDecimal(roundOff || 0);
     const adjDecimal = toDecimal(adjustment || 0);
-    const unadjustedGrandTotal = subTotal.plus(cgstTotal).plus(sgstTotal).plus(igstTotal);
-    const grandTotal = unadjustedGrandTotal.plus(adjDecimal);
+    const extraChargesTotal = transportDecimal.plus(craneDecimal);
+    const effectiveAdj = adjDecimal.plus(roundOffDecimal);
+    const unadjustedGrandTotal = subTotal.plus(cgstTotal).plus(sgstTotal).plus(igstTotal).plus(extraChargesTotal);
+    const grandTotal = unadjustedGrandTotal.plus(effectiveAdj);
 
     // Effective shipping address
     const resolvedShipping = shippingAddress || customer.shippingAddress || customer.billingAddress;
@@ -182,7 +201,8 @@ export async function POST(request: Request) {
       !isDraft &&
       (invoiceType === "TAX_INVOICE" ||
         invoiceType === "FINAL_INVOICE" ||
-        invoiceType === "ADVANCE_INVOICE");
+        invoiceType === "ADVANCE_INVOICE" ||
+        invoiceType === "BILL_OF_SUPPLY");
 
     // Single atomic transaction: voucher allocation + journal posting + invoice creation + customer balance + AuditLog
     const invoice = await prisma.$transaction(async (tx) => {
@@ -205,8 +225,8 @@ export async function POST(request: Request) {
           {
             accountId: incomeAccount.id,
             debit: 0,
-            credit: subTotal,
-            narration: `Taxable Income on ${invoiceNumber}`,
+            credit: subTotal.plus(extraChargesTotal),
+            narration: `Taxable Income + Freight/Crane on ${invoiceNumber}`,
             customerId: customer.id,
             projectId: projectId || undefined,
           },
@@ -246,11 +266,11 @@ export async function POST(request: Request) {
           }
         }
 
-        if (!adjDecimal.isZero() && roundOffAccount) {
-          if (adjDecimal.lessThan(0)) {
+        if (!effectiveAdj.isZero() && roundOffAccount) {
+          if (effectiveAdj.lessThan(0)) {
             journalLines.push({
               accountId: roundOffAccount.id,
-              debit: adjDecimal.abs(),
+              debit: effectiveAdj.abs(),
               credit: 0,
               narration: `Round-off adjustment on ${invoiceNumber}`,
               customerId: customer.id,
@@ -260,7 +280,7 @@ export async function POST(request: Request) {
             journalLines.push({
               accountId: roundOffAccount.id,
               debit: 0,
-              credit: adjDecimal,
+              credit: effectiveAdj,
               narration: `Round-off adjustment on ${invoiceNumber}`,
               customerId: customer.id,
               projectId: projectId || undefined,
@@ -304,10 +324,15 @@ export async function POST(request: Request) {
           cgstTotal: cgstTotal.toFixed(2),
           sgstTotal: sgstTotal.toFixed(2),
           igstTotal: igstTotal.toFixed(2),
+          transportCharges: transportDecimal.toFixed(2),
+          craneLoadingCharges: craneDecimal.toFixed(2),
+          roundOff: roundOffDecimal.toFixed(2),
           adjustment: adjDecimal.toFixed(2),
           totalAmount: grandTotal.toFixed(2),
           balanceDue: grandTotal.toFixed(2),
           status: isDraft ? "DRAFT" : "UNPAID",
+          irnNumber: irnNumber ? String(irnNumber).trim() : null,
+          ewayBillNumber: ewayBillNumber ? String(ewayBillNumber).trim() : null,
           notes: notes || null,
           terms: terms || "Due on Receipt",
           shippingAddress: resolvedShipping,
@@ -353,5 +378,53 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true, invoice });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 400 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const auth = await requireAuthorizedSession("invoices", "EDIT");
+    if (auth.error) return auth.error;
+    const body = await request.json();
+    const { id, action, cancellationReason } = body;
+    if (!id || action !== "CANCEL") {
+      return NextResponse.json({ success: false, error: "Invoice ID and action='CANCEL' required." }, { status: 400 });
+    }
+    const existing = await prisma.invoice.findUnique({ where: { id } });
+    if (!existing) return NextResponse.json({ success: false, error: "Invoice not found." }, { status: 404 });
+    if (existing.status === "CANCELLED") {
+      return NextResponse.json({ success: false, error: "Invoice is already cancelled." }, { status: 400 });
+    }
+
+    // Retain cancelled invoice number (never reuse or delete)
+    const cancelled = await prisma.invoice.update({
+      where: { id },
+      data: {
+        status: "CANCELLED",
+        cancelledAt: new Date(),
+        cancellationReason: cancellationReason || "Cancelled by authorized user",
+      },
+    });
+    if (existing.journalEntryId) {
+      await reverseJournalEntry(
+        existing.journalEntryId,
+        `Invoice ${existing.invoiceNumber} Cancelled: ${cancellationReason || "Cancelled"}`,
+        auth.session.userId
+      );
+    }
+    await prisma.auditLog.create({
+      data: {
+        action: "CANCEL",
+        entityType: "Invoice",
+        entityId: id,
+        oldValues: JSON.stringify({ status: existing.status, invoiceNumber: existing.invoiceNumber }),
+        newValues: JSON.stringify({ status: "CANCELLED", cancellationReason }),
+        performedById: auth.session.userId,
+      },
+    });
+
+    return NextResponse.json({ success: true, invoice: cancelled });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
 }

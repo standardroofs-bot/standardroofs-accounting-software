@@ -70,6 +70,10 @@ export async function POST(request: Request) {
     const expenseCodeId = (formData.get("expenseCodeId") as string) || null;
     const requestedCostCentre = (formData.get("costCentre") as string) || null;
     const expenseDateStr = (formData.get("date") as string) || null;
+    const isMissingBill = formData.get("isMissingBill") === "true";
+    const tdsAmount = toDecimal((formData.get("tdsAmount") as string) || "0");
+    const advanceAdjusted = toDecimal((formData.get("advanceAdjusted") as string) || "0");
+    const linkedPurchaseBillId = (formData.get("linkedPurchaseBillId") as string) || null;
     const receiptFile = formData.get("receipt") as File | null;
 
     const txDate = expenseDateStr ? new Date(expenseDateStr) : new Date();
@@ -137,6 +141,13 @@ export async function POST(request: Request) {
     // Post Double-Entry Journal:
     // Debit: Expense Account
     // Credit: Cash in Hand (1010) or Bank Account
+    // If linkedPurchaseBillId is provided, debit Accounts Payable (2010) instead of Expense Account to avoid double-counting
+    let debitAccountId = expenseAccount.id;
+    if (linkedPurchaseBillId) {
+      const apAcc = await prisma.account.findUnique({ where: { code: "2010" } });
+      if (apAcc) debitAccountId = apAcc.id;
+    }
+
     const journalEntry = await postDoubleEntryTransaction({
       voucherType: VoucherType.EXPENSE,
       financialYearId: fy.id,
@@ -146,10 +157,10 @@ export async function POST(request: Request) {
       createdById: defaultUser.id,
       lines: [
         {
-          accountId: expenseAccount.id,
+          accountId: debitAccountId,
           debit: amount,
           credit: 0,
-          narration: purpose,
+          narration: linkedPurchaseBillId ? `Payable settlement: ${purpose}` : purpose,
           projectId: isOfficeExpense ? undefined : projectId || undefined,
           supplierId: supplierId || undefined,
         },
@@ -202,6 +213,11 @@ export async function POST(request: Request) {
         expenseCodeId,
         costCentre: resolvedCostCentre,
         isOfficeExpense,
+        isMissingBill,
+        tdsAmount: tdsAmount.toFixed(2),
+        advanceAdjusted: advanceAdjusted.toFixed(2),
+        linkedPurchaseBillId,
+        preparedById: defaultUser.id,
         teamName,
         receiptUrl,
         status: "APPROVED",

@@ -15,7 +15,9 @@ import {
   Briefcase,
   Users,
   Trash2,
+  Printer,
 } from "lucide-react";
+import Link from "next/link";
 import { formatINR } from "@/lib/decimal";
 import ModuleHeaderWithAnalytics from "@/components/common/ModuleHeaderWithAnalytics";
 import ArchiveConfirmModal from "@/components/common/ArchiveConfirmModal";
@@ -65,6 +67,9 @@ export default function ExpensesPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [isOfficeExpense, setIsOfficeExpense] = useState(false);
   const [expenseCodeId, setExpenseCodeId] = useState("");
+  const [isMissingBill, setIsMissingBill] = useState(false);
+  const [tdsAmount, setTdsAmount] = useState("0");
+  const [advanceAdjusted, setAdvanceAdjusted] = useState("0");
   const [accountId, setAccountId] = useState("");
   const [amount, setAmount] = useState("");
   const [purpose, setPurpose] = useState("");
@@ -143,6 +148,9 @@ export default function ExpensesPage() {
       formData.append("category", isOfficeExpense ? "OFFICE_OVERHEAD" : category);
       formData.append("teamName", isOfficeExpense ? "Office" : teamName);
       if (expenseCodeId) formData.append("expenseCodeId", expenseCodeId);
+      formData.append("isMissingBill", String(isMissingBill));
+      if (Number(tdsAmount) > 0) formData.append("tdsAmount", tdsAmount);
+      if (Number(advanceAdjusted) > 0) formData.append("advanceAdjusted", advanceAdjusted);
 
       if (paymentMode === "BANK" && bankAccountId) formData.append("bankAccountId", bankAccountId);
       if (!isOfficeExpense && projectId) formData.append("projectId", projectId);
@@ -397,20 +405,32 @@ export default function ExpensesPage() {
                       {formatINR(exp.amount)}
                     </td>
                     <td className="px-4 py-3 text-center">
-                      <button
-                        onClick={() =>
-                          setArchiveModal({
-                            isOpen: true,
-                            expenseId: exp.id,
-                            voucherNumber: exp.voucherNumber,
-                            loading: false,
-                          })
-                        }
-                        className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition"
-                        title="Archive Expense"
-                      >
-                        <Trash2 size={13} />
-                      </button>
+                      <div className="flex items-center justify-center gap-1.5">
+                        <Link
+                          href={`/expenses/${exp.id}/print`}
+                          onClick={() => {
+                            fetch(`/api/expenses/${exp.id}/reprint`, { method: "POST" }).catch(() => {});
+                          }}
+                          className="p-1 text-blue-600 hover:bg-blue-50 rounded transition"
+                          title="Print A4 Cash Bill Voucher"
+                        >
+                          <Printer size={13} />
+                        </Link>
+                        <button
+                          onClick={() =>
+                            setArchiveModal({
+                              isOpen: true,
+                              expenseId: exp.id,
+                              voucherNumber: exp.voucherNumber,
+                              loading: false,
+                            })
+                          }
+                          className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition"
+                          title="Archive Expense"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -581,6 +601,41 @@ export default function ExpensesPage() {
                   onChange={(e) => setPurpose(e.target.value)}
                   className="w-full mt-1 p-2 rounded-lg border border-slate-300 bg-white"
                 />
+              </div>
+
+              {/* Missing Bill & Auditor/CA TDS/Advance Split */}
+              <div className="grid grid-cols-3 gap-3 items-end">
+                <label className="flex items-center gap-2 text-xs font-bold text-rose-700 cursor-pointer pb-2">
+                  <input
+                    type="checkbox"
+                    checked={isMissingBill}
+                    onChange={(e) => setIsMissingBill(e.target.checked)}
+                    className="rounded text-rose-600"
+                  />
+                  Missing Bill Exception
+                </label>
+                <div>
+                  <label className="font-bold text-slate-700">TDS Deducted (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={tdsAmount}
+                    onChange={(e) => setTdsAmount(e.target.value)}
+                    className="w-full mt-1 p-2 rounded-lg border border-slate-300 bg-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700">Advance Adjusted (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={advanceAdjusted}
+                    onChange={(e) => setAdvanceAdjusted(e.target.value)}
+                    className="w-full mt-1 p-2 rounded-lg border border-slate-300 bg-white font-mono"
+                  />
+                </div>
               </div>
 
               {/* Payment Mode */}

@@ -26,9 +26,12 @@ import {
 } from "@/components/reports/ReportCharts";
 
 export default function ReportsPage() {
-  const [activeTab, setActiveTab] = useState<"pnl_bs" | "trial" | "projects" | "gst" | "cash_bank" | "monthly_matrix">("pnl_bs");
+  const [activeTab, setActiveTab] = useState<"pnl_bs" | "trial" | "projects" | "gst" | "cash_bank" | "monthly_matrix" | "registers">("pnl_bs");
   const [data, setData] = useState<any>(null);
   const [matrixData, setMatrixData] = useState<any>(null);
+  const [selectedRegister, setSelectedRegister] = useState("sales");
+  const [registerRows, setRegisterRows] = useState<any[]>([]);
+  const [registerLoading, setRegisterLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [startDate, setStartDate] = useState("2026-04-01");
   const [endDate, setEndDate] = useState("2027-03-31");
@@ -38,6 +41,17 @@ export default function ReportsPage() {
     fetchReport();
     fetchMonthlyMatrix();
   }, [startDate, endDate]);
+
+  useEffect(() => {
+    if (activeTab !== "registers") return;
+    setRegisterLoading(true);
+    fetch(`/api/reports/registers?register=${selectedRegister}`)
+      .then((r) => r.json())
+      .then((j) => {
+        if (j.success) setRegisterRows(j.rows || []);
+      })
+      .finally(() => setRegisterLoading(false));
+  }, [activeTab, selectedRegister]);
 
   async function fetchReport() {
     try {
@@ -297,6 +311,18 @@ export default function ReportsPage() {
         >
           <Calendar className="h-4 w-4" />
           12-Month P&amp;L Matrix (Apr 2026 &ndash; Mar 2027)
+        </button>
+
+        <button
+          onClick={() => setActiveTab("registers")}
+          className={`flex items-center gap-2 px-5 py-3 text-xs font-bold border-b-2 whitespace-nowrap transition-colors ${
+            activeTab === "registers"
+              ? "border-amber-500 text-amber-500 bg-amber-500/5"
+              : "border-transparent text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Layers className="h-4 w-4" />
+          Sales &amp; Purchase Registers (16)
         </button>
       </div>
 
@@ -1216,6 +1242,73 @@ export default function ReportsPage() {
                   </div>
                 )}
               </div>
+            </div>
+          )}
+
+          {/* TAB 7: PHASE 2 SALES & PURCHASE REGISTERS */}
+          {activeTab === "registers" && (
+            <div className="bg-card border border-border rounded-xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-bold text-sm">Sales &amp; Purchase Statutory Registers</h3>
+                  <p className="text-xs text-muted-foreground">Live double-entry &amp; GST registers (Sales, HSN/SAC, Output/Input GST, Cancelled, Ageing, Duplicate/Missing Checks)</p>
+                </div>
+                <select
+                  value={selectedRegister}
+                  onChange={(e) => setSelectedRegister(e.target.value)}
+                  className="px-3 py-2 rounded-lg border border-border bg-background text-xs font-bold"
+                >
+                  <optgroup label="Sales Registers">
+                    <option value="sales">Sales Register</option>
+                    <option value="sales_customer">Customer-wise Sales</option>
+                    <option value="sales_project">Project-wise Sales</option>
+                    <option value="hsn_summary">HSN/SAC Summary</option>
+                    <option value="output_gst">Output GST Register</option>
+                    <option value="sales_receipts">Sales Receipt Register</option>
+                    <option value="credit_debit_notes">Credit / Debit Note Register</option>
+                    <option value="cancelled_invoices">Cancelled Invoice Register</option>
+                  </optgroup>
+                  <optgroup label="Purchase &amp; Expense Registers">
+                    <option value="purchase">Purchase Register</option>
+                    <option value="purchase_supplier">Supplier-wise Purchase</option>
+                    <option value="purchase_item">Item-wise Purchase</option>
+                    <option value="expense_purchase">Expense Purchase Register</option>
+                    <option value="input_gst">Input GST / ITC Register</option>
+                    <option value="payment_register">Supplier Payment Register</option>
+                    <option value="unpaid_ageing">Unpaid Bills &amp; Ageing</option>
+                    <option value="bill_checks">Missing / Duplicate Bill Checks</option>
+                  </optgroup>
+                </select>
+              </div>
+
+              {registerLoading ? (
+                <div className="py-10 text-center text-xs text-muted-foreground">Loading register...</div>
+              ) : registerRows.length === 0 ? (
+                <div className="py-10 text-center text-xs text-muted-foreground">No records found for this register.</div>
+              ) : (
+                <div className="overflow-x-auto border border-border rounded-lg">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-muted/60 font-bold uppercase text-[10px]">
+                      <tr>
+                        {Object.keys(registerRows[0]).map((col) => (
+                          <th key={col} className="px-3 py-2.5 whitespace-nowrap">{col}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {registerRows.map((row, idx) => (
+                        <tr key={idx} className="hover:bg-muted/30">
+                          {Object.keys(registerRows[0]).map((col) => (
+                            <td key={col} className="px-3 py-2 whitespace-nowrap font-mono">
+                              {row[col] === null || row[col] === undefined ? "-" : String(row[col])}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
         </>

@@ -101,9 +101,13 @@ export default function NewInvoicePage() {
     "E.& O.E.\n1. Goods once sold will not be taken back.\n2. Interest @ 18% p.a. will be charged if the payment is not made with in the stipulated time.\n3. Subject to 'Tamilnadu' Jurisdiction only."
   );
 
-  // Round-off adjustment
+  // Round-off adjustment & Phase 2 charges / e-Way
   const [autoRoundOff, setAutoRoundOff] = useState(true);
   const [manualAdjustment, setManualAdjustment] = useState<string>("0.00");
+  const [transportCharges, setTransportCharges] = useState<string>("0");
+  const [craneLoadingCharges, setCraneLoadingCharges] = useState<string>("0");
+  const [irnNumber, setIrnNumber] = useState("");
+  const [ewayBillNumber, setEwayBillNumber] = useState("");
 
   // New Customer Quick Modal State
   const [showCustomerModal, setShowCustomerModal] = useState(false);
@@ -381,6 +385,10 @@ export default function NewInvoicePage() {
           shippingAddress: sameAsBilling ? billingAddress : shippingAddress,
           placeOfSupply: placeOfSupplyState,
           placeOfSupplyStateCode: placeOfSupplyStateCode,
+          transportCharges: Number(transportCharges) || 0,
+          craneLoadingCharges: Number(craneLoadingCharges) || 0,
+          irnNumber: irnNumber.trim() || null,
+          ewayBillNumber: ewayBillNumber.trim() || null,
           adjustment,
           items: lines,
         }),
@@ -642,8 +650,43 @@ export default function NewInvoicePage() {
           </div>
         </div>
 
+        {/* Row 3B: Transport, Crane, IRN & e-Way Bill */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Transport Charges (₹)</label>
+            <input type="number" step="0.01" min="0" value={transportCharges} onChange={(e) => setTransportCharges(e.target.value)} className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono" />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Crane / Loading (₹)</label>
+            <input type="number" step="0.01" min="0" value={craneLoadingCharges} onChange={(e) => setCraneLoadingCharges(e.target.value)} className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono" />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">e-Way Bill No</label>
+            <input type="text" placeholder="Optional 12-digit" value={ewayBillNumber} onChange={(e) => setEwayBillNumber(e.target.value)} className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono" />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">IRN (e-Invoice)</label>
+            <input type="text" placeholder="Optional IRN hash" value={irnNumber} onChange={(e) => setIrnNumber(e.target.value)} className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono" />
+          </div>
+        </div>
+
         {/* Row 3: Subject & Linked Project */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Invoice Type</label>
+            <select
+              value={invoiceType}
+              onChange={(e) => setInvoiceType(e.target.value)}
+              className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-slate-900 dark:text-slate-100 font-semibold"
+            >
+              <option value="TAX_INVOICE">Tax Invoice (GST)</option>
+              <option value="PROFORMA_INVOICE">Proforma Invoice</option>
+              <option value="ADVANCE_INVOICE">Advance / Stage Invoice</option>
+              <option value="BILL_OF_SUPPLY">Bill of Supply (Non-GST)</option>
+              <option value="CREDIT_NOTE">Credit Note</option>
+              <option value="DEBIT_NOTE">Debit Note</option>
+            </select>
+          </div>
           <div className="md:col-span-2 space-y-1.5">
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
               <FileText size={14} className="text-slate-400" />
@@ -677,6 +720,26 @@ export default function NewInvoicePage() {
                   </option>
                 ))}
             </select>
+          </div>
+        </div>
+
+        {/* Row 3B: Transport, Crane, IRN & e-Way Bill */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Transport Charges (₹)</label>
+            <input type="number" step="0.01" min="0" value={transportCharges} onChange={(e) => setTransportCharges(e.target.value)} className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono" />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Crane / Loading (₹)</label>
+            <input type="number" step="0.01" min="0" value={craneLoadingCharges} onChange={(e) => setCraneLoadingCharges(e.target.value)} className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono" />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">e-Way Bill No</label>
+            <input type="text" placeholder="Optional 12-digit" value={ewayBillNumber} onChange={(e) => setEwayBillNumber(e.target.value)} className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono" />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-300">IRN (e-Invoice)</label>
+            <input type="text" placeholder="Optional IRN hash" value={irnNumber} onChange={(e) => setIrnNumber(e.target.value)} className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono" />
           </div>
         </div>
 

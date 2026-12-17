@@ -182,6 +182,20 @@ export default async function InvoicePrintPage({
                 {invoice.placeOfSupply || "Tamil Nadu"} ({invoice.placeOfSupplyStateCode || "33"})
               </strong>
             </div>
+            {invoice.ewayBillNumber && (
+              <div className="flex items-center">
+                <span className="w-28 text-[#444444]">e-Way Bill</span>
+                <span className="w-4 text-[#444444] text-center">:</span>
+                <span className="font-mono text-[#111111]">{invoice.ewayBillNumber}</span>
+              </div>
+            )}
+            {invoice.irnNumber && (
+              <div className="flex items-center">
+                <span className="w-28 text-[#444444]">IRN</span>
+                <span className="w-4 text-[#444444] text-center">:</span>
+                <span className="font-mono text-[10px] text-[#111111] truncate">{invoice.irnNumber}</span>
+              </div>
+            )}
           </div>
         </div>
 

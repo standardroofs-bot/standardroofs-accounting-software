@@ -590,7 +590,7 @@ model Invoice {
   id                      String           @id @default(cuid())
   invoiceNumber           String           @unique // SR/26-27/0033
   sequenceNumber          Int              // 33
-  invoiceType             String           @default("TAX_INVOICE") // TAX_INVOICE, PROFORMA_INVOICE, ADVANCE_INVOICE, FINAL_INVOICE, CREDIT_NOTE, DEBIT_NOTE
+  invoiceType             String           @default("TAX_INVOICE") // TAX_INVOICE, PROFORMA_INVOICE, ADVANCE_INVOICE, FINAL_INVOICE, CREDIT_NOTE, DEBIT_NOTE, BILL_OF_SUPPLY
   date                    DateTime
   dueDate                 DateTime?
   customerId              String
@@ -603,12 +603,19 @@ model Invoice {
   cgstTotal               Decimal          @default(0.00) @db.Decimal(15, 2)
   sgstTotal               Decimal          @default(0.00) @db.Decimal(15, 2)
   igstTotal               Decimal          @default(0.00) @db.Decimal(15, 2)
+  transportCharges        Decimal          @default(0.00) @db.Decimal(15, 2)
+  craneLoadingCharges     Decimal          @default(0.00) @db.Decimal(15, 2)
+  roundOff                Decimal          @default(0.00) @db.Decimal(15, 2)
   adjustment              Decimal          @default(0.00) @db.Decimal(15, 2)
   totalAmount             Decimal          @default(0.00) @db.Decimal(15, 2)
   amountPaid              Decimal          @default(0.00) @db.Decimal(15, 2)
   tdsDeducted             Decimal          @default(0.00) @db.Decimal(15, 2)
   balanceDue              Decimal          @default(0.00) @db.Decimal(15, 2)
   status                  String           @default("UNPAID") // DRAFT, SENT, UNPAID, PARTIAL, PAID, OVERDUE, CANCELLED
+  irnNumber               String?
+  ewayBillNumber          String?
+  cancelledAt             DateTime?
+  cancellationReason      String?
   orderNumber             String?
   salesperson             String?
   subject                 String?
@@ -667,6 +674,11 @@ model InvoicePayment {
   tdsAmount       Decimal       @default(0.00) @db.Decimal(15, 2) // TDS u/s 194C
   paymentMode     String        @default("NEFT") // CASH, NEFT, RTGS, UPI, CHEQUE
   referenceNumber String?
+  chequeNumber    String?
+  chequeDate      DateTime?
+  chequeStatus    String?       // RECEIVED | DEPOSITED | CLEARED | BOUNCED
+  bounceCharges   Decimal       @default(0.00) @db.Decimal(15, 2)
+  customerAdvanceId String?
   notes           String?
   journalEntryId  String?
   importBatchId   String?
@@ -742,10 +754,15 @@ model PurchaseBill {
   journalEntry        JournalEntry?  @relation(fields: [journalEntryId], references: [id])
   purchaseOrderId     String?
   purchaseOrder       PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
+  grnId               String?
+  grn                 GoodsReceiptNote? @relation(fields: [grnId], references: [id])
+  itcEligibility      String         @default("ELIGIBLE") // ELIGIBLE | INELIGIBLE | PARTIAL
   items               PurchaseItem[]
   payments            BillPayment[]
   fixedAssets         FixedAsset[]
   creditDebitNotes    CreditDebitNote[]
+
+  @@index([supplierId, vendorInvoiceNumber, financialYearId])
 }
 
 model PurchaseItem {
@@ -791,6 +808,12 @@ model ExpenseClaim {
   costCentre     String?       @default("SITE") // SITE | OFFICE | AUDITOR_COMPLIANCE | FLEET | LABOUR
   isCancelled    Boolean       @default(false)
   cancelledAt    DateTime?
+  isMissingBill  Boolean       @default(false)
+  reprintCount   Int           @default(0)
+  tdsAmount      Decimal       @default(0.00) @db.Decimal(15, 2)
+  advanceAdjusted Decimal      @default(0.00) @db.Decimal(15, 2)
+  linkedPurchaseBillId String?
+  preparedById   String?
   status         String        @default("APPROVED") // PENDING, APPROVED, POSTED, CANCELLED
   approvedById   String?
   approvedAt     DateTime?
@@ -1940,6 +1963,9 @@ model PurchaseOrder {
   status          String              @default("DRAFT") // DRAFT, ISSUED, BILLED, CANCELLED
   terms           String?
   notes           String?
+  ownerApprovalRequired Boolean       @default(false)
+  approvedById    String?
+  approvedAt      DateTime?
   convertedBillId String?             @unique
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
@@ -1949,6 +1975,7 @@ model PurchaseOrder {
   financialYear   FinancialYear       @relation(fields: [financialYearId], references: [id])
   items           PurchaseOrderItem[]
   purchaseBills   PurchaseBill[]
+  grns            GoodsReceiptNote[]
 }
 
 model PurchaseOrderItem {
@@ -1982,6 +2009,11 @@ model BillPayment {
   tdsAmount       Decimal       @default(0.00) @db.Decimal(15, 2)
   paymentMode     String        @default("NEFT") // NEFT, RTGS, IMPS, UPI, CHEQUE, CASH
   referenceNumber String?
+  chequeNumber    String?
+  chequeDate      DateTime?
+  chequeStatus    String?       // RECEIVED | DEPOSITED | CLEARED | BOUNCED
+  bounceCharges   Decimal       @default(0.00) @db.Decimal(15, 2)
+  customerAdvanceId String?
   notes           String?
   journalEntryId  String?       @unique
   createdAt       DateTime      @default(now())
@@ -2670,6 +2702,87 @@ model AccountChangeRequest {
 
   @@index([companyId, status])
   @@index([entityType, entityId])
+}
+
+// -------------------------------------------------------------
+// PHASE 2 ACCOUNTS MODULE: DELIVERY CHALLANS & INWARD GRN
+// -------------------------------------------------------------
+
+model DeliveryChallan {
+  id                 String                @id @default(cuid())
+  challanNumber      String                @unique // DC/26-27/0001
+  challanType        String                @default("OUTWARD") // OUTWARD | RETURN
+  date               DateTime              @default(now())
+  customerId         String?
+  projectId          String?
+  contractorId       String?
+  financialYearId    String
+  vehicleNumber      String?
+  driverName         String?
+  deliveryAddress    String?
+  status             String                @default("ISSUED") // DRAFT | ISSUED | DELIVERED | RETURNED | CONVERTED_TO_INVOICE | CANCELLED
+  convertedInvoiceId String?
+  notes              String?
+  createdById        String?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  items              DeliveryChallanItem[]
+
+  @@index([date])
+  @@index([projectId])
+}
+
+model DeliveryChallanItem {
+  id                String          @id @default(cuid())
+  deliveryChallanId String
+  description       String
+  hsnSacCode        String?
+  quantity          Decimal         @default(1.00) @db.Decimal(15, 2)
+  unit              String          @default("Nos")
+  rate              Decimal         @default(0.00) @db.Decimal(15, 2)
+  notes             String?
+
+  deliveryChallan   DeliveryChallan @relation(fields: [deliveryChallanId], references: [id], onDelete: Cascade)
+}
+
+model GoodsReceiptNote {
+  id              String             @id @default(cuid())
+  grnNumber       String             @unique // GRN/26-27/0001
+  date            DateTime           @default(now())
+  supplierId      String
+  purchaseOrderId String?
+  projectId       String?
+  financialYearId String
+  vehicleNumber   String?
+  supplierDcNo    String?
+  status          String             @default("RECEIVED") // RECEIVED | PARTIAL | DAMAGED | BILLED
+  notes           String?
+  receivedById    String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  purchaseOrder   PurchaseOrder?     @relation(fields: [purchaseOrderId], references: [id])
+  items           GoodsReceiptItem[]
+  purchaseBills   PurchaseBill[]
+
+  @@index([supplierId])
+  @@index([purchaseOrderId])
+}
+
+model GoodsReceiptItem {
+  id          String           @id @default(cuid())
+  grnId       String
+  description String
+  hsnSacCode  String?
+  unit        String           @default("Nos")
+  orderedQty  Decimal          @default(0.00) @db.Decimal(15, 2)
+  receivedQty Decimal          @default(0.00) @db.Decimal(15, 2)
+  damagedQty  Decimal          @default(0.00) @db.Decimal(15, 2)
+  shortQty    Decimal          @default(0.00) @db.Decimal(15, 2)
+  remarks     String?
+
+  grn         GoodsReceiptNote @relation(fields: [grnId], references: [id], onDelete: Cascade)
 }
 
 

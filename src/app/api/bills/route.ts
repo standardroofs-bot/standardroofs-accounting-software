@@ -6,6 +6,8 @@ import { calculateGST, COMPANY_GST_STATE_CODE } from "@/lib/gst";
 import { toDecimal, Decimal } from "@/lib/decimal";
 import { requireAuthorizedSession } from "@/lib/rbac";
 import { VoucherType } from "@prisma/client";
+import { withNoCache } from "@/lib/noCache";
+import { checkAccountingPeriodLock } from "@/lib/periodLock";
 
 export async function GET(request: Request) {
   const tenant = await getActiveTenantContext();
@@ -38,7 +40,7 @@ export async function GET(request: Request) {
       orderBy: { date: "desc" },
     });
 
-    return NextResponse.json({ success: true, bills });
+    return withNoCache(NextResponse.json({ success: true, bills }));
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
@@ -57,6 +59,11 @@ export async function POST(request: Request) {
       date,
       dueDate,
       destination = "INVENTORY", // "INVENTORY" | "PROJECT"
+      purchaseOrderId,
+      grnId,
+      itcEligibility = "ELIGIBLE",
+      receiptUrl,
+      allowDuplicate = false,
       notes,
       items = [],
     } = body;
@@ -67,6 +74,34 @@ export async function POST(request: Request) {
 
     const supplier = await prisma.supplier.findUniqueOrThrow({ where: { id: supplierId } });
     const fy = await prisma.financialYear.findFirstOrThrow({ where: { isCurrent: true } });
+    const txDate = date ? new Date(date) : new Date();
+    const lockError = await checkAccountingPeriodLock(txDate);
+    if (lockError) return NextResponse.json({ success: false, error: lockError }, { status: 423 });
+
+    if (vendorInvoiceNumber && !allowDuplicate) {
+      const cleanInvNo = String(vendorInvoiceNumber).trim();
+      const dup = await prisma.purchaseBill.findFirst({
+        where: {
+          financialYearId: fy.id,
+          vendorInvoiceNumber: { equals: cleanInvNo, mode: "insensitive" },
+          OR: [
+            { supplierId: supplier.id },
+            ...(supplier.gstNumber ? [{ supplier: { gstNumber: supplier.gstNumber } }] : []),
+          ],
+        },
+        select: { id: true, billNumber: true },
+      });
+      if (dup) {
+        return NextResponse.json(
+          {
+            success: false,
+            duplicateWarning: true,
+            error: `Duplicate Vendor Invoice '${cleanInvNo}' already recorded under ${dup.billNumber} in FY ${fy.name}.`,
+          },
+          { status: 409 }
+        );
+      }
+    }
 
     // Accounts
     const apAccount = await prisma.account.findUniqueOrThrow({ where: { code: "2010" } }); // Accounts Payable
@@ -206,6 +241,10 @@ export async function POST(request: Request) {
         supplierId: supplier.id,
         projectId: projectId || null,
         financialYearId: fy.id,
+        purchaseOrderId: purchaseOrderId || null,
+        grnId: grnId || null,
+        itcEligibility,
+        receiptUrl: receiptUrl || null,
         subTotal,
         cgstTotal,
         sgstTotal,
