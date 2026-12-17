@@ -488,24 +488,37 @@ model BankTransaction {
   vendorName       String?
   projectName      String?
   notes            String?
+  duplicateFingerprint String?
+  statementLineId      String?
+  accountTransferId    String?
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
 
   bankAccount      BankAccount         @relation(fields: [bankAccountId], references: [id])
   journalEntry     JournalEntry?       @relation(fields: [journalEntryId], references: [id])
+
+  @@index([bankAccountId, duplicateFingerprint])
 }
 
 model BankStatementImport {
   id              String        @id @default(cuid())
   bankAccountId   String
+  batchCode       String?       @unique // STMT-26-27-0001
   fileName        String
   importDate      DateTime      @default(now())
+  periodStart     DateTime?
+  periodEnd       DateTime?
+  uploadedById    String?
+  openingBalance  Decimal?      @db.Decimal(15, 2)
+  closingBalance  Decimal?      @db.Decimal(15, 2)
+  status          String        @default("STAGED") // STAGED | PARTIAL | RECONCILED
   totalLines      Int           @default(0)
   reconciledLines Int           @default(0)
   notes           String?
   createdAt       DateTime      @default(now())
 
   bankAccount     BankAccount   @relation(fields: [bankAccountId], references: [id])
+  lines           BankStatementLine[]
 }
 
 // -------------------------------------------------------------
@@ -2906,6 +2919,58 @@ model BorrowingRepayment {
   borrowing       TemporaryBorrowing @relation(fields: [borrowingId], references: [id], onDelete: Cascade)
 
   @@index([borrowingId])
+}
+
+// -------------------------------------------------------------
+// PHASE 4 ACCOUNTS MODULE: BANK STATEMENT STAGING & RECONCILIATION
+// -------------------------------------------------------------
+
+model BankStatementLine {
+  id                  String                   @id @default(cuid())
+  importId            String
+  bankAccountId       String
+  rowIndex            Int
+  transactionDate     DateTime
+  valueDate           DateTime?
+  narration           String
+  normalizedNarration String
+  debitAmount         Decimal                  @default(0.00) @db.Decimal(15, 2)
+  creditAmount        Decimal                  @default(0.00) @db.Decimal(15, 2)
+  utrReference        String?
+  runningBalance      Decimal?                 @db.Decimal(15, 2)
+  fingerprint         String                   // bankAccountId|date|dir|amount|utr|normalizedNarration
+  matchStatus         String                   @default("UNMATCHED") // MATCHED | POSSIBLE_MATCH | UNMATCHED | DUPLICATE | IGNORED
+  matchedEntityType   String?                  // InvoicePayment | BillPayment | ExpenseClaim | TemporaryBorrowing | BorrowingRepayment | AccountTransfer
+  matchedEntityId     String?
+  createdEntityType   String?                  // Set only when posted from verified UNMATCHED row
+  createdEntityId     String?
+  postedAt            DateTime?
+  reviewedById        String?
+  reviewNotes         String?
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+
+  statementImport     BankStatementImport      @relation(fields: [importId], references: [id], onDelete: Cascade)
+  matches             BankStatementLineMatch[]
+
+  @@index([importId])
+  @@index([bankAccountId, fingerprint])
+  @@index([matchStatus])
+}
+
+model BankStatementLineMatch {
+  id              String            @id @default(cuid())
+  statementLineId String
+  entityType      String            // InvoicePayment | BillPayment | ExpenseClaim | TemporaryBorrowing | BorrowingRepayment | AccountTransfer | BankTransaction
+  entityId        String
+  matchedAmount   Decimal           @db.Decimal(15, 2)
+  createdById     String?
+  createdAt       DateTime          @default(now())
+
+  statementLine   BankStatementLine @relation(fields: [statementLineId], references: [id], onDelete: Cascade)
+
+  @@index([statementLineId])
+  @@index([entityType, entityId])
 }
 
 

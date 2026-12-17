@@ -24,6 +24,7 @@ import { formatINR } from "@/lib/decimal";
 import { exportToExcel, exportToPDF } from "@/lib/exportUtils";
 import { ModuleHeaderWithAnalytics } from "@/components/common/ModuleHeaderWithAnalytics";
 import { ArchiveConfirmModal } from "@/components/common/ArchiveConfirmModal";
+import { StatementStagingPanel } from "@/components/banking/StatementStagingPanel";
 
 interface BankAccountItem {
   id: string;
@@ -113,7 +114,7 @@ export default function BankingPage() {
   const [reconcileMsg, setReconcileMsg] = useState("");
 
   // Uncategorized Statement Transactions Queue State
-  const [activeTab, setActiveTab] = useState<"accounts" | "uncategorized">("uncategorized");
+  const [activeTab, setActiveTab] = useState<"accounts" | "uncategorized" | "staging">("uncategorized");
   const [uncategorizedTxs, setUncategorizedTxs] = useState<any[]>([]);
   const [pendingCount, setPendingCount] = useState(93);
   const [uncatLoading, setUncatLoading] = useState(false);
@@ -600,9 +601,29 @@ export default function BankingPage() {
           }`}
         >
           <Landmark size={14} />
-          <span>ICICI Bank Facilities & Ledgers</span>
+          <span>ICICI Bank Facilities &amp; Ledgers</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab("staging")}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+            activeTab === "staging"
+              ? "bg-blue-600 text-white shadow-md shadow-blue-500/20"
+              : "bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300"
+          }`}
+        >
+          <FileSpreadsheet size={14} />
+          <span>Statement Import &amp; Reconciliation</span>
         </button>
       </div>
+
+      {activeTab === "staging" && (
+        <StatementStagingPanel
+          bankAccounts={bankAccounts}
+          allAccounts={allAccounts}
+          onRefreshParent={fetchBankData}
+        />
+      )}
 
       {/* TAB 1: UNCATEGORIZED STATEMENT QUEUE (93 PENDING) */}
       {activeTab === "uncategorized" && (

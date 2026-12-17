@@ -8,6 +8,7 @@ import { BankTransactionType, VoucherType } from "@prisma/client";
 import { withNoCache } from "@/lib/noCache";
 import { ensurePhase1AccountsSeeded } from "@/lib/phase1AccountsSeed";
 import { checkAccountingPeriodLock } from "@/lib/periodLock";
+import { buildStatementFingerprint } from "@/lib/statementFingerprint";
 
 export async function GET() {
   const tenant = await getActiveTenantContext();
@@ -120,6 +121,32 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: "Amount must be greater than zero" }, { status: 400 });
     }
 
+    const isDepositDir = type === BankTransactionType.DEPOSIT || type === BankTransactionType.TRANSFER_IN;
+    const manualFingerprint = buildStatementFingerprint({
+      bankAccountId,
+      date: new Date(),
+      direction: isDepositDir ? "CREDIT" : "DEBIT",
+      amount: amount.toFixed(2),
+      utrReference: referenceNumber || chequeNumber || null,
+      narration: purpose,
+    });
+    if (!body.allowDuplicate) {
+      const existingDup = await prisma.bankTransaction.findFirst({
+        where: { bankAccountId, duplicateFingerprint: manualFingerprint },
+        select: { voucherNumber: true },
+      });
+      if (existingDup) {
+        return NextResponse.json(
+          {
+            success: false,
+            duplicateWarning: true,
+            error: `Duplicate transaction detected (matches ${existingDup.voucherNumber}). Pass allowDuplicate=true only if this is a genuine separate payment.`,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     const fy = await prisma.financialYear.findFirst({ where: { isCurrent: true } });
     if (!fy) {
       return NextResponse.json({ success: false, error: "Active Financial Year not found" }, { status: 404 });
@@ -202,6 +229,7 @@ export async function POST(request: Request) {
         payeeOrPayer: payeeOrPayer || "Direct Banking",
         purpose,
         journalEntryId: journalEntry.id,
+        duplicateFingerprint: manualFingerprint,
       },
     });
 

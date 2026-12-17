@@ -5,7 +5,8 @@ import { getNextVoucherNumber, postDoubleEntryTransaction } from "@/lib/accounti
 import { requireAuthorizedSession } from "@/lib/rbac";
 import { withNoCache } from "@/lib/noCache";
 import { checkAccountingPeriodLock } from "@/lib/periodLock";
-import { VoucherType } from "@prisma/client";
+import { BankTransactionType, VoucherType } from "@prisma/client";
+import { buildStatementFingerprint } from "@/lib/statementFingerprint";
 
 export async function GET() {
   const auth = await requireAuthorizedSession("banking", "VIEW");
@@ -138,6 +139,63 @@ export async function POST(request: Request) {
           }),
           performedById: auth.session.userId,
         },
+      });
+
+      // Link both sides of internal transfer to one AccountTransfer record
+      const outFp = buildStatementFingerprint({
+        bankAccountId: fromAccount.id,
+        date: txDate,
+        direction: "DEBIT",
+        amount: amount.toFixed(2),
+        utrReference: referenceNumber || transfer.transferNumber,
+        narration: transferNarration,
+      });
+      const inFp = buildStatementFingerprint({
+        bankAccountId: toAccount.id,
+        date: txDate,
+        direction: "CREDIT",
+        amount: amount.toFixed(2),
+        utrReference: referenceNumber || transfer.transferNumber,
+        narration: transferNarration,
+      });
+
+      await tx.bankTransaction.createMany({
+        data: [
+          {
+            voucherNumber: `${seq.voucherNumber}-OUT`,
+            date: txDate,
+            bankAccountId: fromAccount.id,
+            type: BankTransactionType.TRANSFER_OUT,
+            amount: amount.toFixed(2),
+            referenceNumber: referenceNumber || seq.voucherNumber,
+            payeeOrPayer: toAccount.accountName,
+            purpose: transferNarration,
+            category: "INTERNAL_TRANSFER",
+            status: "RECONCILED",
+            isReconciled: true,
+            reconciledAt: new Date(),
+            journalEntryId: journal.id,
+            accountTransferId: transfer.id,
+            duplicateFingerprint: outFp,
+          },
+          {
+            voucherNumber: `${seq.voucherNumber}-IN`,
+            date: txDate,
+            bankAccountId: toAccount.id,
+            type: BankTransactionType.TRANSFER_IN,
+            amount: amount.toFixed(2),
+            referenceNumber: referenceNumber || seq.voucherNumber,
+            payeeOrPayer: fromAccount.accountName,
+            purpose: transferNarration,
+            category: "INTERNAL_TRANSFER",
+            status: "RECONCILED",
+            isReconciled: true,
+            reconciledAt: new Date(),
+            journalEntryId: journal.id,
+            accountTransferId: transfer.id,
+            duplicateFingerprint: inFp,
+          },
+        ],
       });
 
       return transfer;
