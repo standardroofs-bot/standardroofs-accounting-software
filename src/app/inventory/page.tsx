@@ -31,7 +31,50 @@ import ArchiveConfirmModal from "@/components/common/ArchiveConfirmModal";
 import { exportToExcel, exportToPDF } from "@/lib/exportUtils";
 
 export default function InventoryPage() {
-  const [activeTab, setActiveTab] = useState<"consumables" | "tiles" | "issues" | "checklists">("consumables");
+  const [activeTab, setActiveTab] = useState<"consumables" | "tiles" | "issues" | "checklists" | "scrap">("consumables");
+  const [scrapMovements, setScrapMovements] = useState<any[]>([]);
+  const [scrapSubmitting, setScrapSubmitting] = useState(false);
+  const [scrapForm, setScrapForm] = useState({ materialId: "", projectId: "", quantity: "", notes: "" });
+
+  const loadScrapMovements = async () => {
+    try {
+      const res = await fetch("/api/inventory/scrap", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setScrapMovements(data.movements || []);
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (activeTab === "scrap") {
+      loadScrapMovements();
+    }
+  }, [activeTab]);
+
+  const handleLogScrap = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!scrapForm.materialId || !scrapForm.quantity) return;
+    setScrapSubmitting(true);
+    try {
+      const res = await fetch("/api/inventory/scrap", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          materialId: scrapForm.materialId,
+          projectId: scrapForm.projectId || null,
+          quantity: Number(scrapForm.quantity),
+          notes: scrapForm.notes || null,
+        }),
+      });
+      if (res.ok) {
+        setScrapForm({ materialId: "", projectId: "", quantity: "", notes: "" });
+        await Promise.all([fetchData(), loadScrapMovements()]);
+      }
+    } finally {
+      setScrapSubmitting(false);
+    }
+  };
   const [materials, setMaterials] = useState<any[]>([]);
   const [tiles, setTiles] = useState<any[]>([]);
   const [siteIssues, setSiteIssues] = useState<any[]>([]);
@@ -452,6 +495,18 @@ export default function InventoryPage() {
           <ClipboardCheck className="w-4 h-4" />
           Tab 4 — Pre-Dispatch Checklists (Welder &amp; Layer Teams)
         </button>
+
+        <button
+          onClick={() => setActiveTab("scrap")}
+          className={`px-5 py-3 text-xs font-bold border-b-2 flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
+            activeTab === "scrap"
+              ? "border-rose-600 text-rose-600 dark:text-rose-400 bg-rose-50/50 dark:bg-rose-950/20"
+              : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-300"
+          }`}
+        >
+          <AlertTriangle className="w-4 h-4" />
+          Tab 5 — Steel Scrap &amp; Wastage Log ({scrapMovements.length})
+        </button>
       </div>
 
       {/* TAB 1: CURRENT STOCK CONSUMABLES */}
@@ -866,6 +921,117 @@ export default function InventoryPage() {
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: STEEL SCRAP & WASTAGE LOG */}
+      {activeTab === "scrap" && (
+        <div className="space-y-4">
+          <form
+            onSubmit={handleLogScrap}
+            className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 grid grid-cols-1 md:grid-cols-5 gap-3 items-end"
+          >
+            <div className="md:col-span-2">
+              <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
+                Material Item (I-Section / Steel / Sheet) *
+              </label>
+              <select
+                required
+                value={scrapForm.materialId}
+                onChange={(e) => setScrapForm((p) => ({ ...p, materialId: e.target.value }))}
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold"
+              >
+                <option value="">Select Material...</option>
+                {materials.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.itemCode} — {m.itemName} (Stock: {Number(m.currentStock || 0)} {m.unit})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Project / Site</label>
+              <select
+                value={scrapForm.projectId}
+                onChange={(e) => setScrapForm((p) => ({ ...p, projectId: e.target.value }))}
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold"
+              >
+                <option value="">General Yard</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.projectCode ? `${p.projectCode} — ` : ""}
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Scrap / Off-cut Qty *</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                value={scrapForm.quantity}
+                onChange={(e) => setScrapForm((p) => ({ ...p, quantity: e.target.value }))}
+                placeholder="e.g. 12.5"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold"
+              />
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={scrapForm.notes}
+                onChange={(e) => setScrapForm((p) => ({ ...p, notes: e.target.value }))}
+                placeholder="Reason / off-cut note"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+              />
+              <button
+                type="submit"
+                disabled={scrapSubmitting}
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-50"
+              >
+                {scrapSubmitting ? "Saving..." : "Log Scrap"}
+              </button>
+            </div>
+          </form>
+
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 uppercase text-[10px]">
+                <tr>
+                  <th className="py-2.5 px-3">Date</th>
+                  <th className="py-2.5 px-3">Item</th>
+                  <th className="py-2.5 px-3">Project / Site</th>
+                  <th className="py-2.5 px-3 text-right">Wastage Qty</th>
+                  <th className="py-2.5 px-3">Notes</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {scrapMovements.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-slate-400">
+                      No steel scrap or wastage entries recorded yet.
+                    </td>
+                  </tr>
+                ) : (
+                  scrapMovements.map((mv: any) => (
+                    <tr key={mv.id}>
+                      <td className="py-2.5 px-3">{new Date(mv.createdAt).toLocaleDateString("en-GB")}</td>
+                      <td className="py-2.5 px-3 font-bold">
+                        {mv.material?.itemCode} — {mv.material?.itemName}
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-600">{mv.project?.name || "General Yard"}</td>
+                      <td className="py-2.5 px-3 text-right font-black text-rose-600">
+                        -{Number(mv.quantity || 0)} {mv.material?.unit}
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-500">{mv.notes || "-"}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

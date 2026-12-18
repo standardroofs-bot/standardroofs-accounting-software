@@ -46,8 +46,41 @@ const STAGES = [
   { key: "LOST", label: "Lost", badge: "bg-rose-100 text-rose-700 border-rose-200" },
 ];
 
+interface WebsiteLeadRow {
+  id: string;
+  source: string;
+  name: string;
+  phone: string;
+  email?: string | null;
+  location?: string | null;
+  serviceNeeded?: string | null;
+  lengthFt?: number | null;
+  breadthFt?: number | null;
+  budget?: string | null;
+  projectDetails?: string | null;
+  status: string;
+  convertedCustomerId?: string | null;
+  convertedProjectId?: string | null;
+  notes?: string | null;
+  createdAt: string;
+}
+
+const WEBSITE_STATUSES = [
+  { key: "NEW", label: "New", color: "bg-blue-100 text-blue-800" },
+  { key: "CONTACTED", label: "Contacted", color: "bg-amber-100 text-amber-800" },
+  { key: "SITE_VISIT", label: "Site Visit", color: "bg-indigo-100 text-indigo-800" },
+  { key: "QUOTED", label: "Quoted", color: "bg-purple-100 text-purple-800" },
+  { key: "CONVERTED", label: "Converted", color: "bg-emerald-100 text-emerald-800" },
+  { key: "LOST", label: "Lost", color: "bg-rose-100 text-rose-700" },
+];
+
 export default function CrmPage() {
+  const [activeTab, setActiveTab] = useState<"pipeline" | "website">("pipeline");
   const [leads, setLeads] = useState<CrmLead[]>([]);
+  const [websiteLeads, setWebsiteLeads] = useState<WebsiteLeadRow[]>([]);
+  const [websiteLoading, setWebsiteLoading] = useState(false);
+  const [websiteStatusFilter, setWebsiteStatusFilter] = useState("ALL");
+  const [convertingWebId, setConvertingWebId] = useState<string | null>(null);
   const [summary, setSummary] = useState({ total: 0, pipelineValue: 0, wonValue: 0, wonCount: 0 });
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -170,6 +203,63 @@ export default function CrmPage() {
     }
   };
 
+  const loadWebsiteLeads = useCallback(async () => {
+    setWebsiteLoading(true);
+    try {
+      const qs = new URLSearchParams();
+      if (websiteStatusFilter !== "ALL") qs.set("status", websiteStatusFilter);
+      if (search.trim()) qs.set("search", search.trim());
+      const res = await fetch(`/api/website-leads?${qs.toString()}`, { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setWebsiteLeads(data.leads || []);
+      }
+    } finally {
+      setWebsiteLoading(false);
+    }
+  }, [websiteStatusFilter, search]);
+
+  useEffect(() => {
+    if (activeTab === "website") {
+      loadWebsiteLeads();
+    }
+  }, [activeTab, loadWebsiteLeads]);
+
+  const handleWebsiteStatusChange = async (id: string, status: string) => {
+    const res = await fetch("/api/website-leads", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, status }),
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast(`Website lead marked ${status}`);
+      loadWebsiteLeads();
+    } else {
+      showToast(data.error || "Failed to update status");
+    }
+  };
+
+  const handleConvertWebsiteLead = async (id: string) => {
+    setConvertingWebId(id);
+    try {
+      const res = await fetch("/api/website-leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        showToast(data.message || "Converted to Customer & Project!");
+        loadWebsiteLeads();
+      } else {
+        showToast(data.error || "Conversion failed");
+      }
+    } finally {
+      setConvertingWebId(null);
+    }
+  };
+
   return (
     <div className="p-4 md:p-6 space-y-5 max-w-[1600px] mx-auto">
       {toast && (
@@ -224,6 +314,159 @@ export default function CrmPage() {
         </div>
       </div>
 
+      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab("pipeline")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+            activeTab === "pipeline"
+              ? "bg-slate-900 text-white dark:bg-blue-600"
+              : "bg-white dark:bg-slate-900 text-slate-600 border border-slate-200"
+          }`}
+        >
+          Internal Pipeline ({leads.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("website")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer flex items-center gap-1.5 ${
+            activeTab === "website"
+              ? "bg-blue-600 text-white"
+              : "bg-white dark:bg-slate-900 text-slate-600 border border-slate-200"
+          }`}
+        >
+          <Sparkles size={13} /> Website Leads (standardroofs.in)
+        </button>
+      </div>
+
+      {activeTab === "website" ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setWebsiteStatusFilter("ALL")}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                  websiteStatusFilter === "ALL" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                All
+              </button>
+              {WEBSITE_STATUSES.map((st) => (
+                <button
+                  key={st.key}
+                  type="button"
+                  onClick={() => setWebsiteStatusFilter(st.key)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                    websiteStatusFilter === st.key ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+            <div className="relative w-full sm:w-64">
+              <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search name, phone, location..."
+                className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </div>
+
+          {websiteLoading ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-400">
+              Loading website leads...
+            </div>
+          ) : websiteLeads.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-400">
+              No website leads found. Submissions from standardroofs.in/contact appear here automatically.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              {websiteLeads.map((wl) => {
+                const stMeta = WEBSITE_STATUSES.find((s) => s.key === wl.status) || WEBSITE_STATUSES[0];
+                const areaSqFt =
+                  wl.lengthFt && wl.breadthFt ? Math.round(Number(wl.lengthFt) * Number(wl.breadthFt)) : null;
+                return (
+                  <div
+                    key={wl.id}
+                    className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 p-4 flex flex-col justify-between gap-3 shadow-xs"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="text-sm font-black text-slate-900 dark:text-slate-100">{wl.name}</div>
+                          <div className="text-xs font-semibold text-slate-600">{wl.serviceNeeded || "Roofing Inquiry"}</div>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${stMeta.color}`}>
+                          {stMeta.label}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500 pt-1">
+                        <span className="flex items-center gap-1">
+                          <Phone size={11} /> {wl.phone}
+                        </span>
+                        {wl.location && (
+                          <span className="flex items-center gap-1">
+                            <MapPin size={11} /> {wl.location}
+                          </span>
+                        )}
+                        {areaSqFt && (
+                          <span className="font-bold text-slate-700">
+                            {wl.lengthFt}×{wl.breadthFt} ft ({areaSqFt.toLocaleString("en-IN")} sq.ft)
+                          </span>
+                        )}
+                        {wl.budget && <span className="font-bold text-blue-600">Budget: {wl.budget}</span>}
+                      </div>
+                      {wl.projectDetails && (
+                        <p className="text-[11px] text-slate-500 bg-slate-50 rounded-lg p-2 line-clamp-2">
+                          {wl.projectDetails}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                      <select
+                        value={wl.status}
+                        onChange={(e) => handleWebsiteStatusChange(wl.id, e.target.value)}
+                        className="px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-bold bg-slate-50"
+                      >
+                        {WEBSITE_STATUSES.map((s) => (
+                          <option key={s.key} value={s.key}>
+                            {s.label}
+                          </option>
+                        ))}
+                      </select>
+
+                      {wl.convertedProjectId ? (
+                        <Link
+                          href={`/projects/${wl.convertedProjectId}`}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold flex items-center gap-1"
+                        >
+                          <CheckCircle2 size={12} /> View Project
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={convertingWebId === wl.id}
+                          onClick={() => handleConvertWebsiteLead(wl.id)}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        >
+                          <Briefcase size={12} /> {convertingWebId === wl.id ? "Converting..." : "Convert to Customer & Project"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : (
+      <>
       <div className="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
@@ -354,6 +597,8 @@ export default function CrmPage() {
             );
           })}
         </div>
+      )}
+      </>
       )}
 
       {modalOpen && (

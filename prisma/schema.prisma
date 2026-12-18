@@ -3152,6 +3152,34 @@ model AuditorQuery {
   @@index([entityType, entityId])
 }
 
+// -------------------------------------------------------------
+// WEBSITE-TO-ERP LEAD INTAKE (standardroofs.in -> SR-Books)
+// -------------------------------------------------------------
+
+model WebsiteLead {
+  id                  String   @id @default(cuid())
+  companyId           String   @default("standard-roofs")
+  source              String   @default("standardroofs.in/contact")
+  name                String
+  phone               String
+  email               String?
+  location            String?
+  serviceNeeded       String?
+  lengthFt            Decimal? @db.Decimal(10, 2)
+  breadthFt           Decimal? @db.Decimal(10, 2)
+  budget              String?
+  projectDetails      String?  @db.Text
+  status              String   @default("NEW") // NEW | CONTACTED | SITE_VISIT | QUOTED | CONVERTED | LOST
+  convertedCustomerId String?
+  convertedProjectId  String?
+  notes               String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([companyId, status])
+  @@index([createdAt])
+}
+
 
 
 

@@ -382,6 +382,12 @@ export default function SalesOrdersPage() {
                     </td>
                     <td className="py-3 px-3 text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        <Link
+                          href={`/sales-orders/${so.id}/print`}
+                          className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded text-[11px] font-bold flex items-center gap-1"
+                        >
+                          Print A4
+                        </Link>
                         {so.status !== "INVOICED" ? (
                           <button
                             onClick={() => handleConvertToInvoice(so.id)}
